@@ -1,4 +1,4 @@
-/* ================= js/api.js — Looma Complete Backend (Email Update + Server Sort + Chunked Avatars) ================= */
+/* ================= js/api.js — Looma Complete Backend (Latest Chunks Sort + Email Update + Server Time) ================= */
 'use strict';
 window.App = window.App || {};
 
@@ -85,7 +85,7 @@ App.api = (() => {
     const missing = keysNeeded.filter(k => !_chunkCache[k]);
     if (!missing.length) return;
     try {
-      const res = await fetch(COL_URL + "?perPage=500&skipTotal=1&filter=(k~'chunk__')&_t=" + Date.now());
+      const res = await fetch(COL_URL + "?perPage=500&sort=-id&skipTotal=1&filter=(k~'chunk__')&_t=" + Date.now());
       if (!res.ok) return;
       const json = await res.json();
       const rawMap = {};
@@ -298,8 +298,7 @@ unreadCount,
 unread: unreadCount,
 lastMessage: lastMsg ? Object.assign({}, lastMsg) : null
 });
-}
-  async function req(method, path, body) {
+} async function req(method, path, body) {
     await pullAll(method !== 'GET', false);
     const users = await getUsers();
 
