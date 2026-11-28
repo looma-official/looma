@@ -1,4 +1,4 @@
-/* ================= components/bubbles.js — Fixed Blob Audio Player + Clean Stickers + Video ================= */
+/* ================= components/bubbles.js — Working Blob Audio Player + Clean Stickers + Video ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -14,9 +14,10 @@ App.components.bubbles = (() => {
       const commaIdx = dataUrl.indexOf(',');
       if (commaIdx === -1) return '';
       const header = dataUrl.slice(0, commaIdx);
-      const b64 = dataUrl.slice(commaIdx + 1).replace(/\s/g, '');
+      let b64 = dataUrl.slice(commaIdx + 1).replace(/\s/g, '').replace(/-/g, '+').replace(/_/g, '/');
+      while (b64.length % 4 !== 0) b64 += '=';
       const mimeMatch = header.match(/:(.*?);/);
-      const mime = mimeMatch ? mimeMatch[1] : 'audio/webm';
+      const mime = (mimeMatch && mimeMatch.at(1)) ? mimeMatch.at(1) : 'audio/webm';
       const bin = atob(b64);
       const len = bin.length;
       const bytes = new Uint8Array(len);
