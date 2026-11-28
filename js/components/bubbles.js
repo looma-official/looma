@@ -1,4 +1,3 @@
-/* ================= components/bubbles.js — Loud Audio Voice + Video + Clean Bubbles ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -71,7 +70,6 @@ App.components.bubbles = (() => {
     d.innerHTML = head + fwdHtml(m) + quoteHtml(m.replyTo) + bodyHtml(m) +
       (out ? ticksHtml(m) : metaHtml(m)) + '<div class="clear"></div>';
 
-    // Настоящее воспроизведение голосовых сообщений с усилением громкости
     const play = d.querySelector('[data-play]');
     if (play) {
       let audioEl = null;
@@ -89,7 +87,7 @@ App.components.bubbles = (() => {
               const ctx = new Ctx();
               const src = ctx.createMediaElementSource(audioEl);
               const gain = ctx.createGain();
-              gain.gain.value = 3.0; // Усиление громкости x3
+              gain.gain.value = 3.0;
               src.connect(gain);
               gain.connect(ctx.destination);
             }
