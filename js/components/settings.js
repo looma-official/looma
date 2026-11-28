@@ -1,4 +1,4 @@
-/* ================= components/settings.js — Responsive Swatches + Mobile Scroll + Email Binding ================= */
+/* ================= components/settings.js — Full Mobile Scroll + Auto-Height Cards ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -17,38 +17,41 @@ App.components.settings = (() => {
   const PROFILE_EXT_KEY = 'looma_profile_ext';
 
   function injectStyles() {
-    if (document.getElementById('lm-settings-css')) return;
-    const st = document.createElement('style');
-    st.id = 'lm-settings-css';
+    let st = document.getElementById('lm-settings-css');
+    if (!st) {
+      st = document.createElement('style');
+      st.id = 'lm-settings-css';
+      document.head.appendChild(st);
+    }
     st.textContent = [
-      '#settingsview { display: flex !important; flex-direction: column !important; height: 100% !important; max-height: 100dvh !important; overflow-y: auto !important; -webkit-overflow-scrolling: touch !important; }',
-      '#settingsview .shead { position: sticky !important; top: 0 !important; z-index: 10 !important; flex-shrink: 0 !important; }',
-      '#settingsview .sbody { display: flex !important; flex-direction: column !important; gap: 14px !important; padding: 16px 16px 56px !important; max-width: 680px; margin: 0 auto; width: 100%; box-sizing: border-box; }',
-      '.lm-card { display: block !important; background: var(--panel, #161926) !important; border: 1px solid var(--border, rgba(255,255,255,0.08)) !important; border-radius: 16px !important; padding: 4px 16px !important; box-sizing: border-box !important; overflow: hidden !important; }',
+      '#settingsview { display: flex !important; flex-direction: column !important; width: 100% !important; height: 100% !important; max-height: 100dvh !important; overflow-y: auto !important; overflow-x: hidden !important; -webkit-overflow-scrolling: touch !important; background: var(--bg, #0f121c) !important; }',
+      '[data-theme="light"] #settingsview { background: #f1f5f9 !important; }',
+      '#settingsview .shead { position: sticky !important; top: 0 !important; z-index: 15 !important; flex-shrink: 0 !important; background: var(--panel, #161926) !important; }',
+      '#settingsview .sbody { display: flex !important; flex-direction: column !important; gap: 14px !important; padding: 16px 14px 80px !important; max-width: 680px !important; margin: 0 auto !important; width: 100% !important; box-sizing: border-box !important; height: auto !important; max-height: none !important; overflow: visible !important; flex-shrink: 0 !important; }',
+      '.lm-card { display: flex !important; flex-direction: column !important; background: var(--panel, #161926) !important; border: 1px solid var(--border, rgba(255,255,255,0.08)) !important; border-radius: 16px !important; padding: 4px 14px !important; box-sizing: border-box !important; height: auto !important; max-height: none !important; overflow: visible !important; flex-shrink: 0 !important; }',
       '[data-theme="light"] .lm-card { background: #ffffff !important; border: 1px solid #d1d5db !important; box-shadow: 0 2px 10px rgba(0,0,0,0.04) !important; }',
       '[data-theme="light"] .lm-title { color: #111827 !important; }',
       '[data-theme="light"] .lm-sub { color: #4b5563 !important; }',
       '[data-theme="light"] #settingsview .shead { background: #ffffff !important; color: #111827 !important; }',
-      '.lm-card-pad { padding: 14px 16px !important; }',
-      '.lm-row { display: flex !important; flex-direction: row !important; align-items: center !important; justify-content: space-between !important; gap: 14px !important; padding: 12px 0 !important; border-top: 1px solid var(--border, rgba(255,255,255,0.07)) !important; }',
+      '.lm-card-pad { padding: 14px !important; }',
+      '.lm-row { display: flex !important; flex-direction: row !important; align-items: center !important; justify-content: space-between !important; gap: 12px !important; padding: 12px 0 !important; border-top: 1px solid var(--border, rgba(255,255,255,0.07)) !important; height: auto !important; max-height: none !important; flex-shrink: 0 !important; }',
       '[data-theme="light"] .lm-row { border-top-color: #e5e7eb !important; }',
       '.lm-row:first-child { border-top: none !important; }',
       '.lm-left { display: flex !important; flex-direction: row !important; align-items: center !important; gap: 12px !important; flex: 1 !important; min-width: 0 !important; }',
       '.lm-ico { width: 32px !important; height: 32px !important; border-radius: 8px !important; display: flex !important; align-items: center !important; justify-content: center !important; font-size: 16px !important; font-weight: 800 !important; color: #fff !important; flex-shrink: 0 !important; }',
       '.lm-texts { display: flex !important; flex-direction: column !important; gap: 2px !important; min-width: 0 !important; }',
       '.lm-title { font-size: 14.5px !important; font-weight: 600 !important; color: var(--text, #fff) !important; line-height: 1.25 !important; }',
-      '.lm-sub { font-size: 12px !important; color: var(--grey, #8e95a5) !important; line-height: 1.3 !important; }',
+      '.lm-sub { font-size: 12px !important; color: var(--grey, #8e95a5) !important; line-height: 1.3 !important; word-break: break-word !important; }',
       '.lm-sw { width: 48px !important; height: 28px !important; border-radius: 999px !important; border: none !important; position: relative !important; cursor: pointer !important; flex-shrink: 0 !important; padding: 0 !important; transition: background 0.22s ease !important; }',
       '.lm-sw-knob { position: absolute !important; top: 3px !important; left: 3px !important; width: 22px !important; height: 22px !important; border-radius: 50% !important; background: #ffffff !important; box-shadow: 0 2px 6px rgba(0,0,0,0.35) !important; transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) !important; display: block !important; }',
       '.lm-sw[data-on="1"] { background: var(--accent, #6c5ce7) !important; }',
       '.lm-sw[data-on="0"] { background: rgba(120, 120, 128, 0.36) !important; }',
       '.lm-sw[data-on="1"] .lm-sw-knob { transform: translateX(20px) !important; }',
       '.lm-sw[data-on="0"] .lm-sw-knob { transform: translateX(0px) !important; }',
-      '.lm-swatches { display: grid !important; grid-template-columns: repeat(8, minmax(0, 1fr)) !important; gap: 8px !important; margin-top: 10px !important; width: 100% !important; max-width: 340px !important; }',
+      '.lm-swatches { display: grid !important; grid-template-columns: repeat(8, minmax(0, 1fr)) !important; gap: 8px !important; margin-top: 10px !important; width: 100% !important; max-width: 340px !important; height: auto !important; }',
       '.lm-swatch { width: 100% !important; aspect-ratio: 1 / 1 !important; max-width: 32px !important; border-radius: 50% !important; cursor: pointer !important; border: 2px solid transparent !important; box-sizing: border-box !important; transition: transform 0.15s ease !important; }',
       '.lm-swatch.on { border-color: #ffffff !important; transform: scale(1.12) !important; box-shadow: 0 0 0 2px var(--accent, #6c5ce7) !important; }'
     ].join('\n');
-    document.head.appendChild(st);
   }
 
   function mk(tag, cls, css) {
@@ -147,21 +150,18 @@ App.components.settings = (() => {
     const realAva = (App.me && App.me.avatar) ? App.me.avatar : ext.avatar;
     const realContact = [App.me && App.me.phone, realEmail].filter(Boolean).join(' • ');
 
-    const root = mk('div', 'open');
-    root.id = 'settingsview';
-
-    const shead = mk('div', 'shead');
-    const backBtn = mk('button', 'iconbtn');
-    backBtn.innerHTML = icon('back');
-    backBtn.onclick = () => { isEditingProfile = false; close(); };
-    const h2 = mk('h2');
-    h2.textContent = en ? 'Looma Settings' : 'Настройки Looma';
-    shead.append(backBtn, h2);
-
-    const sbody = mk('div', 'sbody');
-
-    const profCard = mk('div', 'lm-card lm-card-pad');
-    const profTop = mk('div', '', 'display:flex;align-items:center;gap:14px;');
+const root = mk('div', 'open');
+root.id = 'settingsview';
+const shead = mk('div', 'shead');
+const backBtn = mk('button', 'iconbtn');
+backBtn.innerHTML = icon('back');
+backBtn.onclick = () => { isEditingProfile = false; close(); };
+const h2 = mk('h2');
+h2.textContent = en ? 'Looma Settings' : 'Настройки Looma';
+shead.append(backBtn, h2);
+const sbody = mk('div', 'sbody');
+const profCard = mk('div', 'lm-card lm-card-pad');
+const profTop = mk('div', '', 'display:flex;align-items:center;gap:14px;');
 const avaBox = mk('div', 'avatar g2 a60', 'cursor:pointer;flex-shrink:0;' + (realAva
 ? 'background-image:url(' + realAva + ');background-size:cover;background-position:center;color:transparent;'
 : 'background:linear-gradient(135deg,#10b981,#6c5ce7);color:#fff;'));
@@ -245,7 +245,7 @@ btnRow.append(cancelB, saveB);
 formBox.append(inName, inUser, inEmail, inBio, btnRow);
 profCard.append(profTop, formBox);
 }
-const secLbl = mk('div', '', 'font-size:12px;font-weight:700;letter-spacing:0.6px;color:var(--grey);padding:0 6px;text-transform:uppercase;');
+const secLbl = mk('div', '', 'font-size:12px;font-weight:700;letter-spacing:0.6px;color:var(--grey);padding:0 6px;text-transform:uppercase;flex-shrink:0;');
 secLbl.textContent = en ? 'Preferences' : 'Основные настройки';
 const mainCard = mk('div', 'lm-card');
 const langBtns = mk('div', '', 'display:flex;gap:6px;flex-shrink:0;');
