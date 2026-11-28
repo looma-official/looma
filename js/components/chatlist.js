@@ -1,4 +1,4 @@
-/* ================= components/chatlist.js — Left Panel + People & Channels Search ================= */
+/* ================= components/chatlist.js — Left Panel + Smart Telegram Search ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -24,7 +24,7 @@ App.components.chatlist = (() => {
     if (lm.from === (App.me && App.me.username) && chat.type !== 'channel')
       s = '<span class="ticks">✓✓</span> ' + s;
     if (chat.type === 'group' && lm.from !== (App.me && App.me.username) && lm.sender)
-      s = '<b>' + esc(lm.sender.split(' ')) + ':</b> ' + s;
+      s = '<b>' + esc(lm.sender.split(' ')[0]) + ':</b> ' + s;
     return '<span class="snippet">' + s + '</span>';
   }
 
@@ -91,6 +91,7 @@ App.components.chatlist = (() => {
     App.store.state.filter = filter == null ? App.store.state.filter : filter;
     const raw = App.store.state.filter.trim();
     const q = raw.toLowerCase();
+    const cleanQ = q.replace(/^@+/, '');
     const en = isEn();
     const list = $('chatlist');
     if (!list) return;
@@ -99,10 +100,12 @@ App.components.chatlist = (() => {
     const allMy = App.store.sortedChats();
     const chats = !q
       ? allMy
-      : allMy.filter(c =>
-          c.name.toLowerCase().includes(q) ||
-          (c.subtitle || '').toLowerCase().includes(q) ||
-          App.store.getMessages(c.id).some(m => (m.text || '').toLowerCase().includes(q)));
+      : (q.startsWith('@') && !cleanQ)
+        ? []
+        : allMy.filter(c =>
+            c.name.toLowerCase().includes(cleanQ) ||
+            (c.subtitle || '').toLowerCase().includes(cleanQ) ||
+            App.store.getMessages(c.id).some(m => (m.text || '').toLowerCase().includes(cleanQ)));
 
     const pinned = chats.filter(c => c.pinned), rest = chats.filter(c => !c.pinned);
     if (pinned.length) {
@@ -111,7 +114,6 @@ App.components.chatlist = (() => {
     }
     rest.forEach(c => list.appendChild(mountRow(c)));
 
-    // Глобальный поиск пользователей по @username и телефону
     if (q && globalUsers.length) {
       list.appendChild(App.utils.el('<div class="pin-sep">' + (en ? 'People' : 'Найденные люди') + '</div>'));
       globalUsers.forEach(u => {
@@ -139,7 +141,6 @@ App.components.chatlist = (() => {
       });
     }
 
-    // Глобальный поиск каналов и групп
     if (q && globalRooms.length) {
       list.appendChild(App.utils.el('<div class="pin-sep">' + (en ? 'Channels & Groups' : 'Каналы и группы') + '</div>'));
       globalRooms.forEach(r => {
@@ -170,7 +171,28 @@ App.components.chatlist = (() => {
     }
 
     if (!chats.length && (!q || (!globalUsers.length && !globalRooms.length))) {
-      list.innerHTML = '<div class="empty-list">' + (en ? 'Nothing found' : 'Ничего не найдено') + '</div>';
+      if (q) {
+        list.innerHTML =
+          '<div style="padding:48px 20px;text-align:center;color:var(--grey);">' +
+            '<div style="font-size:34px;margin-bottom:10px;opacity:0.8;">🔍</div>' +
+            '<div style="font-weight:700;font-size:15px;color:var(--text);margin-bottom:4px;">' + (en ? 'Nothing found' : 'Ничего не найдено') + '</div>' +
+            '<div style="font-size:12.5px;line-height:1.4;">' + (en ? 'Enter at least 3 letters of @username or 4 digits of phone' : 'Введите минимум 3 буквы ника/имени или 4 цифры телефона') + '</div>' +
+          '</div>';
+      } else {
+        list.innerHTML =
+          '<div style="padding:52px 22px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:10px;">' +
+            '<div style="width:60px;height:60px;border-radius:20px;background:linear-gradient(135deg,rgba(124,77,255,0.2),rgba(0,229,255,0.2));display:flex;align-items:center;justify-content:center;font-size:28px;margin-bottom:4px;">💬</div>' +
+            '<div style="font-weight:700;font-size:16px;color:var(--text);">' + (en ? 'No chats yet' : 'Пока нет чатов') + '</div>' +
+            '<div style="font-size:13px;color:var(--grey);line-height:1.45;max-width:240px;">' +
+              (en ? 'Search people by @username or phone above, or create a group/channel' : 'Найдите друзей по @username или телефону в поиске сверху либо создайте группу или канал') +
+            '</div>' +
+            '<button type="button" id="emptyCreateBtn" style="margin-top:8px;padding:10px 18px;border-radius:12px;border:none;background:var(--accent,#7c4dff);color:#fff;font-weight:700;font-size:13px;cursor:pointer;box-shadow:0 6px 18px rgba(124,77,255,0.3);">' +
+              (en ? '+ Create Group or Channel' : '+ Создать группу или канал') +
+            '</button>' +
+          '</div>';
+        const btn = $('emptyCreateBtn');
+        if (btn) btn.addEventListener('click', () => App.components.newchat.open());
+      }
     }
   }
 
@@ -182,27 +204,26 @@ App.components.chatlist = (() => {
   }
 
   function bindSearch() {
-    $('search').addEventListener('input', e => {
-      const val = e.target.value;
-      render(val);
-      clearTimeout(searchTimer);
-      const trimmed = val.trim();
-      if (!trimmed) {
-        globalUsers = [];
-        globalRooms = [];
-        render('');
-        return;
-      }
-      searchTimer = setTimeout(async () => {
-        try {
-          const res = await App.api.userSearch(trimmed);
-          globalUsers = res.users || [];
-          globalRooms = res.rooms || [];
-          render(val);
-        } catch (err) {}
-      }, 220);
-    });
-  }
-
-  return { render, bindSearch };
+$('search').addEventListener('input', e => {
+const val = e.target.value;
+render(val);
+clearTimeout(searchTimer);
+const trimmed = val.trim();
+if (!trimmed) {
+globalUsers = [];
+globalRooms = [];
+render('');
+return;
+}
+searchTimer = setTimeout(async () => {
+try {
+const res = await App.api.userSearch(trimmed);
+globalUsers = res.users || [];
+globalRooms = res.rooms || [];
+render(val);
+} catch (err) {}
+}, 220);
+});
+}
+return { render, bindSearch };
 })();
