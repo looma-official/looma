@@ -1,4 +1,4 @@
-/* ================= components/inputbar.js — Mobile Voice + Preview + Real ID ================= */
+/* ================= components/inputbar.js — Fixed EmojiPicker + Mobile Voice + Preview ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -171,7 +171,7 @@ App.components.inputbar = (() => {
     inp.type = 'file';
     if (kind === 'photo') inp.accept = 'image/*,video/*';
     inp.onchange = () => {
-      const f = inp.files && inp.files;
+      const f = inp.files && inp.files[0];
       if (!f) return;
       if (f.size > 4500000) {
         App.utils.toast(isEn() ? 'File too large (max 4.5MB)' : 'Файл слишком большой (макс. 4.5 МБ)');
@@ -220,25 +220,29 @@ App.components.inputbar = (() => {
   function buildEmojiPicker() {
     const tabs = document.querySelector('#emojipick .etabs');
     const grid = document.querySelector('#emojipick .egrid');
-    App.data.stickerPacks.forEach((pack, i) => {
+    const packs = (App.data && App.data.stickerPacks) || [];
+    if (!tabs || !grid || !packs.length) return;
+
+    packs.forEach((pack, i) => {
       const t = document.createElement('button');
-      t.textContent = pack.emojis;
-      t.title = pack.name;
+      t.textContent = (pack.emojis && pack.emojis[0]) || '😀';
+      t.title = pack.name || '';
       if (i === 0) t.classList.add('on');
       t.addEventListener('click', () => {
-        tabs.querySelectorAll('button').forEach(x => x.classList.remove('on'));
+tabs.querySelectorAll('button').forEach(x => x.classList.remove('on'));
 t.classList.add('on');
 fillGrid(pack);
 });
 tabs.appendChild(t);
 });
-fillGrid(App.data.stickerPacks);
+fillGrid(packs[0]);
 function fillGrid(pack) {
 grid.innerHTML = '';
-pack.emojis.forEach(e => {
+const list = (pack && pack.emojis) || [];
+list.forEach(e => {
 const b = document.createElement('button');
 b.textContent = e;
-b.title = pack.name;
+b.title = (pack && pack.name) || '';
 b.addEventListener('click', () => insertAtCursor(e));
 b.addEventListener('dblclick', () => sendSticker(e));
 grid.appendChild(b);
