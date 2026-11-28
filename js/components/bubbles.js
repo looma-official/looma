@@ -1,4 +1,4 @@
-/* ================= components/bubbles.js — Auto-Header Blob Audio + Clean Stickers + Video ================= */
+/* ================= components/bubbles.js — Fixed Blob Audio Player + Clean Stickers + Video ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -11,10 +11,13 @@ App.components.bubbles = (() => {
       if (!raw) return '';
       if (raw.startsWith('blob:') || raw.startsWith('http')) return raw;
       const dataUrl = raw.startsWith('data:') ? raw : ('data:audio/webm;base64,' + raw);
-      const parts = dataUrl.split(',');
-      const mimeMatch = parts.match(/:(.*?);/);
-      const mime = mimeMatch ? mimeMatch.at(1) : 'audio/webm';
-      const bin = atob(parts.at(1));
+      const commaIdx = dataUrl.indexOf(',');
+      if (commaIdx === -1) return '';
+      const header = dataUrl.slice(0, commaIdx);
+      const b64 = dataUrl.slice(commaIdx + 1).replace(/\s/g, '');
+      const mimeMatch = header.match(/:(.*?);/);
+      const mime = mimeMatch ? mimeMatch[1] : 'audio/webm';
+      const bin = atob(b64);
       const len = bin.length;
       const bytes = new Uint8Array(len);
       for (let i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
@@ -109,7 +112,7 @@ App.components.bubbles = (() => {
         if (!audioEl) {
           const blobUrl = dataUrlToBlobUrl(m.data);
           if (!blobUrl) {
-            App.utils.toast('Не удалось открыть старое аудио');
+            App.utils.toast('Не удалось открыть аудио');
             return;
           }
           audioEl = new Audio(blobUrl);
