@@ -1,3 +1,4 @@
+/* ================= components/chatview.js — Instant Open + Direct Sync + Mobile Touch Delete ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -6,7 +7,6 @@ App.components.chatview = (() => {
   const { $, esc, icon, avatar } = App.utils;
   let searchState = null;
   let pollTimer = null;
-  let pollCount = 0;
 
   function pane() { return $('chatpane'); }
   function isEn() { return localStorage.getItem('looma_lang') === 'en'; }
@@ -24,11 +24,10 @@ App.components.chatview = (() => {
     if (App.components.infopanel && App.components.infopanel.close) App.components.infopanel.close();
     if (App.components.settings && App.components.settings.close) App.components.settings.close();
     searchState = null;
-    pollCount = 0;
 
     const avaStyle = chat.avatar
       ? 'background-image:url(' + chat.avatar + ');background-size:cover;background-position:center;color:transparent;'
-      : 'background:' + esc(chat.color || '#6c47ff') + ';';
+      : 'background:' + esc(chat.color || '#6c5ce7') + ';';
 
     pane().innerHTML =
       '<div id="cheader">' +
@@ -72,14 +71,12 @@ App.components.chatview = (() => {
     if ($('hMore')) $('hMore').addEventListener('click', e => headerMenu(e, chat));
     if ($('rsClose')) $('rsClose').addEventListener('click', () => App.components.inputbar.clearReply());
 
-    // Мгновенно открываем чат из кэша за 0 мс
     renderMessages(chat);
     App.components.inputbar.mount($('inputbar'), chat);
     App.store.clearUnread(chat.id);
     chat.unread = 0;
     App.components.chatlist.render(App.store.state.filter);
 
-    // Фоновая синхронизация без задержки интерфейса
     App.store.loadMessages(chat.id).then(() => {
       if (App.store.state.activeId === chat.id) renderMessages(chat);
       startPoll(chat);
@@ -88,39 +85,34 @@ App.components.chatview = (() => {
 
   function startPoll(chat) {
     stopPoll();
-    let lastTs = 0;
-    for (const m of App.store.getMessages(chat.id))
-      if (m.ts > lastTs) lastTs = m.ts;
-
     const tick = async () => {
       if (App.store.state.activeId !== chat.id) { stopPoll(); return; }
       try {
-        const d = await App.api.messages(chat.id, lastTs);
-        const fresh = App.store.mergeMessages(chat.id, d.messages);
-        for (const m of fresh) {
-          appendMessage(chat, m);
-          if (m.ts > lastTs) lastTs = m.ts;
+        const d = await App.api.messages(chat.id, 0);
+        const serverMsgs = (d && d.messages) || [];
+        const inner = $('msgsInner');
+        if (!inner) return;
+
+        App.store.mergeMessages(chat.id, serverMsgs);
+        let addedAny = false;
+        for (const m of serverMsgs) {
+          const mid = m.mid || m.id;
+          if (mid && !inner.querySelector('.msg[data-mid="' + mid + '"]')) {
+            appendMessage(chat, m);
+            addedAny = true;
+          }
         }
-        if (fresh.length) {
-          if (fresh.some(m => !m.out) && App.playMsgSound) App.playMsgSound(true);
+        if (addedAny) {
           App.store.clearUnread(chat.id);
           chat.unread = 0;
           App.components.chatlist.render(App.store.state.filter);
         }
+
         const ty = await App.api.getTyping(chat.id);
         renderTyping(chat, (ty && ty.typing) || []);
-        pollCount++;
-        if (pollCount % 4 === 0) {
-          try {
-            const keepFilter = App.store.state.filter;
-            await App.store.loadChats();
-            const ae = document.activeElement;
-            if (!ae || ae.id !== 'search') App.components.chatlist.render(keepFilter);
-          } catch (e) {}
-        }
       } catch (e) {}
     };
-    pollTimer = setInterval(tick, 1800);
+    pollTimer = setInterval(tick, 1600);
   }
 
   function renderTyping(chat, typing) {
@@ -128,10 +120,8 @@ App.components.chatview = (() => {
     const en = isEn();
     if (!s || App.store.state.activeId !== chat.id) return;
     if (typing.length) {
-      const names = typing.map(t => (t.name || '').split(' '));
-      s.textContent = en
-        ? (names + ' is typing...')
-        : (names + ' печатает...');
+      const names = typing.map(t => (t.name || '').split(' ')[0]);
+      s.textContent = en ? (names + ' is typing...') : (names + ' печатает...');
       s.classList.add('typing');
     } else {
       s.textContent = chat.status || chat.subtitle || '';
@@ -145,7 +135,7 @@ App.components.chatview = (() => {
     const en = isEn();
     const menu = App.utils.el(
       '<div class="ctxmenu">' +
-        '<button data-a="info">' + icon('search') + (en ? 'Info & Members (+)' : 'Инфо и участники (+)') + '</button>' +
+        '<button data-a="info">' + icon('search') + (en ? 'Info & Members' : 'Инфо и участники') + '</button>' +
         '<button data-a="mute">' + icon('mute') + (chat.muted ? (en ? 'Unmute' : 'Включить звук') : (en ? 'Mute' : 'Без звука')) + '</button>' +
       '</div>');
     const r = e.currentTarget.getBoundingClientRect();
@@ -195,6 +185,17 @@ App.components.chatview = (() => {
       e.preventDefault();
       msgMenu(e, chat, m);
     });
+    let touchTimer = null;
+    bubbleEl.addEventListener('touchstart', e => {
+      const t = e.touches && e.touches[0];
+      if (!t) return;
+      touchTimer = setTimeout(() => {
+        if (navigator.vibrate) navigator.vibrate(25);
+        msgMenu({ clientX: t.clientX, clientY: t.clientY }, chat, m);
+      }, 450);
+    }, { passive: true });
+    bubbleEl.addEventListener('touchend', () => clearTimeout(touchTimer));
+    bubbleEl.addEventListener('touchmove', () => clearTimeout(touchTimer));
   }
 
   function msgMenu(e, chat, m) {
