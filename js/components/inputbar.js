@@ -1,4 +1,4 @@
-/* ================= components/inputbar.js — Reliable Mobile Voice (250ms Chunks) + Preview ================= */
+/* ================= components/inputbar.js — Fixed Emoji/Sticker Grid (.at(0)) + Mobile Voice ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -171,7 +171,7 @@ App.components.inputbar = (() => {
     inp.type = 'file';
     if (kind === 'photo') inp.accept = 'image/*,video/*';
     inp.onchange = () => {
-      const f = inp.files && inp.files;
+      const f = inp.files && inp.files.item(0);
       if (!f) return;
       if (f.size > 4500000) {
         App.utils.toast(isEn() ? 'File too large (max 4.5MB)' : 'Файл слишком большой (макс. 4.5 МБ)');
@@ -225,26 +225,35 @@ App.components.inputbar = (() => {
 
     packs.forEach((pack, i) => {
       const t = document.createElement('button');
-      t.textContent = (pack.emojis && pack.emojis) || '😀';
+      t.type = 'button';
+      t.textContent = (pack.emojis && pack.emojis.at(0)) || '😀';
       t.title = pack.name || '';
       if (i === 0) t.classList.add('on');
-      t.addEventListener('click', () => {
+t.addEventListener('click', e => {
+e.stopPropagation();
 tabs.querySelectorAll('button').forEach(x => x.classList.remove('on'));
 t.classList.add('on');
 fillGrid(pack);
 });
 tabs.appendChild(t);
 });
-fillGrid(packs);
+fillGrid(packs.at(0));
 function fillGrid(pack) {
 grid.innerHTML = '';
 const list = (pack && pack.emojis) || [];
 list.forEach(e => {
 const b = document.createElement('button');
+b.type = 'button';
 b.textContent = e;
 b.title = (pack && pack.name) || '';
-b.addEventListener('click', () => insertAtCursor(e));
-b.addEventListener('dblclick', () => sendSticker(e));
+b.addEventListener('click', ev => {
+ev.stopPropagation();
+insertAtCursor(e);
+});
+b.addEventListener('dblclick', ev => {
+ev.stopPropagation();
+sendSticker(e);
+});
 grid.appendChild(b);
 });
 }
