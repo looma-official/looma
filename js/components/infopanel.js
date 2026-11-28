@@ -9,6 +9,32 @@ App.components.infopanel = (() => {
 
   function isEn() { return localStorage.getItem('looma_lang') === 'en'; }
 
+  function injectStyles() {
+    if (document.getElementById('lm-ip-css')) return;
+    const st = document.createElement('style');
+    st.id = 'lm-ip-css';
+    st.textContent = `
+      .lm-ip-drawer { position: fixed !important; top: 0 !important; right: 0 !important; bottom: 0 !important; width: 360px !important; max-width: 100vw !important; background: var(--panel, #161926) !important; border-left: 1px solid var(--border, rgba(255,255,255,0.08)) !important; z-index: 120 !important; display: flex !important; flex-direction: column !important; transform: translateX(100%); transition: transform 0.28s cubic-bezier(0.2,0.8,0.2,1) !important; box-shadow: -12px 0 40px rgba(0,0,0,0.45) !important; }
+      .lm-ip-head { display: flex !important; align-items: center !important; justify-content: space-between !important; padding: 14px 16px !important; border-bottom: 1px solid var(--border, rgba(255,255,255,0.08)) !important; flex-shrink: 0 !important; }
+      .lm-ip-body { flex: 1 !important; overflow-y: auto !important; padding: 16px !important; display: flex !important; flex-direction: column !important; gap: 14px !important; }
+      .lm-ip-stats { display: grid !important; grid-template-columns: repeat(3, 1fr) !important; gap: 8px !important; }
+      .lm-ip-stat { background: rgba(255,255,255,0.04) !important; border: 1px solid var(--border, rgba(255,255,255,0.08)) !important; border-radius: 14px !important; padding: 12px 6px !important; text-align: center !important; display: flex !important; flex-direction: column !important; align-items: center !important; justify-content: center !important; gap: 3px !important; }
+      .lm-ip-stat b { font-size: 18px !important; font-weight: 800 !important; color: var(--text, #fff) !important; line-height: 1.1 !important; }
+      .lm-ip-stat span { font-size: 12px !important; color: var(--grey, #8e95a5) !important; }
+      .lm-ip-sec-head { display: flex !important; align-items: center !important; justify-content: space-between !important; gap: 10px !important; }
+      .lm-ip-add-btn { width: 32px !important; height: 32px !important; border-radius: 50% !important; border: none !important; background: var(--accent, #7c4dff) !important; color: #fff !important; font-size: 20px !important; font-weight: 700 !important; cursor: pointer !important; display: flex !important; align-items: center !important; justify-content: center !important; flex-shrink: 0 !important; }
+      .lm-ip-member { display: flex !important; align-items: center !important; justify-content: space-between !important; gap: 10px !important; padding: 10px 12px !important; border-radius: 14px !important; background: rgba(255,255,255,0.04) !important; border: 1px solid var(--border, rgba(255,255,255,0.08)) !important; }
+      .lm-ip-mleft { display: flex !important; align-items: center !important; gap: 10px !important; min-width: 0 !important; flex: 1 !important; }
+      .lm-ip-mtexts { display: flex !important; flex-direction: column !important; gap: 2px !important; min-width: 0 !important; }
+      .lm-ip-mname { font-weight: 700 !important; font-size: 14px !important; color: var(--text, #fff) !important; white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; }
+      .lm-ip-muser { font-size: 12px !important; color: var(--grey, #8e95a5) !important; }
+      .lm-ip-badge { font-size: 11px !important; font-weight: 700 !important; padding: 4px 9px !important; border-radius: 8px !important; flex-shrink: 0 !important; }
+      .lm-ip-del-btn { width: 100% !important; margin-top: 6px !important; padding: 12px 14px !important; border-radius: 14px !important; border: 1px solid rgba(255,69,58,0.35) !important; background: rgba(255,69,58,0.12) !important; color: #ff453a !important; font-weight: 700 !important; font-size: 14px !important; cursor: pointer !important; text-align: center !important; }
+      .lm-ip-act-btn { width: 100% !important; padding: 12px 14px !important; border-radius: 14px !important; border: 1px solid var(--border, rgba(255,255,255,0.1)) !important; background: rgba(255,255,255,0.04) !important; color: var(--text, #fff) !important; font-weight: 600 !important; font-size: 14px !important; cursor: pointer !important; text-align: left !important; }
+    `;
+    document.head.appendChild(st);
+  }
+
   function avaHtml(item, cls) {
     if (item && item.avatar) {
       return '<div class="avatar ' + cls + '" style="background-image:url(' + item.avatar + ');background-size:cover;background-position:center;color:transparent;flex-shrink:0;">' + initials(item.name || 'U') + '</div>';
@@ -34,12 +60,13 @@ App.components.infopanel = (() => {
   }
 
   async function open(chatId) {
+    injectStyles();
     const chat = App.store.getChat(chatId);
     if (!chat) return;
     isEditing = false;
     nextAvatar = undefined;
 
-    const existing = $('infopanel');
+    const existing = $('lmInfoDrawer');
     if (existing) existing.remove();
 
     const en = isEn();
@@ -47,15 +74,15 @@ App.components.infopanel = (() => {
     const isChan = chat.type === 'channel';
 
     const panel = App.utils.el(
-      '<aside id="infopanel" style="position:fixed;top:0;right:0;bottom:0;width:360px;max-width:100vw;background:var(--panel,#161926);border-left:1px solid var(--border);z-index:120;display:flex;flex-direction:column;transform:translateX(100%);transition:transform 0.28s cubic-bezier(0.2,0.8,0.2,1);box-shadow:-12px 0 40px rgba(0,0,0,0.45);">' +
-        '<div style="display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid var(--border);">' +
+      '<aside id="lmInfoDrawer" class="lm-ip-drawer">' +
+        '<div class="lm-ip-head">' +
           '<div style="display:flex;align-items:center;gap:10px;">' +
             '<button class="iconbtn" id="ipClose">' + icon('close') + '</button>' +
             '<strong style="font-size:16px;">' + (isDm ? (en ? 'User Info' : 'Информация') : (isChan ? (en ? 'Channel Info' : 'О канале') : (en ? 'Group Info' : 'О группе'))) + '</strong>' +
           '</div>' +
           '<div id="ipHeaderActions"></div>' +
         '</div>' +
-        '<div id="ipBody" style="flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:14px;">' +
+        '<div id="ipBody" class="lm-ip-body">' +
           '<div style="text-align:center;color:var(--grey);padding:30px;">' + (en ? 'Loading…' : 'Загрузка…') + '</div>' +
         '</div>' +
       '</aside>'
@@ -85,84 +112,80 @@ App.components.infopanel = (() => {
     const canManage = !isDm && !chat.id.startsWith('c_saved_') && info.isAdmin;
 
     if (isDm) {
-      const peer = members.find(m => m.id !== (App.me && App.me.id)) || members || { name: chat.name, username: 'user', avatar: chat.avatar };
+      const peer = members.find(m => m.id !== (App.me && App.me.id)) || members[0] || { name: chat.name, username: 'user', avatar: chat.avatar };
       headActs.innerHTML = '';
       body.innerHTML =
-        '<div style="display:flex;flex-direction:column;align-items:center;text-align:center;padding:10px 0 6px;">' +
+        '<div style="display:flex;flex-direction:column;align-items:center;text-align:center;padding:8px 0 4px;">' +
           avaHtml(peer, 'a60') +
           '<div style="font-size:19px;font-weight:800;margin-top:10px;color:var(--text);">' + esc(peer.name || chat.name) + '</div>' +
           '<div style="font-size:13px;color:var(--accent,#00e5ff);font-weight:600;margin-top:2px;">@' + esc(peer.username || '') + '</div>' +
           '<div style="font-size:12.5px;color:var(--grey);margin-top:2px;">' + (peer.online ? (en ? 'online' : 'в сети') : (en ? 'last seen recently' : 'был(а) недавно')) + '</div>' +
         '</div>' +
-        '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">' +
-          statBox(media.filter(x => x.kind === 'image').length, en ? 'Photos' : 'Фото') +
-          statBox(media.filter(x => x.kind === 'video').length, en ? 'Videos' : 'Видео') +
-          statBox(files.length, en ? 'Files' : 'Файлы') +
+        '<div class="lm-ip-stats">' +
+          '<div class="lm-ip-stat"><b>' + media.filter(x => x.kind === 'image').length + '</b><span>' + (en ? 'Photos' : 'Фото') + '</span></div>' +
+          '<div class="lm-ip-stat"><b>' + media.filter(x => x.kind === 'video').length + '</b><span>' + (en ? 'Videos' : 'Видео') + '</span></div>' +
+          '<div class="lm-ip-stat"><b>' + files.length + '</b><span>' + (en ? 'Files' : 'Файлы') + '</span></div>' +
         '</div>' +
-        renderMediaAndFiles(media, files, en) +
-        '<div style="display:flex;flex-direction:column;gap:8px;margin-top:6px;">' +
-          '<button type="button" id="ipMuteBtn" style="padding:11px 14px;border-radius:12px;border:1px solid var(--border);background:rgba(255,255,255,0.03);color:var(--text);font-weight:600;cursor:pointer;text-align:left;">' +
+        renderMediaAndFiles(media, files) +
+        '<div style="display:flex;flex-direction:column;gap:8px;margin-top:4px;">' +
+          '<button type="button" id="ipMuteBtn" class="lm-ip-act-btn">' +
             (chat.muted ? (en ? '🔔 Unmute notifications' : '🔔 Включить уведомления') : (en ? '🔕 Mute notifications' : '🔕 Отключить уведомления')) +
           '</button>' +
-          '<button type="button" id="ipDelChatBtn" style="padding:11px 14px;border-radius:12px;border:1px solid rgba(255,69,58,0.3);background:rgba(255,69,58,0.1);color:#ff453a;font-weight:700;cursor:pointer;text-align:left;">' +
+          '<button type="button" id="ipDelChatBtn" class="lm-ip-del-btn">' +
             (en ? '🗑️ Delete conversation for both' : '🗑️ Удалить переписку у обоих') +
           '</button>' +
         '</div>';
 
       $('ipMuteBtn').onclick = async () => {
-        await App.store.toggleMute(chat.id);
-        App.components.chatlist.render(App.store.state.filter);
-        open(chat.id);
-      };
-      $('ipDelChatBtn').onclick = async () => {
-        if (!confirm(en ? 'Delete this chat for both users?' : 'Удалить личную переписку у себя и у собеседника?')) return;
-        await App.api.deleteChat(chat.id, 'all');
-        await App.store.loadChats();
-        App.components.chatlist.render(App.store.state.filter);
-        close();
-        App.components.settings.close();
-      };
-      return;
-    }
-
-    headActs.innerHTML = canManage
-      ? '<button class="iconbtn" id="ipEditToggle" title="' + (en ? 'Edit' : 'Редактировать') + '">' + icon('edit') + '</button>'
-      : '';
-
-    const rawChat = info.chat || chat;
-    const curAva = nextAvatar !== undefined ? nextAvatar : rawChat.avatar;
-
-    const topBlock = isEditing
-      ? '<div style="display:flex;flex-direction:column;gap:10px;background:rgba(255,255,255,0.03);padding:14px;border-radius:16px;border:1px solid var(--border);">' +
-          '<div style="display:flex;align-items:center;gap:12px;">' +
-            '<div id="ipAvaPick" style="cursor:pointer;">' + avaHtml({ name: rawChat.name, color: chat.color, avatar: curAva }, 'a60') + '</div>' +
-            '<input type="file" id="ipAvaFile" accept="image/*" style="display:none">' +
-            '<div style="font-size:12.5px;color:var(--grey);">' + (en ? 'Tap avatar to change photo' : 'Нажмите на кружок, чтобы сменить фото') + '</div>' +
-          '</div>' +
-          '<input id="ipEditName" value="' + esc(rawChat.name || '') + '" placeholder="' + (en ? 'Name' : 'Название') + '" style="padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:rgba(0,0,0,0.2);color:var(--text);">' +
-          '<input id="ipEditBio" value="' + esc(rawChat.bio || '') + '" placeholder="' + (en ? 'Description' : 'Описание') + '" style="padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:rgba(0,0,0,0.2);color:var(--text);">' +
-          '<div style="display:flex;justify-content:flex-end;gap:8px;">' +
-            '<button type="button" id="ipCancelEdit" style="padding:8px 12px;border-radius:10px;border:1px solid var(--border);background:transparent;color:var(--grey);cursor:pointer;">' + (en ? 'Cancel' : 'Отмена') + '</button>' +
-            '<button type="button" id="ipSaveEdit" style="padding:8px 16px;border-radius:10px;border:none;background:var(--accent,#7c4dff);color:#fff;font-weight:700;cursor:pointer;">' + (en ? 'Save' : 'Сохранить') + '</button>' +
-          '</div>' +
-        '</div>'
-      : '<div style="display:flex;flex-direction:column;align-items:center;text-align:center;padding:6px 0;">' +
-          avaHtml({ name: rawChat.name, color: chat.color, avatar: curAva }, 'a60') +
-          '<div style="font-size:19px;font-weight:800;margin-top:10px;color:var(--text);">' + esc(rawChat.name) + '</div>' +
-          '<div style="font-size:13px;color:var(--grey);margin-top:2px;">' +
-            (isChan ? (members.length + ' подписч.') : (members.length + ' участн.')) +
-          '</div>' +
-          (rawChat.bio ? '<div style="font-size:13px;color:var(--text);opacity:0.85;margin-top:8px;background:rgba(255,255,255,0.04);padding:8px 12px;border-radius:10px;width:100%;box-sizing:border-box;">' + esc(rawChat.bio) + '</div>' : '') +
-        '</div>';
-
-    body.innerHTML =
-      topBlock +
-      '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">' +
-        statBox(media.filter(x => x.kind === 'image').length, en ? 'Photos' : 'Фото') +
-        statBox(media.filter(x => x.kind === 'video').length, en ? 'Videos' : 'Видео') +
-        statBox(files.length, en ? 'Files' : 'Файлы') +
-      '</div>' +
-      renderMediaAndFiles(media, files, en) +
+await App.store.toggleMute(chat.id);
+App.components.chatlist.render(App.store.state.filter);
+open(chat.id);
+};
+$('ipDelChatBtn').onclick = async () => {
+if (!confirm(en ? 'Delete this chat for both users?' : 'Удалить личную переписку у себя и у собеседника?')) return;
+await App.api.deleteChat(chat.id, 'all');
+await App.store.loadChats();
+App.components.chatlist.render(App.store.state.filter);
+close();
+App.components.settings.close();
+};
+return;
+}
+headActs.innerHTML = canManage
+? '' + icon('edit') + ''
+: '';
+const rawChat = info.chat || chat;
+const curAva = nextAvatar !== undefined ? nextAvatar : rawChat.avatar;
+const topBlock = isEditing
+? '' +
+'' +
+'' + avaHtml({ name: rawChat.name, color: chat.color, avatar: curAva }, 'a60') + '' +
+'' +
+'' + (en ? 'Tap avatar to change photo' : 'Нажмите на кружок, чтобы сменить фото') + '' +
+'' +
+'' +
+'' +
+'' +
+'' + (en ? 'Cancel' : 'Отмена') + '' +
+'' + (en ? 'Save' : 'Сохранить') + '' +
+'' +
+''
+: '' +
+avaHtml({ name: rawChat.name, color: chat.color, avatar: curAva }, 'a60') +
+'' + esc(rawChat.name) + '' +
+'' +
+(isChan ? (members.length + ' подписч.') : (members.length + ' участн.')) +
+'' +
+(rawChat.bio ? '' + esc(rawChat.bio) + '' : '') +
+'';
+body.innerHTML =
+topBlock +
+'' +
+'' + media.filter(x => x.kind === 'image').length + '' + (en ? 'Photos' : 'Фото') + '' +
+'' + media.filter(x => x.kind === 'video').length + '' + (en ? 'Videos' : 'Видео') + '' +
+'' + files.length + '' + (en ? 'Files' : 'Файлы') + '' +
+'' +
+renderMediaAndFiles(media, files) +
 (!chat.id.startsWith('c_saved_')
 ? '' +
 '' +
@@ -202,7 +225,7 @@ $('ipEditToggle').onclick = () => { isEditing = !isEditing; renderBody(chat, inf
 if (isEditing) {
 $('ipAvaPick').onclick = () => $('ipAvaFile').click();
 $('ipAvaFile').onchange = e => {
-const f = e.target.files && e.target.files;
+const f = e.target.files && e.target.files[0];
 if (!f) return;
 compressAva(f, url => { nextAvatar = url; renderBody(chat, info); });
 };
@@ -230,7 +253,7 @@ $('ipAddInput').addEventListener('input', e => {
 clearTimeout(t);
 const q = e.target.value.trim();
 const resBox = $('ipAddResults');
-if (!q || q.replace(/^@+/, '').length < 2) { resBox.innerHTML = ''; return; }
+if (!q || q.replace(/^@+/, '').length < 3) { resBox.innerHTML = ''; return; }
 t = setTimeout(async () => {
 const d = await App.api.userSearch(q);
 const candidates = (d.users || []).filter(u => !members.some(m => m.id === u.id));
@@ -294,13 +317,7 @@ App.components.settings.close();
 };
 }
 }
-function statBox(count, label) {
-return '' +
-'' + count + '' +
-'' + esc(label) + '' +
-'';
-}
-function renderMediaAndFiles(media, files, en) {
+function renderMediaAndFiles(media, files) {
 let html = '';
 if (media.length) {
 html += '' +
@@ -324,7 +341,7 @@ files.slice(-5).map(f =>
 return html;
 }
 function close() {
-const p = $('infopanel');
+const p = $('lmInfoDrawer');
 if (!p) return;
 p.style.transform = 'translateX(100%)';
 setTimeout(() => p.remove(), 260);
