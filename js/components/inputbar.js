@@ -1,4 +1,4 @@
-/* ================= components/inputbar.js — Fixed EmojiPicker + Mobile Voice + Preview ================= */
+/* ================= components/inputbar.js — Reliable Mobile Voice (250ms Chunks) + Preview ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -171,7 +171,7 @@ App.components.inputbar = (() => {
     inp.type = 'file';
     if (kind === 'photo') inp.accept = 'image/*,video/*';
     inp.onchange = () => {
-      const f = inp.files && inp.files[0];
+      const f = inp.files && inp.files;
       if (!f) return;
       if (f.size > 4500000) {
         App.utils.toast(isEn() ? 'File too large (max 4.5MB)' : 'Файл слишком большой (макс. 4.5 МБ)');
@@ -225,7 +225,7 @@ App.components.inputbar = (() => {
 
     packs.forEach((pack, i) => {
       const t = document.createElement('button');
-      t.textContent = (pack.emojis && pack.emojis[0]) || '😀';
+      t.textContent = (pack.emojis && pack.emojis) || '😀';
       t.title = pack.name || '';
       if (i === 0) t.classList.add('on');
       t.addEventListener('click', () => {
@@ -235,7 +235,7 @@ fillGrid(pack);
 });
 tabs.appendChild(t);
 });
-fillGrid(packs[0]);
+fillGrid(packs);
 function fillGrid(pack) {
 grid.innerHTML = '';
 const list = (pack && pack.emojis) || [];
@@ -263,15 +263,18 @@ const rec = $('recorder'), input = $('msgInput'), micBtn = $('bMic');
 const isOpening = !rec.classList.contains('open');
 if (isOpening) {
 try {
-const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
 audioChunks = [];
-mediaRec = new MediaRecorder(stream);
+const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+? 'audio/webm;codecs=opus'
+: (MediaRecorder.isTypeSupported('audio/mp4') ? 'audio/mp4' : '');
+mediaRec = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
 mediaRec.ondataavailable = e => { if (e.data && e.data.size > 0) audioChunks.push(e.data); };
 mediaRec.onstop = () => {
 stream.getTracks().forEach(t => t.stop());
-const blob = new Blob(audioChunks, { type: 'audio/webm' });
-const dur = recSecs;
-if (dur > 0 && currentChat) {
+const blob = new Blob(audioChunks, { type: mediaRec.mimeType || 'audio/webm' });
+const dur = Math.max(1, recSecs);
+if (blob.size > 100 && currentChat) {
 const reader = new FileReader();
 reader.onload = () => {
 const p = basePayload('voice');
@@ -282,7 +285,7 @@ deliver(p);
 reader.readAsDataURL(blob);
 }
 };
-mediaRec.start();
+mediaRec.start(250);
 } catch (err) {
 App.utils.toast(isEn() ? 'Microphone access denied' : 'Нет доступа к микрофону');
 return;
@@ -313,7 +316,10 @@ micBtn.innerHTML = icon('mic');
 micBtn.style.background = '';
 micBtn.style.color = '';
 clearInterval(recTimer);
-if (mediaRec && mediaRec.state !== 'inactive') mediaRec.stop();
+if (mediaRec && mediaRec.state !== 'inactive') {
+try { mediaRec.requestData(); } catch (e) {}
+setTimeout(() => { try { mediaRec.stop(); } catch (e) {} }, 80);
+}
 }
 }
 function setReply(q) {
