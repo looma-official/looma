@@ -1,4 +1,4 @@
-/* ================= components/inputbar.js — Real Voice + File Preview + Channel Lock ================= */
+/* ================= components/inputbar.js — Mobile Voice + Preview + Real ID ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -24,13 +24,15 @@ App.components.inputbar = (() => {
 
     container.innerHTML =
       '<button class="iconbtn" id="bAttach" title="' + (en ? 'Attach' : 'Прикрепить') + '">' + icon('attach') + '</button>' +
-      '<div id="recorder"><span class="rdot"></span><span class="rtime">0:00</span>' +
-        '<div class="rwaves">' + waves() + '</div>' +
-        '<span class="rhint">' + (en ? 'recording… tap mic to send' : 'запись… нажмите микрофон для отправки') + '</span></div>' +
+      '<div id="recorder" style="flex:1;min-width:0;align-items:center;gap:8px;overflow:hidden;">' +
+        '<span class="rdot" style="flex-shrink:0;"></span>' +
+        '<span class="rtime" style="flex-shrink:0;font-weight:700;">0:00</span>' +
+        '<div class="rwaves" style="flex:1;min-width:40px;overflow:hidden;">' + waves() + '</div>' +
+      '</div>' +
       '<input id="msgInput" placeholder="' + (en ? 'Write a message...' : 'Написать сообщение…') + '" autocomplete="off">' +
       '<button class="iconbtn" id="bEmoji" title="Эмодзи">' + icon('emoji') + '</button>' +
-      '<button class="iconbtn" id="bMic" title="' + (en ? 'Voice message' : 'Голосовое сообщение') + '">' + icon('mic') + '</button>' +
-      '<button class="iconbtn" id="sendBtn" title="' + (en ? 'Send' : 'Отправить') + '" style="display:none">' + icon('send') + '</button>' +
+      '<button class="iconbtn" id="bMic" title="' + (en ? 'Voice message' : 'Голосовое сообщение') + '" style="flex-shrink:0;">' + icon('mic') + '</button>' +
+      '<button class="iconbtn" id="sendBtn" title="' + (en ? 'Send' : 'Отправить') + '" style="display:none;flex-shrink:0;">' + icon('send') + '</button>' +
       '<div id="emojipick"><div class="etabs"></div><div class="egrid"></div></div>' +
       '<div id="attachmenu">' +
         '<button data-a="photo">' + icon('image') + (en ? 'Photo / Video' : 'Фото или видео') + '</button>' +
@@ -39,11 +41,10 @@ App.components.inputbar = (() => {
 
     buildEmojiPicker();
     const input = $('msgInput');
-    input.focus();
 
     input.addEventListener('keydown', e => {
       const canEnter = App.store.state.settings ? App.store.state.settings.enterToSend !== false : true;
-if (e.key === 'Enter' && !e.shiftKey && canEnter) {
+      if (e.key === 'Enter' && !e.shiftKey && canEnter) {
         e.preventDefault();
         sendText();
       }
@@ -86,7 +87,7 @@ if (e.key === 'Enter' && !e.shiftKey && canEnter) {
 
   function waves() {
     let h = '';
-    for (let i = 0; i < 40; i++)
+    for (let i = 0; i < 24; i++)
       h += '<i style="animation-delay:' + (i * 37 % 500) + 'ms"></i>';
     return h;
   }
@@ -126,13 +127,13 @@ if (e.key === 'Enter' && !e.shiftKey && canEnter) {
     const isVid = file.type.startsWith('video/');
 
     const previewHtml = isImg
-      ? '<img src="' + dataUrl + '" style="max-width:100%;max-height:260px;border-radius:12px;margin:0 auto 12px;display:block;object-fit:contain;">'
+      ? '<img src="' + dataUrl + '" style="max-width:100%;max-height:240px;border-radius:12px;margin:0 auto 12px;display:block;object-fit:contain;">'
       : isVid
-        ? '<video src="' + dataUrl + '" controls style="max-width:100%;max-height:240px;border-radius:12px;margin:0 auto 12px;display:block;"></video>'
+        ? '<video src="' + dataUrl + '" controls style="max-width:100%;max-height:220px;border-radius:12px;margin:0 auto 12px;display:block;"></video>'
         : '<div style="padding:18px;background:rgba(128,128,128,.12);border-radius:12px;margin-bottom:12px;text-align:center;font-weight:600;">📎 ' + esc(file.name) + '</div>';
 
     back.innerHTML =
-      '<div style="width:100%;max-width:400px;background:var(--panel,#161926);border:1px solid var(--border);border-radius:20px;padding:20px;color:var(--text,#fff);box-shadow:0 20px 50px rgba(0,0,0,.5);">' +
+      '<div style="width:92%;max-width:400px;background:var(--panel,#161926);border:1px solid var(--border);border-radius:20px;padding:18px;color:var(--text,#fff);box-shadow:0 20px 50px rgba(0,0,0,.5);">' +
         '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">' +
           '<strong>' + (en ? 'Send attachment' : 'Предпросмотр отправки') + '</strong>' +
           '<button class="iconbtn" id="pvClose">' + icon('close') + '</button>' +
@@ -162,7 +163,6 @@ if (e.key === 'Enter' && !e.shiftKey && canEnter) {
 
     $('pvSend').onclick = doSend;
     $('pvCaption').addEventListener('keydown', e => { if (e.key === 'Enter') doSend(); });
-    setTimeout(() => $('pvCaption').focus(), 40);
   }
 
   function sendAttachment(kind) {
@@ -171,7 +171,7 @@ if (e.key === 'Enter' && !e.shiftKey && canEnter) {
     inp.type = 'file';
     if (kind === 'photo') inp.accept = 'image/*,video/*';
     inp.onchange = () => {
-      const f = inp.files && inp.files[0];
+      const f = inp.files && inp.files;
       if (!f) return;
       if (f.size > 4500000) {
         App.utils.toast(isEn() ? 'File too large (max 4.5MB)' : 'Файл слишком большой (макс. 4.5 МБ)');
@@ -205,8 +205,12 @@ if (e.key === 'Enter' && !e.shiftKey && canEnter) {
 
     try {
       const saved = await App.store.sendMessage(chat.id, payload);
-      const tempEl = document.querySelector('.msg[data-mid="' + tempMid + '"]');
-      if (tempEl && saved && saved.mid) tempEl.dataset.mid = saved.mid;
+      if (saved && saved.mid) {
+        optimistic.id = saved.id;
+        optimistic.mid = saved.mid;
+        const tempEl = document.querySelector('.msg[data-mid="' + tempMid + '"]');
+        if (tempEl) tempEl.dataset.mid = saved.mid;
+      }
       App.components.chatlist.render(App.store.state.filter);
     } catch (e) {
       App.utils.toast('Ошибка отправки: ' + e.message);
@@ -218,17 +222,17 @@ if (e.key === 'Enter' && !e.shiftKey && canEnter) {
     const grid = document.querySelector('#emojipick .egrid');
     App.data.stickerPacks.forEach((pack, i) => {
       const t = document.createElement('button');
-      t.textContent = pack.emojis[0];
+      t.textContent = pack.emojis;
       t.title = pack.name;
       if (i === 0) t.classList.add('on');
       t.addEventListener('click', () => {
         tabs.querySelectorAll('button').forEach(x => x.classList.remove('on'));
-        t.classList.add('on');
-        fillGrid(pack);
-      });
-      tabs.appendChild(t);
-    });
-    fillGrid(App.data.stickerPacks[0]);
+t.classList.add('on');
+fillGrid(pack);
+});
+tabs.appendChild(t);
+});
+fillGrid(App.data.stickerPacks);
 function fillGrid(pack) {
 grid.innerHTML = '';
 pack.emojis.forEach(e => {
@@ -251,7 +255,7 @@ input.selectionStart = input.selectionEnd = s + emoji.length;
 input.dispatchEvent(new Event('input'));
 }
 async function toggleRecorder() {
-const rec = $('recorder'), input = $('msgInput');
+const rec = $('recorder'), input = $('msgInput'), micBtn = $('bMic');
 const isOpening = !rec.classList.contains('open');
 if (isOpening) {
 try {
@@ -280,8 +284,14 @@ App.utils.toast(isEn() ? 'Microphone access denied' : 'Нет доступа к 
 return;
 }
 rec.classList.add('open');
+rec.style.display = 'flex';
 input.style.display = 'none';
 $('bEmoji').style.display = 'none';
+$('bAttach').style.display = 'none';
+micBtn.innerHTML = icon('send');
+micBtn.style.background = 'var(--accent,#7c4dff)';
+micBtn.style.color = '#fff';
+micBtn.style.borderRadius = '50%';
 recSecs = 0;
 rec.querySelector('.rtime').textContent = '0:00';
 recTimer = setInterval(() => {
@@ -291,8 +301,13 @@ if (t) t.textContent = App.utils.fmtDur(recSecs);
 }, 1000);
 } else {
 rec.classList.remove('open');
+rec.style.display = '';
 input.style.display = '';
 $('bEmoji').style.display = 'flex';
+$('bAttach').style.display = 'flex';
+micBtn.innerHTML = icon('mic');
+micBtn.style.background = '';
+micBtn.style.color = '';
 clearInterval(recTimer);
 if (mediaRec && mediaRec.state !== 'inactive') mediaRec.stop();
 }
