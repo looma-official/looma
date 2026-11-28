@@ -1,237 +1,333 @@
-/* ================= components/infopanel.js — Smooth Channel/Group Management ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
 
 App.components.infopanel = (() => {
-  const { $, esc, icon, initials } = App.utils;
+  const { $, esc, icon, initials, fmtSize } = App.utils;
   let isEditing = false;
+  let nextAvatar = undefined;
+
+  function isEn() { return localStorage.getItem('looma_lang') === 'en'; }
+
+  function avaHtml(item, cls) {
+    if (item && item.avatar) {
+      return '<div class="avatar ' + cls + '" style="background-image:url(' + item.avatar + ');background-size:cover;background-position:center;color:transparent;flex-shrink:0;">' + initials(item.name || 'U') + '</div>';
+    }
+    return '<div class="avatar ' + cls + '" style="background:' + esc((item && item.color) || '#6c47ff') + ';flex-shrink:0;">' + initials((item && item.name) || 'U') + '</div>';
+  }
+
+  function compressAva(file, cb) {
+    const reader = new FileReader();
+    reader.onload = e => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        const scale = Math.min(1, 140 / Math.max(img.width, img.height));
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+        cb(canvas.toDataURL('image/jpeg', 0.7));
+      };
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+  }
 
   async function open(chatId) {
-    let ip = $('infopanel');
-    if (!ip) {
-      ip = document.createElement('aside');
-      ip.id = 'infopanel';
-      ip.style.cssText = 'position:fixed;top:0;right:0;bottom:0;width:340px;max-width:100vw;background:var(--panel,#161926);border-left:1px solid var(--border,rgba(255,255,255,.08));z-index:900;display:flex;flex-direction:column;overflow-y:auto;padding:16px;color:var(--text,#fff);box-shadow:-12px 0 36px rgba(0,0,0,.5);transform:translateX(100%);transition:transform 0.3s cubic-bezier(.22,1,.36,1);';
-      document.body.appendChild(ip);
-    }
-    ip.style.display = 'flex';
-    requestAnimationFrame(() => {
-      ip.classList.add('open');
-      ip.style.transform = 'translateX(0)';
-    });
+    const chat = App.store.getChat(chatId);
+    if (!chat) return;
+    isEditing = false;
+    nextAvatar = undefined;
 
-    ip.innerHTML = '<div style="padding:24px;text-align:center;color:var(--grey);">Загрузка...</div>';
+    const existing = $('infopanel');
+    if (existing) existing.remove();
+
+    const en = isEn();
+    const isDm = chat.type === 'dm';
+    const isChan = chat.type === 'channel';
+
+    const panel = App.utils.el(
+      '<aside id="infopanel" style="position:fixed;top:0;right:0;bottom:0;width:360px;max-width:100vw;background:var(--panel,#161926);border-left:1px solid var(--border);z-index:120;display:flex;flex-direction:column;transform:translateX(100%);transition:transform 0.28s cubic-bezier(0.2,0.8,0.2,1);box-shadow:-12px 0 40px rgba(0,0,0,0.45);">' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid var(--border);">' +
+          '<div style="display:flex;align-items:center;gap:10px;">' +
+            '<button class="iconbtn" id="ipClose">' + icon('close') + '</button>' +
+            '<strong style="font-size:16px;">' + (isDm ? (en ? 'User Info' : 'Информация') : (isChan ? (en ? 'Channel Info' : 'О канале') : (en ? 'Group Info' : 'О группе'))) + '</strong>' +
+          '</div>' +
+          '<div id="ipHeaderActions"></div>' +
+        '</div>' +
+        '<div id="ipBody" style="flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:14px;">' +
+          '<div style="text-align:center;color:var(--grey);padding:30px;">' + (en ? 'Loading…' : 'Загрузка…') + '</div>' +
+        '</div>' +
+      '</aside>'
+    );
+    document.body.appendChild(panel);
+    requestAnimationFrame(() => { panel.style.transform = 'translateX(0)'; });
+    $('ipClose').addEventListener('click', close);
 
     try {
       const info = await App.api.chatInfo(chatId);
-      const chat = info.chat || {};
-      const members = info.members || [];
-      const media = info.media || [];
-      const files = info.files || [];
-      const photosCount = media.filter(m => m.kind === 'image').length;
-      const videosCount = media.filter(m => m.kind === 'video').length;
-      const isGroupOrChan = chat.type === 'group' || chat.type === 'channel';
-      const myId = App.me && App.me.id;
-      const isOwner = chat.ownerId === myId;
-      const isAdmin = isOwner || (chat.admins || []).includes(myId);
+      renderBody(chat, info);
+    } catch (e) {
+      if ($('ipBody')) $('ipBody').innerHTML = '<div style="text-align:center;color:var(--grey);padding:20px;">Ошибка загрузки</div>';
+    }
+  }
 
-      const avaStyle = chat.avatar
-        ? 'background-image:url(' + chat.avatar + ');background-size:cover;background-position:center;color:transparent;'
-        : 'background:linear-gradient(135deg,#6c47ff,#00d2ff);color:#fff;';
+  function renderBody(chat, info) {
+    const body = $('ipBody');
+    const headActs = $('ipHeaderActions');
+    if (!body) return;
+    const en = isEn();
+    const isDm = chat.type === 'dm';
+    const isChan = chat.type === 'channel';
+    const members = info.members || [];
+    const media = info.media || [];
+    const files = info.files || [];
+    const canManage = !isDm && !chat.id.startsWith('c_saved_') && info.isAdmin;
 
-      ip.innerHTML =
-        '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;">' +
-          '<strong style="font-size:16px;">Информация</strong>' +
-          '<div style="display:flex;gap:6px;">' +
-            (isGroupOrChan && isAdmin ? '<button class="iconbtn" id="ipEditBtn" title="Редактировать">' + icon('edit') + '</button>' : '') +
-            '<button class="iconbtn" id="ipCloseBtn">' + icon('close') + '</button>' +
-          '</div>' +
+    if (isDm) {
+      const peer = members.find(m => m.id !== (App.me && App.me.id)) || members || { name: chat.name, username: 'user', avatar: chat.avatar };
+      headActs.innerHTML = '';
+      body.innerHTML =
+        '<div style="display:flex;flex-direction:column;align-items:center;text-align:center;padding:10px 0 6px;">' +
+          avaHtml(peer, 'a60') +
+          '<div style="font-size:19px;font-weight:800;margin-top:10px;color:var(--text);">' + esc(peer.name || chat.name) + '</div>' +
+          '<div style="font-size:13px;color:var(--accent,#00e5ff);font-weight:600;margin-top:2px;">@' + esc(peer.username || '') + '</div>' +
+          '<div style="font-size:12.5px;color:var(--grey);margin-top:2px;">' + (peer.online ? (en ? 'online' : 'в сети') : (en ? 'last seen recently' : 'был(а) недавно')) + '</div>' +
         '</div>' +
-
-        (isEditing && isGroupOrChan && isAdmin
-          ? '<div style="display:flex;flex-direction:column;gap:10px;padding-bottom:16px;border-bottom:1px solid var(--border);">' +
-              '<div style="display:flex;align-items:center;gap:12px;">' +
-                '<div id="ipAvaEdit" title="Сменить фото" style="width:58px;height:58px;border-radius:50%;cursor:pointer;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:20px;flex-shrink:0;' + avaStyle + '">' + initials(chat.name) + '</div>' +
-                '<input type="file" id="ipAvaInput" accept="image/*" style="display:none">' +
-                '<input id="ipNameInput" value="' + esc(chat.name) + '" placeholder="Название" style="flex:1;padding:9px 12px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--text);">' +
-              '</div>' +
-              '<input id="ipBioInput" value="' + esc(chat.bio || '') + '" placeholder="Описание..." style="padding:9px 12px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--text);">' +
-              '<div style="display:flex;gap:8px;justify-content:flex-end;">' +
-                '<button type="button" id="ipCancelEdit" style="padding:7px 14px;border-radius:10px;border:1px solid var(--border);background:transparent;color:var(--grey);cursor:pointer;">Отмена</button>' +
-                '<button type="button" id="ipSaveEdit" style="padding:7px 16px;border-radius:10px;border:none;background:var(--accent,#7c4dff);color:#fff;cursor:pointer;font-weight:700;">Сохранить</button>' +
-              '</div>' +
-            '</div>'
-          : '<div style="text-align:center;padding:8px 0 18px;border-bottom:1px solid var(--border);">' +
-              '<div class="avatar a60" style="margin:0 auto 10px;font-size:22px;' + avaStyle + '">' + initials(chat.name || 'Чат') + '</div>' +
-              '<div style="font-size:18px;font-weight:700;">' + esc(chat.name || 'Чат') + '</div>' +
-              (chat.bio ? '<div style="font-size:13px;color:var(--text);opacity:.85;margin-top:4px;">' + esc(chat.bio) + '</div>' : '') +
-              '<div style="font-size:13px;color:var(--grey);margin-top:4px;">' +
-                (chat.type === 'channel' ? ('Канал • ' + members.length + ' подписч.') : (members.length + ' участн.')) +
-              '</div>' +
-            '</div>') +
-
-        '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;padding:14px 0;border-bottom:1px solid var(--border);text-align:center;">' +
-          '<div style="background:rgba(128,128,128,.1);padding:10px 6px;border-radius:12px;">' +
-            '<div style="font-weight:700;font-size:16px;">' + photosCount + '</div>' +
-            '<div style="font-size:11px;color:var(--grey);">Фото</div>' +
-          '</div>' +
-          '<div style="background:rgba(128,128,128,.1);padding:10px 6px;border-radius:12px;">' +
-            '<div style="font-weight:700;font-size:16px;">' + videosCount + '</div>' +
-            '<div style="font-size:11px;color:var(--grey);">Видео</div>' +
-          '</div>' +
-          '<div style="background:rgba(128,128,128,.1);padding:10px 6px;border-radius:12px;">' +
-            '<div style="font-weight:700;font-size:16px;">' + files.length + '</div>' +
-            '<div style="font-size:11px;color:var(--grey);">Файлы</div>' +
-          '</div>' +
+        '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">' +
+          statBox(media.filter(x => x.kind === 'image').length, en ? 'Photos' : 'Фото') +
+          statBox(media.filter(x => x.kind === 'video').length, en ? 'Videos' : 'Видео') +
+          statBox(files.length, en ? 'Files' : 'Файлы') +
         '</div>' +
+        renderMediaAndFiles(media, files, en) +
+        '<div style="display:flex;flex-direction:column;gap:8px;margin-top:6px;">' +
+          '<button type="button" id="ipMuteBtn" style="padding:11px 14px;border-radius:12px;border:1px solid var(--border);background:rgba(255,255,255,0.03);color:var(--text);font-weight:600;cursor:pointer;text-align:left;">' +
+            (chat.muted ? (en ? '🔔 Unmute notifications' : '🔔 Включить уведомления') : (en ? '🔕 Mute notifications' : '🔕 Отключить уведомления')) +
+          '</button>' +
+          '<button type="button" id="ipDelChatBtn" style="padding:11px 14px;border-radius:12px;border:1px solid rgba(255,69,58,0.3);background:rgba(255,69,58,0.1);color:#ff453a;font-weight:700;cursor:pointer;text-align:left;">' +
+            (en ? '🗑️ Delete conversation for both' : '🗑️ Удалить переписку у обоих') +
+          '</button>' +
+        '</div>';
 
-        '<div style="padding:14px 0;flex:1;">' +
-          '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">' +
-            '<span style="font-weight:700;font-size:14px;">' + (chat.type === 'channel' ? 'Подписчики' : 'Участники') + ' (' + members.length + ')</span>' +
-            (isGroupOrChan && isAdmin
-              ? '<button type="button" id="ipAddMemberBtn" title="Добавить участника" style="width:32px;height:32px;border-radius:50%;border:none;background:var(--accent,#7c4dff);color:#fff;font-size:20px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;">+</button>'
-              : '') +
+      $('ipMuteBtn').onclick = async () => {
+        await App.store.toggleMute(chat.id);
+        App.components.chatlist.render(App.store.state.filter);
+        open(chat.id);
+      };
+      $('ipDelChatBtn').onclick = async () => {
+        if (!confirm(en ? 'Delete this chat for both users?' : 'Удалить личную переписку у себя и у собеседника?')) return;
+        await App.api.deleteChat(chat.id, 'all');
+        await App.store.loadChats();
+        App.components.chatlist.render(App.store.state.filter);
+        close();
+        App.components.settings.close();
+      };
+      return;
+    }
+
+    headActs.innerHTML = canManage
+      ? '<button class="iconbtn" id="ipEditToggle" title="' + (en ? 'Edit' : 'Редактировать') + '">' + icon('edit') + '</button>'
+      : '';
+
+    const rawChat = info.chat || chat;
+    const curAva = nextAvatar !== undefined ? nextAvatar : rawChat.avatar;
+
+    const topBlock = isEditing
+      ? '<div style="display:flex;flex-direction:column;gap:10px;background:rgba(255,255,255,0.03);padding:14px;border-radius:16px;border:1px solid var(--border);">' +
+          '<div style="display:flex;align-items:center;gap:12px;">' +
+            '<div id="ipAvaPick" style="cursor:pointer;">' + avaHtml({ name: rawChat.name, color: chat.color, avatar: curAva }, 'a60') + '</div>' +
+            '<input type="file" id="ipAvaFile" accept="image/*" style="display:none">' +
+            '<div style="font-size:12.5px;color:var(--grey);">' + (en ? 'Tap avatar to change photo' : 'Нажмите на кружок, чтобы сменить фото') + '</div>' +
           '</div>' +
-          '<div id="ipAddBox" style="display:none;margin-bottom:12px;background:rgba(0,0,0,.2);padding:10px;border-radius:12px;">' +
-            '<input id="ipAddSearch" placeholder="Введите @username или телефон..." style="width:100%;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:transparent;color:inherit;margin-bottom:6px;">' +
-            '<div id="ipAddResults"></div>' +
+          '<input id="ipEditName" value="' + esc(rawChat.name || '') + '" placeholder="' + (en ? 'Name' : 'Название') + '" style="padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:rgba(0,0,0,0.2);color:var(--text);">' +
+          '<input id="ipEditBio" value="' + esc(rawChat.bio || '') + '" placeholder="' + (en ? 'Description' : 'Описание') + '" style="padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:rgba(0,0,0,0.2);color:var(--text);">' +
+          '<div style="display:flex;justify-content:flex-end;gap:8px;">' +
+            '<button type="button" id="ipCancelEdit" style="padding:8px 12px;border-radius:10px;border:1px solid var(--border);background:transparent;color:var(--grey);cursor:pointer;">' + (en ? 'Cancel' : 'Отмена') + '</button>' +
+            '<button type="button" id="ipSaveEdit" style="padding:8px 16px;border-radius:10px;border:none;background:var(--accent,#7c4dff);color:#fff;font-weight:700;cursor:pointer;">' + (en ? 'Save' : 'Сохранить') + '</button>' +
           '</div>' +
-          '<div id="ipMembersList" style="display:flex;flex-direction:column;gap:8px;">' +
-            members.map(m => {
-              const roleTag = m.isOwner ? 'Владелец' : (m.isAdmin ? 'Админ' : '');
-              const mAva = m.avatar
-                ? 'background-image:url(' + m.avatar + ');background-size:cover;background-position:center;color:transparent;'
-                : 'background:' + esc(m.color || '#6c47ff') + ';';
-              return '<div class="ip-member-row" data-uid="' + esc(m.id) + '" style="display:flex;align-items:center;gap:10px;padding:8px;border-radius:12px;background:rgba(128,128,128,.08);cursor:pointer;">' +
-                '<div class="avatar a36" style="' + mAva + '">' + initials(m.name) + '</div>' +
-                '<div style="flex:1;min-width:0;">' +
-                  '<div style="font-weight:600;font-size:14px;">' + esc(m.name) + '</div>' +
-                  '<div style="font-size:12px;color:var(--grey);">@' + esc(m.username) + '</div>' +
-                '</div>' +
-                (roleTag ? '<span style="font-size:11px;font-weight:700;padding:3px 8px;border-radius:8px;background:rgba(124,77,255,.2);color:var(--accent,#7c4dff);">' + roleTag + '</span>' : '') +
-              '</div>';
-            }).join('') +
+        '</div>'
+      : '<div style="display:flex;flex-direction:column;align-items:center;text-align:center;padding:6px 0;">' +
+          avaHtml({ name: rawChat.name, color: chat.color, avatar: curAva }, 'a60') +
+          '<div style="font-size:19px;font-weight:800;margin-top:10px;color:var(--text);">' + esc(rawChat.name) + '</div>' +
+          '<div style="font-size:13px;color:var(--grey);margin-top:2px;">' +
+            (isChan ? (members.length + ' подписч.') : (members.length + ' участн.')) +
           '</div>' +
-        '</div>' +
+          (rawChat.bio ? '<div style="font-size:13px;color:var(--text);opacity:0.85;margin-top:8px;background:rgba(255,255,255,0.04);padding:8px 12px;border-radius:10px;width:100%;box-sizing:border-box;">' + esc(rawChat.bio) + '</div>' : '') +
+        '</div>';
 
-        (isGroupOrChan && isOwner
-          ? '<button type="button" id="ipDeleteChatBtn" style="margin-top:12px;width:100%;padding:12px;border-radius:12px;border:1px solid rgba(255,82,82,.35);background:rgba(255,82,82,.12);color:#ff5252;font-weight:700;cursor:pointer;">' +
-              (chat.type === 'channel' ? 'Удалить канал' : 'Удалить группу') +
-            '</button>'
-          : '');
-
-      $('ipCloseBtn').onclick = () => { isEditing = false; close(); };
-
-      if ($('ipEditBtn')) {
-        $('ipEditBtn').onclick = () => { isEditing = !isEditing; open(chatId); };
-      }
-      if ($('ipCancelEdit')) {
-        $('ipCancelEdit').onclick = () => { isEditing = false; open(chatId); };
-      }
-      if ($('ipAvaEdit')) {
-        $('ipAvaEdit').onclick = () => $('ipAvaInput').click();
-        $('ipAvaInput').onchange = e => {
-          const f = e.target.files && e.target.files;
-          if (!f) return;
-          const r = new FileReader();
-          r.onload = async () => {
-            await App.api.updateChat(chatId, { avatar: r.result });
-            await App.store.loadChats();
-            App.components.chatlist.render(App.store.state.filter);
-            open(chatId);
-          };
-          r.readAsDataURL(f);
-        };
-      }
-      if ($('ipSaveEdit')) {
-        $('ipSaveEdit').onclick = async () => {
-          const newName = $('ipNameInput').value.trim() || chat.name;
-          const newBio = $('ipBioInput').value.trim();
-await App.api.updateChat(chatId, { name: newName, bio: newBio });
-isEditing = false;
+    body.innerHTML =
+      topBlock +
+      '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">' +
+        statBox(media.filter(x => x.kind === 'image').length, en ? 'Photos' : 'Фото') +
+        statBox(media.filter(x => x.kind === 'video').length, en ? 'Videos' : 'Видео') +
+        statBox(files.length, en ? 'Files' : 'Файлы') +
+      '</div>' +
+      renderMediaAndFiles(media, files, en) +
+(!chat.id.startsWith('c_saved_')
+? '' +
+'' +
+'' + (isChan ? (en ? 'Subscribers' : 'Подписчики') : (en ? 'Members' : 'Участники')) + ' (' + members.length + ')' +
+(canManage ? '+' : '') +
+'' +
+'' +
+'' +
+'' +
+'' +
+'' +
+members.map(m =>
+'' +
+'' +
+avaHtml(m, 'a44') +
+'' +
+'' + esc(m.name) + '' +
+'@' + esc(m.username) + '' +
+'' +
+'' +
+(m.isOwner
+? '' + (en ? 'Owner' : 'Владелец') + ''
+: (m.isAdmin ? '' + (en ? 'Admin' : 'Админ') + '' : '')) +
+''
+).join('') +
+'' +
+''
+: '') +
+(canManage
+? '' +
+(isChan ? (en ? '🗑️ Delete channel' : '🗑️ Удалить канал') : (en ? '🗑️ Delete group' : '🗑️ Удалить группу')) +
+''
+: '');
+if ($('ipEditToggle')) {
+$('ipEditToggle').onclick = () => { isEditing = !isEditing; renderBody(chat, info); };
+}
+if (isEditing) {
+$('ipAvaPick').onclick = () => $('ipAvaFile').click();
+$('ipAvaFile').onchange = e => {
+const f = e.target.files && e.target.files;
+if (!f) return;
+compressAva(f, url => { nextAvatar = url; renderBody(chat, info); });
+};
+$('ipCancelEdit').onclick = () => { isEditing = false; nextAvatar = undefined; renderBody(chat, info); };
+$('ipSaveEdit').onclick = async () => {
+const patch = { name: $('ipEditName').value.trim(), bio: $('ipEditBio').value.trim() };
+if (nextAvatar !== undefined) patch.avatar = nextAvatar;
+await App.api.updateChat(chat.id, patch);
 await App.store.loadChats();
 App.components.chatlist.render(App.store.state.filter);
-App.components.chatview.open(chatId);
-open(chatId);
+App.components.chatview.open(chat.id);
+open(chat.id);
+App.utils.toast(en ? 'Saved' : 'Сохранено');
 };
 }
-if ($('ipDeleteChatBtn')) {
-$('ipDeleteChatBtn').onclick = async () => {
-if (!confirm('Удалить навсегда?')) return;
-await App.api.deleteChat(chatId);
-close();
-App.store.setActive(null);
+if ($('ipToggleAdd')) {
+$('ipToggleAdd').onclick = () => {
+const box = $('ipAddBox');
+const show = box.style.display === 'none';
+box.style.display = show ? 'flex' : 'none';
+if (show) $('ipAddInput').focus();
+};
+let t = null;
+$('ipAddInput').addEventListener('input', e => {
+clearTimeout(t);
+const q = e.target.value.trim();
+const resBox = $('ipAddResults');
+if (!q || q.replace(/^@+/, '').length < 2) { resBox.innerHTML = ''; return; }
+t = setTimeout(async () => {
+const d = await App.api.userSearch(q);
+const candidates = (d.users || []).filter(u => !members.some(m => m.id === u.id));
+if (!candidates.length) {
+resBox.innerHTML = '' + (en ? 'No users found' : 'Никого не найдено') + '';
+return;
+}
+resBox.innerHTML = candidates.map(u =>
+'' +
+'' +
+avaHtml(u, 'a44') +
+'' +
+'' + esc(u.name) + '' +
+'@' + esc(u.username) + '' +
+'' +
+'' +
+'' +
+(en ? '+ Add' : '+ Добавить') +
+'' +
+''
+).join('');
+resBox.querySelectorAll('.ip-add-user-btn').forEach(btn => {
+btn.onclick = async () => {
+await App.api.addMember(chat.id, btn.dataset.un);
+App.utils.toast(en ? 'Member added' : 'Участник добавлен');
+open(chat.id);
+};
+});
+}, 220);
+});
+}
+if (canManage) {
+body.querySelectorAll('.ip-member-row').forEach(row => {
+const uid = row.dataset.uid;
+const m = members.find(x => x.id === uid);
+if (!m || m.isOwner) return;
+row.onclick = async () => {
+const choice = prompt(
+(en ? 'Manage ' : 'Управление участником ') + m.name + ':\n' +
+(m.isAdmin ? '1 — Снять права админа\n' : '1 — Назначить админом\n') +
+'2 — Удалить из ' + (isChan ? 'канала' : 'группы')
+);
+if (choice === '1') {
+await App.api.setMemberRole(chat.id, uid, m.isAdmin ? 'unadmin' : 'admin');
+open(chat.id);
+} else if (choice === '2') {
+await App.api.setMemberRole(chat.id, uid, 'kick');
+open(chat.id);
+}
+};
+});
+}
+if ($('ipDeleteRoomBtn')) {
+$('ipDeleteRoomBtn').onclick = async () => {
+if (!confirm(isChan ? 'Удалить этот канал навсегда?' : 'Удалить эту группу навсегда?')) return;
+await App.api.deleteChat(chat.id, 'all');
 await App.store.loadChats();
 App.components.chatlist.render(App.store.state.filter);
+close();
 App.components.settings.close();
 };
 }
-// Назначение прав админа / исключение участника по клику
-if (isGroupOrChan && isAdmin) {
-ip.querySelectorAll('.ip-member-row').forEach(row => {
-row.onclick = async () => {
-const uid = row.dataset.uid;
-const target = members.find(x => x.id === uid);
-if (!target || target.isOwner || uid === myId) return;
-const action = prompt(
-'Управление участником ' + target.name + ':\n' +
-'1 — Назначить администратором\n' +
-'2 — Снять права администратора\n' +
-'3 — Удалить из канала/группы'
-);
-if (action === '1') await App.api.setMemberRole(chatId, uid, 'admin');
-else if (action === '2') await App.api.setMemberRole(chatId, uid, 'unadmin');
-else if (action === '3') await App.api.setMemberRole(chatId, uid, 'kick');
-else return;
-open(chatId);
-};
-});
 }
-if ($('ipAddMemberBtn')) {
-$('ipAddMemberBtn').onclick = () => {
-const box = $('ipAddBox');
-box.style.display = box.style.display === 'none' ? 'block' : 'none';
-if (box.style.display === 'block') $('ipAddSearch').focus();
-};
+function statBox(count, label) {
+return '' +
+'' + count + '' +
+'' + esc(label) + '' +
+'';
 }
-if ($('ipAddSearch')) {
-$('ipAddSearch').oninput = async e => {
-const q = e.target.value.trim();
-const resBox = $('ipAddResults');
-if (!q) { resBox.innerHTML = ''; return; }
-try {
-const d = await App.api.userSearch(q);
-const list = d.users || [];
-resBox.innerHTML = list.length
-? list.map(u =>
+function renderMediaAndFiles(media, files, en) {
+let html = '';
+if (media.length) {
+html += '' +
+media.slice(-9).map(m =>
+m.kind === 'image'
+? ''
+: ''
+).join('') +
+'';
+}
+if (files.length) {
+html += '' +
+files.slice(-5).map(f =>
 '' +
-'' + esc(u.name) + ' (@' + esc(u.username) + ')' +
-'+ Добавить' +
+'📎' + esc(f.fileName || 'Файл') + '' +
+'' + fmtSize(f.fileSize || 0) + '' +
 ''
-).join('')
-: 'Не найдено';
-resBox.querySelectorAll('.ip-pick-user').forEach(el => {
-el.onclick = async () => {
-await App.api.addMember(chatId, el.dataset.u);
-App.utils.toast('Добавлен!');
-open(chatId);
-};
-});
-} catch (err) {}
-};
+).join('') +
+'';
 }
-} catch (e) {
-ip.innerHTML = 'Ошибка загрузки';
-}
+return html;
 }
 function close() {
-const ip = $('infopanel');
-if (ip) {
-ip.style.transform = 'translateX(100%)';
-ip.classList.remove('open');
-setTimeout(() => { if (!ip.classList.contains('open')) ip.style.display = 'none'; }, 300);
-}
+const p = $('infopanel');
+if (!p) return;
+p.style.transform = 'translateX(100%)';
+setTimeout(() => p.remove(), 260);
 }
 return { open, close };
 })();
