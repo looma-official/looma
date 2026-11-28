@@ -149,3 +149,183 @@ App.components.settings = (() => {
     const realEmail = (App.me && App.me.email) ? App.me.email : '';
     const realBio = (App.me && App.me.bio !== undefined) ? App.me.bio : (ext.bio || '');
     const realAva = (App.me && App.me.avatar) ? App.me.avatar : ext.avatar;
+const realContact = [App.me && App.me.phone, realEmail].filter(Boolean).join(' • ');
+const root = mk('div', 'open');
+root.id = 'settingsview';
+const shead = mk('div', 'shead');
+const backBtn = mk('button', 'iconbtn');
+backBtn.innerHTML = icon('back');
+backBtn.onclick = () => { isEditingProfile = false; close(); };
+const h2 = mk('h2');
+h2.textContent = en ? 'Looma Settings' : 'Настройки Looma';
+shead.append(backBtn, h2);
+const sbody = mk('div', 'sbody');
+const profCard = mk('div', 'lm-card lm-card-pad');
+const profTop = mk('div', '', 'display:flex;align-items:center;gap:14px;');
+const avaBox = mk('div', 'avatar g2 a60', 'cursor:pointer;flex-shrink:0;' + (realAva
+? 'background-image:url(' + realAva + ');background-size:cover;background-position:center;color:transparent;'
+: 'background:linear-gradient(135deg,#10b981,#6c5ce7);color:#fff;'));
+avaBox.textContent = initials(realName);
+const avaInp = mk('input', '', 'display:none');
+avaInp.type = 'file';
+avaInp.accept = 'image/*';
+avaBox.onclick = () => avaInp.click();
+avaInp.onchange = e => {
+const f = e.target.files && e.target.files[0];
+if (!f) return;
+compressAva(f, async url => {
+saveExt({ avatar: url });
+if (App.me) App.me.avatar = url;
+if (App.api && App.api.updateProfile) await App.api.updateProfile({ avatar: url }).catch(() => {});
+App.utils.toast(en ? 'Avatar updated' : 'Аватарка Looma обновлена');
+open();
+});
+};
+profTop.append(avaBox, avaInp);
+if (!isEditingProfile) {
+const infoCol = mk('div', '', 'flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;');
+const nEl = mk('div', 'lm-title', 'font-size:16px !important;font-weight:700 !important;');
+nEl.textContent = realName;
+const uEl = mk('div', '', 'font-size:13px;font-weight:600;color:var(--accent,#6c5ce7);');
+uEl.textContent = realUser;
+infoCol.append(nEl, uEl);
+if (realContact) {
+const cEl = mk('div', 'lm-sub');
+cEl.textContent = realContact;
+infoCol.append(cEl);
+}
+if (realBio) {
+const bEl = mk('div', 'lm-sub');
+bEl.textContent = realBio;
+infoCol.append(bEl);
+}
+const editBtn = mk('button', 'iconbtn');
+editBtn.innerHTML = icon('edit');
+editBtn.onclick = () => { isEditingProfile = true; open(); };
+profTop.append(infoCol, editBtn);
+profCard.append(profTop);
+} else {
+const edTitle = mk('div', 'lm-texts');
+const t1 = mk('div', 'lm-title'); t1.textContent = en ? 'Edit Profile' : 'Редактирование профиля';
+const t2 = mk('div', 'lm-sub'); t2.textContent = en ? 'Update name, tag, email or bio' : 'Измените имя, тег, почту или описание';
+edTitle.append(t1, t2);
+profTop.append(edTitle);
+const formBox = mk('div', '', 'display:flex;flex-direction:column;gap:10px;margin-top:12px;');
+const inpStyle = 'padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:rgba(128,128,128,0.1);color:inherit;font-size:14px;';
+const inName = mk('input', '', inpStyle); inName.value = realName; inName.placeholder = en ? 'Your name' : 'Ваше имя';
+const inUser = mk('input', '', inpStyle); inUser.value = realUser; inUser.placeholder = '@username';
+const inEmail = mk('input', '', inpStyle); inEmail.type = 'email'; inEmail.value = realEmail; inEmail.placeholder = en ? 'Email (for login)' : 'Почта (email для входа)';
+const inBio = mk('input', '', inpStyle); inBio.value = realBio; inBio.placeholder = en ? 'Bio' : 'О себе';
+const btnRow = mk('div', '', 'display:flex;gap:8px;justify-content:flex-end;');
+const cancelB = mk('button', '', 'padding:8px 14px;border-radius:10px;border:1px solid var(--border);background:transparent;color:var(--grey);cursor:pointer;font-weight:600;');
+cancelB.type = 'button'; cancelB.textContent = en ? 'Cancel' : 'Отмена';
+cancelB.onclick = () => { isEditingProfile = false; open(); };
+const saveB = mk('button', '', 'padding:8px 16px;border-radius:10px;border:none;background:var(--accent,#6c5ce7);color:#fff;cursor:pointer;font-weight:700;');
+saveB.type = 'button'; saveB.textContent = en ? 'Save' : 'Сохранить';
+saveB.onclick = async () => {
+const name = inName.value.trim() || 'Пользователь';
+const rawUser = inUser.value.trim().replace(/^@+/, '');
+const email = inEmail.value.trim().toLowerCase();
+const bio = inBio.value.trim();
+try {
+if (App.api && App.api.updateProfile) {
+const res = await App.api.updateProfile({ name, username: rawUser, email, bio });
+if (res && res.user) App.me = res.user;
+}
+App.store.updateSettings({ profileName: name });
+saveExt({ username: rawUser ? '@' + rawUser : '', bio });
+isEditingProfile = false;
+App.utils.toast(en ? 'Profile saved' : 'Профиль Looma сохранён');
+open();
+} catch (err) {
+App.utils.toast(err.message || 'Ошибка сохранения');
+}
+};
+btnRow.append(cancelB, saveB);
+formBox.append(inName, inUser, inEmail, inBio, btnRow);
+profCard.append(profTop, formBox);
+}
+const secLbl = mk('div', '', 'font-size:12px;font-weight:700;letter-spacing:0.6px;color:var(--grey);padding:0 6px;text-transform:uppercase;flex-shrink:0;');
+secLbl.textContent = en ? 'Preferences' : 'Основные настройки';
+const mainCard = mk('div', 'lm-card');
+const langBtns = mk('div', '', 'display:flex;gap:6px;flex-shrink:0;');
+const ruBtn = mk('button', '', 'padding:6px 11px;border-radius:9px;border:1px solid var(--border);cursor:pointer;font-weight:700;font-size:12px;background:' + (!en ? curAcc : 'transparent') + ';color:' + (!en ? '#fff' : 'var(--text)') + ';');
+ruBtn.type = 'button'; ruBtn.textContent = 'Русский';
+ruBtn.onclick = () => { setLang('ru'); App.utils.toast('Язык: Русский'); open(); };
+const enBtn = mk('button', '', 'padding:6px 11px;border-radius:9px;border:1px solid var(--border);cursor:pointer;font-weight:700;font-size:12px;background:' + (en ? curAcc : 'transparent') + ';color:' + (en ? '#fff' : 'var(--text)') + ';');
+enBtn.type = 'button'; enBtn.textContent = 'English';
+enBtn.onclick = () => { setLang('en'); App.utils.toast('Language: English'); open(); };
+langBtns.append(ruBtn, enBtn);
+mainCard.append(
+makeRow('#3b82f6', 'Аа', en ? 'Language' : 'Язык интерфейса', en ? 'Choose Looma display language' : 'Выберите язык отображения Looma', langBtns),
+makeRow('#5856d6', '🌙', en ? 'Dark theme' : 'Тёмная тема', en ? 'Deep graphite Looma style (off — light)' : 'Глубокий графитовый стиль Looma (выкл. — светлая)',
+makeSwitch('darkTheme', isDark, on => {
+applyThemeMode(on);
+App.utils.toast(on ? (en ? 'Dark theme enabled' : 'Тёмная тема включена') : (en ? 'Light theme enabled' : 'Светлая тема включена'));
+})),
+makeRow('#ef4444', '🔔', en ? 'Notifications' : 'Уведомления', en ? 'Show unread message counters' : 'Показывать счётчики непрочитанных сообщений',
+makeSwitch('notifications', s.notifications !== false, on => App.store.updateSettings({ notifications: on }))),
+makeRow('#f59e0b', '🔊', en ? 'Message sounds' : 'Звуки сообщений', en ? 'Play sound on incoming messages' : 'Воспроизводить звук при новых сообщениях',
+makeSwitch('sounds', s.sounds !== false, on => App.store.updateSettings({ sounds: on }))),
+makeRow('#14b8a6', '⌨️', en ? 'Send with Enter (PC)' : 'Отправка по Enter (для ПК)', en ? 'Enter — send, Shift+Enter — new line' : 'Enter — отправить, Shift+Enter — новая строка',
+makeSwitch('enterToSend', s.enterToSend !== false, on => App.store.updateSettings({ enterToSend: on })))
+);
+const accCard = mk('div', 'lm-card lm-card-pad');
+const accT = mk('div', 'lm-title'); accT.textContent = en ? 'Accent color' : 'Цвет акцента';
+const accS = mk('div', 'lm-sub'); accS.textContent = en ? 'Applied to buttons, links and messages' : 'Применяется к кнопкам, ссылкам и сообщениям';
+const swGrid = mk('div', 'lm-swatches');
+ACCENTS.forEach(c => {
+const sw = mk('div', 'lm-swatch' + (curAcc === c ? ' on' : ''), 'background:' + c);
+sw.onclick = () => {
+if (App.applyAccent) App.applyAccent(c);
+if (App.store && App.store.updateSettings) App.store.updateSettings({ accent: c });
+swGrid.querySelectorAll('.lm-swatch').forEach(x => x.classList.remove('on'));
+sw.classList.add('on');
+if (!en) ruBtn.style.background = c; else enBtn.style.background = c;
+App.utils.toast(en ? 'Accent color updated' : 'Цвет акцента обновлён');
+};
+swGrid.append(sw);
+});
+accCard.append(accT, accS, swGrid);
+const accActionsCard = mk('div', 'lm-card');
+const outArrow = mk('span', '', 'display:flex;color:var(--grey);'); outArrow.innerHTML = icon('back');
+const logoutRow = makeRow('#64748b', '🚪', en ? 'Log out' : 'Выйти из аккаунта', en ? 'Sign out and open login screen' : 'Выйти и открыть окно входа / регистрации', outArrow);
+logoutRow.style.cursor = 'pointer';
+logoutRow.onclick = () => {
+try { Object.keys(localStorage).forEach(k => { if (k.startsWith('tg_') || k.startsWith('looma_profile')) localStorage.removeItem(k); }); } catch (e) {}
+if (App.api && App.api.setToken) App.api.setToken(null);
+location.reload();
+};
+const delCross = mk('span', '', 'display:flex;color:#ef4444;'); delCross.innerHTML = icon('close');
+const delRow = makeRow('#ef4444', '🗑️', en ? 'Delete account' : 'Удалить аккаунт', en ? 'Permanently delete account from server' : 'Навсегда удалить этот аккаунт с сервера', delCross, '#ef4444');
+delRow.style.cursor = 'pointer';
+delRow.onclick = async () => {
+const ok = confirm(en ? 'Delete your account permanently?' : 'Точно удалить этот аккаунт навсегда? Номер, почта и @username снова станут свободны.');
+if (!ok) return;
+try { if (App.api && App.api.deleteAccount) await App.api.deleteAccount(); } catch (e) {}
+try { Object.keys(localStorage).forEach(k => { if (k.startsWith('tg_') || k.startsWith('looma_profile')) localStorage.removeItem(k); }); } catch (e) {}
+location.reload();
+};
+accActionsCard.append(logoutRow, delRow);
+sbody.append(profCard, secLbl, mainCard, accCard, accActionsCard);
+root.append(shead, sbody);
+p.append(root);
+}
+function close() {
+const p = $('chatpane');
+if (!p) return;
+const finish = () => {
+const en = getLang() === 'en';
+p.innerHTML =
+'' + icon('logo', 'lg') + '' +
+'' + (en ? 'Select a chat to start messaging in Looma' : 'Выберите чат, чтобы начать общение в Looma') + '';
+};
+if (App.animations && App.animations.slideClosePane) {
+App.animations.slideClosePane(finish);
+} else {
+p.classList.remove('open');
+finish();
+}
+}
+return { open, close };
+})();
