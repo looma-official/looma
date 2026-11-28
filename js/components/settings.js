@@ -1,4 +1,4 @@
-/* ================= components/settings.js — DOM-Built Telegram Settings (Zero HTML Tag Stripping) ================= */
+/* ================= components/settings.js — Mobile Scroll + Email Binding + 16 Calm Accents ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -21,7 +21,9 @@ App.components.settings = (() => {
     const st = document.createElement('style');
     st.id = 'lm-settings-css';
     st.textContent = [
-      '#settingsview .sbody { display: flex !important; flex-direction: column !important; gap: 14px !important; padding: 16px !important; max-width: 680px; margin: 0 auto; width: 100%; box-sizing: border-box; }',
+      '#settingsview { display: flex !important; flex-direction: column !important; height: 100% !important; max-height: 100dvh !important; overflow-y: auto !important; -webkit-overflow-scrolling: touch !important; }',
+      '#settingsview .shead { position: sticky !important; top: 0 !important; z-index: 10 !important; flex-shrink: 0 !important; }',
+      '#settingsview .sbody { display: flex !important; flex-direction: column !important; gap: 14px !important; padding: 16px 16px 56px !important; max-width: 680px; margin: 0 auto; width: 100%; box-sizing: border-box; }',
       '.lm-card { display: block !important; background: var(--panel, #161926) !important; border: 1px solid var(--border, rgba(255,255,255,0.08)) !important; border-radius: 16px !important; padding: 4px 16px !important; box-sizing: border-box !important; }',
       '[data-theme="light"] .lm-card { background: #ffffff !important; border: 1px solid #d1d5db !important; box-shadow: 0 2px 10px rgba(0,0,0,0.04) !important; }',
       '[data-theme="light"] .lm-title { color: #111827 !important; }',
@@ -140,9 +142,10 @@ App.components.settings = (() => {
 
     const realName = (App.me && App.me.name) ? App.me.name : (s.profileName && s.profileName !== 'Looma User' ? s.profileName : 'Пользователь');
     const realUser = (App.me && App.me.username) ? ('@' + App.me.username) : (ext.username || '@user');
+    const realEmail = (App.me && App.me.email) ? App.me.email : '';
     const realBio = (App.me && App.me.bio !== undefined) ? App.me.bio : (ext.bio || '');
     const realAva = (App.me && App.me.avatar) ? App.me.avatar : ext.avatar;
-    const realContact = [App.me && App.me.phone, App.me && App.me.email].filter(Boolean).join(' • ');
+    const realContact = [App.me && App.me.phone, realEmail].filter(Boolean).join(' • ');
 
     const root = mk('div', 'open');
     root.id = 'settingsview';
@@ -161,18 +164,18 @@ App.components.settings = (() => {
     const profTop = mk('div', '', 'display:flex;align-items:center;gap:14px;');
     const avaBox = mk('div', 'avatar g2 a60', 'cursor:pointer;flex-shrink:0;' + (realAva
       ? 'background-image:url(' + realAva + ');background-size:cover;background-position:center;color:transparent;'
-      : 'background:linear-gradient(135deg,#10b981,#6c5ce7);color:#fff;'));
-    avaBox.textContent = initials(realName);
-    const avaInp = mk('input', '', 'display:none');
-    avaInp.type = 'file';
-    avaInp.accept = 'image/*';
-    avaBox.onclick = () => avaInp.click();
-    avaInp.onchange = e => {
-      const f = e.target.files && e.target.files;
-      if (!f) return;
-      compressAva(f, async url => {
-        saveExt({ avatar: url });
-        if (App.me) App.me.avatar = url;
+: 'background:linear-gradient(135deg,#10b981,#6c5ce7);color:#fff;'));
+avaBox.textContent = initials(realName);
+const avaInp = mk('input', '', 'display:none');
+avaInp.type = 'file';
+avaInp.accept = 'image/*';
+avaBox.onclick = () => avaInp.click();
+avaInp.onchange = e => {
+const f = e.target.files && e.target.files;
+if (!f) return;
+compressAva(f, async url => {
+saveExt({ avatar: url });
+if (App.me) App.me.avatar = url;
 if (App.api && App.api.updateProfile) await App.api.updateProfile({ avatar: url }).catch(() => {});
 App.utils.toast(en ? 'Avatar updated' : 'Аватарка Looma обновлена');
 open();
@@ -204,13 +207,14 @@ profCard.append(profTop);
 } else {
 const edTitle = mk('div', 'lm-texts');
 const t1 = mk('div', 'lm-title'); t1.textContent = en ? 'Edit Profile' : 'Редактирование профиля';
-const t2 = mk('div', 'lm-sub'); t2.textContent = en ? 'Update name, tag or bio' : 'Измените имя, тег или описание';
+const t2 = mk('div', 'lm-sub'); t2.textContent = en ? 'Update name, tag, email or bio' : 'Измените имя, тег, почту или описание';
 edTitle.append(t1, t2);
 profTop.append(edTitle);
 const formBox = mk('div', '', 'display:flex;flex-direction:column;gap:10px;margin-top:12px;');
 const inpStyle = 'padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:rgba(128,128,128,0.1);color:inherit;font-size:14px;';
 const inName = mk('input', '', inpStyle); inName.value = realName; inName.placeholder = en ? 'Your name' : 'Ваше имя';
 const inUser = mk('input', '', inpStyle); inUser.value = realUser; inUser.placeholder = '@username';
+const inEmail = mk('input', '', inpStyle); inEmail.type = 'email'; inEmail.value = realEmail; inEmail.placeholder = en ? 'Email (for login)' : 'Почта (email для входа)';
 const inBio = mk('input', '', inpStyle); inBio.value = realBio; inBio.placeholder = en ? 'Bio' : 'О себе';
 const btnRow = mk('div', '', 'display:flex;gap:8px;justify-content:flex-end;');
 const cancelB = mk('button', '', 'padding:8px 14px;border-radius:10px;border:1px solid var(--border);background:transparent;color:var(--grey);cursor:pointer;font-weight:600;');
@@ -221,10 +225,11 @@ saveB.type = 'button'; saveB.textContent = en ? 'Save' : 'Сохранить';
 saveB.onclick = async () => {
 const name = inName.value.trim() || 'Пользователь';
 const rawUser = inUser.value.trim().replace(/^@+/, '');
+const email = inEmail.value.trim().toLowerCase();
 const bio = inBio.value.trim();
 try {
 if (App.api && App.api.updateProfile) {
-const res = await App.api.updateProfile({ name, username: rawUser, bio });
+const res = await App.api.updateProfile({ name, username: rawUser, email, bio });
 if (res && res.user) App.me = res.user;
 }
 App.store.updateSettings({ profileName: name });
@@ -237,7 +242,7 @@ App.utils.toast(err.message || 'Ошибка сохранения');
 }
 };
 btnRow.append(cancelB, saveB);
-formBox.append(inName, inUser, inBio, btnRow);
+formBox.append(inName, inUser, inEmail, inBio, btnRow);
 profCard.append(profTop, formBox);
 }
 const secLbl = mk('div', '', 'font-size:12px;font-weight:700;letter-spacing:0.6px;color:var(--grey);padding:0 6px;text-transform:uppercase;');
