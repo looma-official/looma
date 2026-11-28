@@ -1,10 +1,26 @@
-/* ================= components/bubbles.js — Clean Stickers + Loud Audio Voice + Video ================= */
+/* ================= components/bubbles.js — Blob Audio Player + Clean Stickers + Video ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
 
 App.components.bubbles = (() => {
   const { esc, icon, seeded, fmtDur, fmtSize } = App.utils;
+
+  function dataUrlToBlobUrl(dataUrl) {
+    try {
+      if (!dataUrl || !dataUrl.startsWith('data:')) return dataUrl;
+      const parts = dataUrl.split(',');
+      const mimeMatch = parts.match(/:(.*?);/);
+      const mime = mimeMatch ? mimeMatch.at(1) : 'audio/webm';
+      const bin = atob(parts.at(1));
+      const len = bin.length;
+      const bytes = new Uint8Array(len);
+      for (let i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
+      return URL.createObjectURL(new Blob([bytes], { type: mime }));
+    } catch (e) {
+      return dataUrl;
+    }
+  }
 
   function waveform(mid, bars) {
     const rnd = seeded(mid || 'x');
@@ -47,7 +63,7 @@ App.components.bubbles = (() => {
           '<div class="fsize">' + fmtSize(m.fileSize || 0) + '</div></div></a>' +
           (m.text ? '<span class="body">' + esc(m.text) + '</span>' : '');
       case 'voice':
-        return '<div class="voice"><button class="vplay" data-play>' + icon('play', 'sm') +
+        return '<div class="voice"><button type="button" class="vplay" data-play>' + icon('play', 'sm') +
           '</button><div class="vwave">' + waveform(m.mid) + '</div>' +
           '<span class="vdur">' + fmtDur(m.duration || 0) + '</span></div>';
       case 'sticker': {
@@ -81,13 +97,16 @@ App.components.bubbles = (() => {
     const play = d.querySelector('[data-play]');
     if (play) {
       let audioEl = null;
-      play.addEventListener('click', () => {
+      play.addEventListener('click', e => {
+        e.preventDefault();
+        e.stopPropagation();
         if (!m.data) {
           App.utils.toast('Аудиофайл не найден');
           return;
         }
         if (!audioEl) {
-          audioEl = new Audio(m.data);
+          const blobUrl = dataUrlToBlobUrl(m.data);
+          audioEl = new Audio(blobUrl);
           audioEl.volume = 1.0;
           try {
             const Ctx = window.AudioContext || window.webkitAudioContext;
@@ -99,16 +118,24 @@ App.components.bubbles = (() => {
               src.connect(gain);
               gain.connect(ctx.destination);
             }
-          } catch (e) {}
+          } catch (err) {}
           audioEl.onended = () => {
             play.classList.remove('on');
             play.innerHTML = icon('play', 'sm');
+          };
+          audioEl.onerror = () => {
+            play.classList.remove('on');
+            play.innerHTML = icon('play', 'sm');
+            App.utils.toast('Не удалось воспроизвести аудио');
           };
         }
         const on = play.classList.toggle('on');
         if (on) {
           play.innerHTML = icon('check', 'sm');
-          audioEl.play().catch(() => {});
+          audioEl.play().catch(() => {
+            play.classList.remove('on');
+            play.innerHTML = icon('play', 'sm');
+          });
         } else {
           play.innerHTML = icon('play', 'sm');
           audioEl.pause();
