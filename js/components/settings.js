@@ -1,4 +1,4 @@
-/* ================= components/settings.js — Smooth Slide Back + Mobile Scroll + Email Binding ================= */
+/* ================= components/settings.js — Centered Welcome Logo on Close + Smooth Animations ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -149,8 +149,9 @@ App.components.settings = (() => {
     const realEmail = (App.me && App.me.email) ? App.me.email : '';
     const realBio = (App.me && App.me.bio !== undefined) ? App.me.bio : (ext.bio || '');
     const realAva = (App.me && App.me.avatar) ? App.me.avatar : ext.avatar;
-const realContact = [App.me && App.me.phone, realEmail].filter(Boolean).join(' • ');
-const root = mk('div', 'open');
+    const realContact = [App.me && App.me.phone, realEmail].filter(Boolean).join(' • ');
+
+    const root = mk('div', 'open');
 root.id = 'settingsview';
 const shead = mk('div', 'shead');
 const backBtn = mk('button', 'iconbtn');
@@ -171,7 +172,7 @@ avaInp.type = 'file';
 avaInp.accept = 'image/*';
 avaBox.onclick = () => avaInp.click();
 avaInp.onchange = e => {
-const f = e.target.files && e.target.files[0];
+const f = e.target.files && e.target.files;
 if (!f) return;
 compressAva(f, async url => {
 saveExt({ avatar: url });
@@ -316,9 +317,16 @@ const p = $('chatpane');
 if (!p) return;
 const finish = () => {
 const en = getLang() === 'en';
-p.innerHTML =
-'' + icon('logo', 'lg') + '' +
-'' + (en ? 'Select a chat to start messaging in Looma' : 'Выберите чат, чтобы начать общение в Looma') + '';
+p.innerHTML = '';
+const wel = mk('div', '', 'display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;width:100%;gap:16px;text-align:center;padding:24px;box-sizing:border-box;');
+wel.id = 'welcome';
+const ball = mk('div', 'ball', 'width:92px;height:92px;border-radius:50%;background:linear-gradient(135deg,#00e5ff,#6c47ff,#ff4fd8);display:flex;align-items:center;justify-content:center;box-shadow:0 16px 40px rgba(108,71,255,0.35);color:#fff;');
+ball.innerHTML = icon('logo', 'lg');
+const txt = mk('p', '', 'font-size:15px;font-weight:500;color:var(--grey,#8e95a5);margin:0;');
+txt.id = 'welcomeText';
+txt.textContent = en ? 'Select a chat to start messaging in Looma' : 'Выберите чат, чтобы начать общение в Looma';
+wel.append(ball, txt);
+p.append(wel);
 };
 if (App.animations && App.animations.slideClosePane) {
 App.animations.slideClosePane(finish);
