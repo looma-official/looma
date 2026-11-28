@@ -1,4 +1,4 @@
-/* ================= components/settings.js — Mobile Scroll + Email Binding + 16 Calm Accents ================= */
+/* ================= components/settings.js — Responsive Swatches + Mobile Scroll + Email Binding ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -24,7 +24,7 @@ App.components.settings = (() => {
       '#settingsview { display: flex !important; flex-direction: column !important; height: 100% !important; max-height: 100dvh !important; overflow-y: auto !important; -webkit-overflow-scrolling: touch !important; }',
       '#settingsview .shead { position: sticky !important; top: 0 !important; z-index: 10 !important; flex-shrink: 0 !important; }',
       '#settingsview .sbody { display: flex !important; flex-direction: column !important; gap: 14px !important; padding: 16px 16px 56px !important; max-width: 680px; margin: 0 auto; width: 100%; box-sizing: border-box; }',
-      '.lm-card { display: block !important; background: var(--panel, #161926) !important; border: 1px solid var(--border, rgba(255,255,255,0.08)) !important; border-radius: 16px !important; padding: 4px 16px !important; box-sizing: border-box !important; }',
+      '.lm-card { display: block !important; background: var(--panel, #161926) !important; border: 1px solid var(--border, rgba(255,255,255,0.08)) !important; border-radius: 16px !important; padding: 4px 16px !important; box-sizing: border-box !important; overflow: hidden !important; }',
       '[data-theme="light"] .lm-card { background: #ffffff !important; border: 1px solid #d1d5db !important; box-shadow: 0 2px 10px rgba(0,0,0,0.04) !important; }',
       '[data-theme="light"] .lm-title { color: #111827 !important; }',
       '[data-theme="light"] .lm-sub { color: #4b5563 !important; }',
@@ -44,9 +44,9 @@ App.components.settings = (() => {
       '.lm-sw[data-on="0"] { background: rgba(120, 120, 128, 0.36) !important; }',
       '.lm-sw[data-on="1"] .lm-sw-knob { transform: translateX(20px) !important; }',
       '.lm-sw[data-on="0"] .lm-sw-knob { transform: translateX(0px) !important; }',
-      '.lm-swatches { display: grid !important; grid-template-columns: repeat(8, 30px) !important; gap: 10px !important; margin-top: 10px !important; }',
-      '.lm-swatch { width: 30px !important; height: 30px !important; border-radius: 50% !important; cursor: pointer !important; border: 2px solid transparent !important; box-sizing: border-box !important; transition: transform 0.15s ease !important; }',
-      '.lm-swatch.on { border-color: #ffffff !important; transform: scale(1.15) !important; box-shadow: 0 0 0 2px var(--accent, #6c5ce7) !important; }'
+      '.lm-swatches { display: grid !important; grid-template-columns: repeat(8, minmax(0, 1fr)) !important; gap: 8px !important; margin-top: 10px !important; width: 100% !important; max-width: 340px !important; }',
+      '.lm-swatch { width: 100% !important; aspect-ratio: 1 / 1 !important; max-width: 32px !important; border-radius: 50% !important; cursor: pointer !important; border: 2px solid transparent !important; box-sizing: border-box !important; transition: transform 0.15s ease !important; }',
+      '.lm-swatch.on { border-color: #ffffff !important; transform: scale(1.12) !important; box-shadow: 0 0 0 2px var(--accent, #6c5ce7) !important; }'
     ].join('\n');
     document.head.appendChild(st);
   }
@@ -162,8 +162,8 @@ App.components.settings = (() => {
 
     const profCard = mk('div', 'lm-card lm-card-pad');
     const profTop = mk('div', '', 'display:flex;align-items:center;gap:14px;');
-    const avaBox = mk('div', 'avatar g2 a60', 'cursor:pointer;flex-shrink:0;' + (realAva
-      ? 'background-image:url(' + realAva + ');background-size:cover;background-position:center;color:transparent;'
+const avaBox = mk('div', 'avatar g2 a60', 'cursor:pointer;flex-shrink:0;' + (realAva
+? 'background-image:url(' + realAva + ');background-size:cover;background-position:center;color:transparent;'
 : 'background:linear-gradient(135deg,#10b981,#6c5ce7);color:#fff;'));
 avaBox.textContent = initials(realName);
 const avaInp = mk('input', '', 'display:none');
