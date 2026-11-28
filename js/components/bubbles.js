@@ -1,3 +1,4 @@
+/* ================= components/bubbles.js — Clean Stickers + Loud Audio Voice + Video ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -49,8 +50,11 @@ App.components.bubbles = (() => {
         return '<div class="voice"><button class="vplay" data-play>' + icon('play', 'sm') +
           '</button><div class="vwave">' + waveform(m.mid) + '</div>' +
           '<span class="vdur">' + fmtDur(m.duration || 0) + '</span></div>';
-      case 'sticker':
-        return '<span class="sticker">' + esc(m.text || '👍') + '</span>';
+      case 'sticker': {
+        const txt = String(m.text || '👍').trim();
+        const isMulti = Array.from(txt).length > 2;
+        return '<span class="sticker" style="display:inline-block;max-width:220px;word-break:break-word;line-height:1.15;font-size:' + (isMulti ? '36px' : '54px') + ';">' + esc(txt) + '</span>';
+      }
       default:
         return '<span class="body">' + esc(m.text || '') + '</span>';
     }
@@ -61,6 +65,10 @@ App.components.bubbles = (() => {
     const out = m.out || (m.from === (App.me && App.me.username));
     d.className = 'msg ' + (out ? 'out' : 'in') + (m.kind === 'sticker' ? ' stickerbox' : '');
     d.dataset.mid = m.mid || m.id;
+    if (m.kind === 'sticker') {
+      d.style.maxWidth = '250px';
+      d.style.overflow = 'hidden';
+    }
 
     let head = '';
     if (!out && (chat.type === 'group' || chat.type === 'channel') && m.sender)
