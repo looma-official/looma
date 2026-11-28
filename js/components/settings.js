@@ -1,4 +1,4 @@
-/* ================= components/settings.js — Looma Complete Settings (Live Accent + Light/Dark) ================= */
+/* ================= components/settings.js — Looma Complete Settings (16 Calm Accents + Light/Dark) ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -6,7 +6,12 @@ App.components = App.components || {};
 App.components.settings = (() => {
   const { $, esc, icon } = App.utils;
 
-  const ACCENTS = ['#7c4dff', '#00e5ff', '#2f80ed', '#00e676', '#ff5252', '#ff9100', '#e040fb', '#ffd740'];
+  const ACCENTS = [
+    '#6c5ce7', '#5b7cfa', '#3b82f6', '#0ea5e9',
+    '#14b8a6', '#10b981', '#22c55e', '#84cc16',
+    '#eab308', '#f59e0b', '#f97316', '#ef4444',
+    '#ec4899', '#d946ef', '#8b5cf6', '#64748b'
+  ];
   const THEME_KEY = 'looma_theme';
   const LANG_KEY = 'looma_lang';
   const PROFILE_EXT_KEY = 'looma_profile_ext';
@@ -33,7 +38,7 @@ App.components.settings = (() => {
       '.lm-sub { font-size: 12px !important; color: var(--grey, #8e95a5) !important; line-height: 1.3 !important; }',
       '.lm-sw { width: 48px !important; height: 28px !important; border-radius: 999px !important; border: none !important; position: relative !important; cursor: pointer !important; flex-shrink: 0 !important; padding: 0 !important; transition: background 0.22s ease !important; }',
       '.lm-sw-knob { position: absolute !important; top: 3px !important; left: 3px !important; width: 22px !important; height: 22px !important; border-radius: 50% !important; background: #ffffff !important; box-shadow: 0 2px 6px rgba(0,0,0,0.35) !important; transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) !important; display: block !important; }',
-      '.lm-sw[data-on="1"] { background: var(--accent, #7c4dff) !important; }',
+      '.lm-sw[data-on="1"] { background: var(--accent, #6c5ce7) !important; }',
       '.lm-sw[data-on="0"] { background: rgba(120, 120, 128, 0.36) !important; }',
       '.lm-sw[data-on="1"] .lm-sw-knob { transform: translateX(20px) !important; }',
       '.lm-sw[data-on="0"] .lm-sw-knob { transform: translateX(0px) !important; }'
@@ -90,6 +95,7 @@ App.components.settings = (() => {
       '</div>'
     );
   }
+
   function open() {
     injectStyles();
     try {
@@ -103,7 +109,7 @@ App.components.settings = (() => {
     const ext = getExt();
     const en = getLang() === 'en';
     const isDark = document.documentElement.getAttribute('data-theme') !== 'light';
-    const curAcc = localStorage.getItem('looma_accent') || s.accent || '#7c4dff';
+    const curAcc = localStorage.getItem('looma_accent') || s.accent || '#6c5ce7';
     const p = $('chatpane');
     if (!p) return;
     p.classList.add('open');
@@ -116,7 +122,7 @@ App.components.settings = (() => {
 
     const avaStyle = realAva
       ? 'background-image:url(' + realAva + ');background-size:cover;background-position:center;color:transparent;'
-      : 'background:linear-gradient(135deg,#00e676,#7c4dff);color:#fff;';
+      : 'background:linear-gradient(135deg,#10b981,#6c5ce7);color:#fff;';
 
     const profileBlock = isEditingProfile
       ? '<div style="display:flex;flex-direction:column;gap:10px;margin-top:12px;">' +
@@ -125,106 +131,97 @@ App.components.settings = (() => {
           '<input id="profileBio" value="' + esc(realBio) + '" placeholder="' + (en ? 'Bio' : 'О себе') + '" maxlength="120" style="padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:rgba(0,0,0,.15);color:inherit;">' +
           '<div style="display:flex;gap:8px;justify-content:flex-end;">' +
             '<button type="button" id="cancelProfileBtn" style="padding:8px 14px;border-radius:10px;border:1px solid var(--border);background:transparent;color:var(--grey);cursor:pointer;font-weight:600;">' + (en ? 'Cancel' : 'Отмена') + '</button>' +
-            '<button type="button" id="saveProfileBtn" style="padding:8px 16px;border-radius:10px;border:none;background:var(--accent,#7c4dff);color:#fff;cursor:pointer;font-weight:700;">' + (en ? 'Save' : 'Сохранить') + '</button>' +
+            '<button type="button" id="saveProfileBtn" style="padding:8px 16px;border-radius:10px;border:none;background:var(--accent,#6c5ce7);color:#fff;cursor:pointer;font-weight:700;">' + (en ? 'Save' : 'Сохранить') + '</button>' +
           '</div>' +
         '</div>'
       : '<div style="flex:1;min-width:0">' +
           '<div style="font-size:16px;font-weight:700;color:var(--text);">' + esc(realName) + '</div>' +
-          '<div style="font-size:13px;color:var(--accent,#00e5ff);font-weight:600;margin-top:2px;">' + esc(realUser) + '</div>' +
+          '<div style="font-size:13px;color:var(--accent,#6c5ce7);font-weight:600;margin-top:2px;">' + esc(realUser) + '</div>' +
           (realContact ? '<div style="font-size:12px;color:var(--grey);margin-top:2px;">' + esc(realContact) + '</div>' : '') +
           (realBio ? '<div style="font-size:12.5px;color:var(--grey);margin-top:3px;">' + esc(realBio) + '</div>' : '') +
         '</div>' +
-        '<button class="iconbtn" id="nameEdit" title="' + (en ? 'Edit profile' : 'Редактировать профиль') + '">' + icon('edit') + '</button>';
-
-    p.innerHTML =
-      '<div id="settingsview" class="open">' +
-      '<div class="shead"><button class="iconbtn" id="setBack">' + icon('back') + '</button>' +
-      '<h2>' + (en ? 'Looma Settings' : 'Настройки Looma') + '</h2></div>' +
-      '<div class="sbody">' +
-        '<div class="lm-card lm-card-pad">' +
-          '<div style="display:flex;align-items:center;gap:14px;">' +
-            '<div class="avatar g2 a60" id="setAvaBox" title="' + (en ? 'Click to upload photo' : 'Нажмите, чтобы сменить фото') + '" style="cursor:pointer;flex-shrink:0;' + avaStyle + '">' + App.utils.initials(realName) + '</div>' +
-            '<input type="file" id="setAvaInput" accept="image/*" style="display:none">' +
-            (isEditingProfile
-              ? '<div style="flex:1;min-width:0"><div class="lm-title">' + (en ? 'Edit Profile' : 'Редактирование профиля') + '</div><div class="lm-sub">' + (en ? 'Update name, tag or bio' : 'Измените имя, тег или описание') + '</div></div>'
-              : profileBlock) +
-          '</div>' +
-          (isEditingProfile ? profileBlock : '') +
-        '</div>' +
-
-        '<div style="font-size:12px;font-weight:700;letter-spacing:0.6px;color:var(--grey);padding:0 6px;text-transform:uppercase;">' + (en ? 'Preferences' : 'Основные настройки') + '</div>' +
-        '<div class="lm-card">' +
-          '<div class="lm-row">' +
-            '<div class="lm-left">' +
-              '<div class="lm-ico" style="background:#3b82f6">Аа</div>' +
-              '<div class="lm-texts">' +
-                '<div class="lm-title">' + (en ? 'Language' : 'Язык интерфейса') + '</div>' +
-                '<div class="lm-sub">' + (en ? 'Choose Looma display language' : 'Выберите язык отображения Looma') + '</div>' +
-              '</div>' +
-            '</div>' +
-            '<div style="display:flex;gap:6px;flex-shrink:0;">' +
-              '<button type="button" class="lang-btn" data-lang="ru" data-active="' + (!en ? '1' : '0') + '" style="padding:6px 11px;border-radius:9px;border:1px solid var(--border);cursor:pointer;font-weight:700;font-size:12px;background:' + (!en ? curAcc : 'transparent') + ';color:' + (!en ? '#fff' : 'var(--text)') + ';">Русский</button>' +
-              '<button type="button" class="lang-btn" data-lang="en" data-active="' + (en ? '1' : '0') + '" style="padding:6px 11px;border-radius:9px;border:1px solid var(--border);cursor:pointer;font-weight:700;font-size:12px;background:' + (en ? curAcc : 'transparent') + ';color:' + (en ? '#fff' : 'var(--text)') + ';">English</button>' +
-            '</div>' +
-          '</div>' +
-          tgRow('darkTheme', '#5856d6', '🌙', en ? 'Dark theme' : 'Тёмная тема', en ? 'Deep graphite Looma style (off — light)' : 'Глубокий графитовый стиль Looma (выкл. — светлая)', isDark) +
-          tgRow('notifications', '#ff3b30', '🔔', en ? 'Notifications' : 'Уведомления', en ? 'Show unread message counters' : 'Показывать счётчики непрочитанных сообщений', s.notifications !== false) +
-          tgRow('sounds', '#ff9500', '🔊', en ? 'Message sounds' : 'Звуки сообщений', en ? 'Play sound on incoming messages' : 'Воспроизводить звук при новых сообщениях', s.sounds !== false) +
-          tgRow('enterToSend', '#00c7be', '⌨️', en ? 'Send with Enter (PC)' : 'Отправка по Enter (для ПК)', en ? 'Enter — send, Shift+Enter — new line' : 'Enter — отправить, Shift+Enter — новая строка', s.enterToSend !== false) +
-        '</div>' +
-
-        '<div class="lm-card lm-card-pad">' +
-          '<div class="lm-title" style="margin-bottom:2px;">' + (en ? 'Accent color' : 'Цвет акцента') + '</div>' +
-          '<div class="lm-sub" style="margin-bottom:10px;">' + (en ? 'Applied to buttons and highlights' : 'Применяется к кнопкам, ссылкам и выделениям') + '</div>' +
-          '<div class="swatchrow">' +
-          ACCENTS.map(c =>
-            '<div class="swatch' + (curAcc === c ? ' on' : '') + '" data-c="' + c +
-            '" style="background:' + c + '" title="' + c + '"></div>').join('') +
-          '</div>' +
-        '</div>' +
-
-        '<div class="lm-card">' +
-          '<div class="lm-row" id="logoutRow" style="cursor:pointer;">' +
-            '<div class="lm-left">' +
-              '<div class="lm-ico" style="background:#64748b">🚪</div>' +
-              '<div class="lm-texts">' +
-                '<div class="lm-title">' + (en ? 'Log out' : 'Выйти из аккаунта') + '</div>' +
-                '<div class="lm-sub">' + (en ? 'Sign out and open login screen' : 'Выйти и открыть окно входа / регистрации') + '</div>' +
-              '</div>' +
-            '</div>' +
-            icon('back') +
-          '</div>' +
-          '<div class="lm-row" id="deleteAccRow" style="cursor:pointer;">' +
-            '<div class="lm-left">' +
-              '<div class="lm-ico" style="background:#ff3b30">🗑️</div>' +
-              '<div class="lm-texts">' +
-                '<div class="lm-title" style="color:#ff453a !important;">' + (en ? 'Delete account' : 'Удалить аккаунт') + '</div>' +
-                '<div class="lm-sub">' + (en ? 'Permanently delete account from server' : 'Навсегда удалить этот аккаунт с сервера') + '</div>' +
-              '</div>' +
-            '</div>' +
-            icon('close') +
-          '</div>' +
-        '</div>' +
-      '</div></div>';
-
-    $('setBack').addEventListener('click', () => { isEditingProfile = false; close(); });
-
-    p.querySelectorAll('.lang-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const nextLang = btn.dataset.lang;
-        setLang(nextLang);
-        App.utils.toast(nextLang === 'en' ? 'Language: English' : 'Язык: Русский');
-        open();
-      });
-    });
-
-    $('logoutRow').addEventListener('click', () => {
-      try { Object.keys(localStorage).forEach(k => { if (k.startsWith('tg_') || k.startsWith('looma_profile')) localStorage.removeItem(k); }); } catch (e) {}
-      if (App.api && App.api.setToken) App.api.setToken(null);
-      location.reload();
-    });
-
-    $('deleteAccRow').addEventListener('click', async () => {
+'' + icon('edit') + '';
+p.innerHTML =
+'' +
+'' + icon('back') + '' +
+'' + (en ? 'Looma Settings' : 'Настройки Looma') + '' +
+'' +
+'' +
+'' +
+'' + App.utils.initials(realName) + '' +
+'' +
+(isEditingProfile
+? '' + (en ? 'Edit Profile' : 'Редактирование профиля') + '' + (en ? 'Update name, tag or bio' : 'Измените имя, тег или описание') + ''
+: profileBlock) +
+'' +
+(isEditingProfile ? profileBlock : '') +
+'' +
+'' + (en ? 'Preferences' : 'Основные настройки') + '' +
+'' +
+'' +
+'' +
+'Аа' +
+'' +
+'' + (en ? 'Language' : 'Язык интерфейса') + '' +
+'' + (en ? 'Choose Looma display language' : 'Выберите язык отображения Looma') + '' +
+'' +
+'' +
+'' +
+'Русский' +
+'English' +
+'' +
+'' +
+tgRow('darkTheme', '#5856d6', '🌙', en ? 'Dark theme' : 'Тёмная тема', en ? 'Deep graphite Looma style (off — light)' : 'Глубокий графитовый стиль Looma (выкл. — светлая)', isDark) +
+tgRow('notifications', '#ef4444', '🔔', en ? 'Notifications' : 'Уведомления', en ? 'Show unread message counters' : 'Показывать счётчики непрочитанных сообщений', s.notifications !== false) +
+tgRow('sounds', '#f59e0b', '🔊', en ? 'Message sounds' : 'Звуки сообщений', en ? 'Play sound on incoming messages' : 'Воспроизводить звук при новых сообщениях', s.sounds !== false) +
+tgRow('enterToSend', '#14b8a6', '⌨️', en ? 'Send with Enter (PC)' : 'Отправка по Enter (для ПК)', en ? 'Enter — send, Shift+Enter — new line' : 'Enter — отправить, Shift+Enter — новая строка', s.enterToSend !== false) +
+'' +
+'' +
+'' + (en ? 'Accent color' : 'Цвет акцента') + '' +
+'' + (en ? 'Applied to buttons and highlights' : 'Применяется к кнопкам, ссылкам и сообщениям') + '' +
+'' +
+ACCENTS.map(c =>
+'').join('') +
+'' +
+'' +
+'' +
+'' +
+'' +
+'🚪' +
+'' +
+'' + (en ? 'Log out' : 'Выйти из аккаунта') + '' +
+'' + (en ? 'Sign out and open login screen' : 'Выйти и открыть окно входа / регистрации') + '' +
+'' +
+'' +
+icon('back') +
+'' +
+'' +
+'' +
+'🗑️' +
+'' +
+'' + (en ? 'Delete account' : 'Удалить аккаунт') + '' +
+'' + (en ? 'Permanently delete account from server' : 'Навсегда удалить этот аккаунт с сервера') + '' +
+'' +
+'' +
+icon('close') +
+'' +
+'' +
+'';
+$('setBack').addEventListener('click', () => { isEditingProfile = false; close(); });
+p.querySelectorAll('.lang-btn').forEach(btn => {
+btn.addEventListener('click', () => {
+const nextLang = btn.dataset.lang;
+setLang(nextLang);
+App.utils.toast(nextLang === 'en' ? 'Language: English' : 'Язык: Русский');
+open();
+});
+});
+$('logoutRow').addEventListener('click', () => {
+try { Object.keys(localStorage).forEach(k => { if (k.startsWith('tg_') || k.startsWith('looma_profile')) localStorage.removeItem(k); }); } catch (e) {}
+if (App.api && App.api.setToken) App.api.setToken(null);
+location.reload();
+});
+$('deleteAccRow').addEventListener('click', async () => {
 const ok = confirm(en ? 'Delete your account permanently?' : 'Точно удалить этот аккаунт навсегда? Номер, почта и @username снова станут свободны.');
 if (!ok) return;
 try { if (App.api && App.api.deleteAccount) await App.api.deleteAccount(); } catch (e) {}
