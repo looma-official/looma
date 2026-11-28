@@ -1,4 +1,4 @@
-/* ================= js/api.js — Looma Complete Fast Backend (Telegram Search + Chunked Avatars) ================= */
+/* ================= js/api.js — Looma Complete Backend (Server Time Sort + Chunked Avatars + TG Search) ================= */
 'use strict';
 window.App = window.App || {};
 
@@ -49,8 +49,9 @@ App.api = (() => {
 
   function normMsg(m, myId, myUsername) {
     if (!m) return m;
-    if (m.ts != null && !m.time) {
-      const d = new Date(m.ts);
+    const realTs = m._serverTs || m.ts;
+    if (realTs != null && !m.time) {
+      const d = new Date(realTs);
       m.time = pad(d.getHours()) + ':' + pad(d.getMinutes());
     }
     m.mid = m.mid || m.id;
@@ -115,6 +116,8 @@ App.api = (() => {
           if (!item.k || !item.v) return;
           try {
             const parsed = JSON.parse(item.v);
+            // Единое серверное время (Москва) для точного хронологического порядка сообщений у всех
+            parsed._serverTs = item.created ? Date.parse(item.created) : (parsed.ts || 0);
             if (parsed && parsed._chunked) {
               chunkedKeys.push(item.k);
               if (_chunkCache[item.k]) {
@@ -127,7 +130,6 @@ App.api = (() => {
           } catch (e) {}
         });
 
-        // Аватарки подгружаем всегда, а медиафайлы чата — когда открыт чат (withMedia)
         const needKeys = withMedia
           ? chunkedKeys
           : chunkedKeys.filter(k => map[k] && map[k].data && map[k].data._chunkField === 'avatar');
@@ -191,6 +193,7 @@ App.api = (() => {
       });
       if (!res.ok) throw new Error('Ошибка обновления: ' + res.status);
       const saved = await res.json();
+      obj._serverTs = saved.created ? Date.parse(saved.created) : Date.now();
       _cache[docKey] = { recId: saved.id, data: obj };
     } else {
       const res = await fetch(COL_URL, {
@@ -200,6 +203,7 @@ App.api = (() => {
       });
       if (!res.ok) throw new Error('Ошибка сохранения: ' + res.status);
       const saved = await res.json();
+      obj._serverTs = saved.created ? Date.parse(saved.created) : Date.now();
       _cache[docKey] = { recId: saved.id, data: obj };
     }
     return obj;
@@ -230,7 +234,7 @@ App.api = (() => {
       .filter(([k]) => k.startsWith('msg__' + chatId + '__'))
       .map(([, v]) => normMsg(Object.assign({}, v.data), myId, myUsername))
       .filter(m => !m.deleted && !(m.hiddenFor && m.hiddenFor.includes(myId)))
-      .sort((a, b) => (a.ts || 0) - (b.ts || 0));
+      .sort((a, b) => (a._serverTs || a.ts || 0) - (b._serverTs || b.ts || 0));
   }
 
   function requireMe(users) {
@@ -248,7 +252,7 @@ App.api = (() => {
     const uState = (chat.userState && chat.userState[meId]) || {};
     const lastMsg = msgs.length ? msgs[msgs.length - 1] : null;
     const lastRead = uState.lastRead || 0;
-    const unreadCount = msgs.filter(m => m.senderId !== meId && (m.ts || 0) > lastRead).length;
+    const unreadCount = msgs.filter(m => m.senderId !== meId && (m._serverTs || m.ts || 0) > lastRead).length;
     const isSaved = chat.id.startsWith('c_saved_');
 
     let title = isSaved ? 'Избранное' : (chat.name || chat.title || 'Чат');
@@ -262,12 +266,12 @@ App.api = (() => {
         ? ((chat.members || []).length + ' подписч.')
         : ((chat.members || []).length + ' участн.'));
 
-    if (chat.type === 'dm') {
-      const otherId = (chat.members || []).find(id => id !== meId) || meId;
-      const other = users.find(u => u.id === otherId) || { name: 'Пользователь', username: 'user' };
-      title = other.name || other.username;
-      initials = title.slice(0, 2).toUpperCase();
-      color = other.color || getColor(other.id);
+if (chat.type === 'dm') {
+const otherId = (chat.members || []).find(id => id !== meId) || meId;
+const other = users.find(u => u.id === otherId) || { name: 'Пользователь', username: 'user' };
+title = other.name || other.username;
+initials = title.slice(0, 2).toUpperCase();
+color = other.color || getColor(other.id);
 avatar = other.avatar || null;
 online = Date.now() - (other.lastSeen || 0) < 45000;
 subtitle = online ? 'в сети' : '@' + other.username;
@@ -295,432 +299,4 @@ unreadCount,
 unread: unreadCount,
 lastMessage: lastMsg ? Object.assign({}, lastMsg) : null
 });
-}async function req(method, path, body) {
-    await pullAll(method !== 'GET', false);
-    const users = await getUsers();
-
-    if (method === 'POST' && path === '/auth/signup') {
-      const data = typeof body === 'object' ? body : {};
-      const name = String(data.name || '').trim();
-      const username = cleanUsername(data.username);
-      const rawPhone = String(data.phone || data.contact || '').trim();
-      const rawEmail = String(data.email || '').trim().toLowerCase();
-      const password = String(data.password || '').trim();
-      const avatar = data.avatar || null;
-
-      if (!name) throw new Error('Введите ваше имя');
-      if (!username || username.length < 3) throw new Error('Придумайте @username (от 3 символов)');
-      if (name.toLowerCase() === username) throw new Error('@username не должен совпадать с именем');
-      if (!rawPhone && !rawEmail) throw new Error('Укажите телефон и/или почту');
-      if (!password || password.length < 4) throw new Error('Пароль должен быть от 4 символов');
-
-      const email = rawEmail.includes('@') ? rawEmail : (rawPhone.includes('@') ? rawPhone.toLowerCase() : '');
-      const phone = !rawPhone.includes('@') ? normPhone(rawPhone) : '';
-
-      if (phone && phone.length < 10) throw new Error('Введите корректный номер телефона (+7...)');
-      if (users.some(u => u.username === username)) throw new Error('Этот @username уже занят');
-      if (email && users.some(u => u.email === email)) throw new Error('Эта почта уже зарегистрирована');
-      if (phone && users.some(u => u.phone === phone)) throw new Error('Этот номер телефона уже зарегистрирован');
-
-      const user = enrichUser({
-        id: 'u_' + Date.now() + '_' + Math.floor(Math.random() * 999),
-        username,
-        name,
-        email,
-        phone,
-        passwordHash: await sha256(password),
-        bio: '',
-        avatar,
-        lastSeen: Date.now()
-      });
-      await putDoc('user__' + user.id, user);
-      setToken(user.id);
-
-      const savedChat = {
-        id: 'c_saved_' + user.id,
-        type: 'group',
-        name: 'Избранное',
-        members: [user.id],
-        userState: { [user.id]: { pinned: true, muted: false, lastRead: Date.now() } }
-      };
-      await putDoc('chat__' + savedChat.id, savedChat);
-      return { token: user.id, user };
-    }
-
-    if (method === 'POST' && path === '/auth/login') {
-      const rawLogin = String(body.username || '').trim();
-      const password = String(body.password || '').trim();
-      const qLower = cleanUsername(rawLogin);
-      const qPhone = normPhone(rawLogin);
-      const passHash = await sha256(password);
-
-      const found = users.find(u =>
-        u.passwordHash === passHash && (
-          u.username === qLower ||
-          (u.email && u.email.toLowerCase() === qLower) ||
-          (u.phone && qPhone && u.phone === qPhone)
-        )
-      );
-
-      if (!found) throw new Error('Неверный логин (телефон/почта/@username) или пароль');
-      const user = enrichUser(found);
-      user.lastSeen = Date.now();
-      await putDoc('user__' + user.id, user);
-      setToken(user.id);
-
-      const allChats = await getChats();
-      if (!allChats.some(c => c.id === 'c_saved_' + user.id)) {
-        const savedChat = {
-          id: 'c_saved_' + user.id,
-          type: 'group',
-          name: 'Избранное',
-          members: [user.id],
-          userState: { [user.id]: { pinned: true, muted: false, lastRead: Date.now() } }
-        };
-        await putDoc('chat__' + savedChat.id, savedChat);
-      }
-      return { token: user.id, user };
-    }
-
-    const me = requireMe(users);
-    if (Date.now() - (me.lastSeen || 0) > 25000) {
-      me.lastSeen = Date.now();
-      putDoc('user__' + me.id, me).catch(() => {});
-    }
-
-    if (method === 'GET' && path === '/me') return { user: me, me };
-
-    if (method === 'POST' && path === '/me/delete') {
-      await delDoc('user__' + me.id);
-      await delDoc('chat__c_saved_' + me.id);
-      setToken(null);
-      return { ok: true };
-    }
-
-    if (method === 'POST' && path === '/me/update') {
-      const nextName = body.name ? String(body.name).trim() : me.name;
-      const cleanU = body.username ? cleanUsername(body.username) : me.username;
-      if (cleanU.length < 3) throw new Error('@username должен быть от 3 символов');
-      if (nextName.toLowerCase() === cleanU) throw new Error('@username не должен совпадать с именем');
-      if (users.some(u => u.id !== me.id && u.username === cleanU)) throw new Error('Этот @username уже занят другим пользователем');
-
-      me.name = nextName;
-      me.username = cleanU;
-      if (body.bio !== undefined) me.bio = String(body.bio).trim();
-      if (body.avatar !== undefined) me.avatar = body.avatar;
-      const updated = enrichUser(me);
-      await putDoc('user__' + updated.id, updated);
-      return { user: updated };
-    }
-
-    const allChats = await getChats();
-
-    /* Умный поиск как в Telegram: ищет только при вводе >= 3 символов или >= 4 цифр телефона */
-    if (method === 'GET' && path.startsWith('/users/search')) {
-      const rawQ = decodeURIComponent(path.split('q=').at(1) || '').trim();
-      const qLower = cleanUsername(rawQ);
-      const qPhone = normPhone(rawQ);
-      const qDigits = rawQ.split('').filter(ch => ch >= '0' && ch <= '9').join('');
-
-      const hasTextQuery = qLower.length >= 3;
-      const hasPhoneQuery = qDigits.length >= 4;
-
-      if (!hasTextQuery && !hasPhoneQuery) {
-        return { users: [], rooms: [] };
-      }
-
-      const list = users
-        .filter(u => u.id !== me.id && (
-          (hasTextQuery && (u.username.includes(qLower) || (u.name || '').toLowerCase().includes(qLower))) ||
-          (hasPhoneQuery && u.phone && (u.phone === qPhone || u.phone.includes(qDigits)))
-        ))
-        .map(u => ({
-          id: u.id,
-          username: u.username,
-          name: u.name,
-          avatar: u.avatar || null,
-          initials: u.initials,
-          color: u.color,
-          online: Date.now() - (u.lastSeen || 0) < 45000
-        }));
-
-      const publicRooms = !hasTextQuery ? [] : allChats
-        .filter(c => !c.id.startsWith('c_saved_') && (c.type === 'channel' || c.type === 'group') && !(c.members || []).includes(me.id) &&
-          (c.name || '').toLowerCase().includes(qLower))
-        .map(c => ({
-          id: c.id,
-          type: c.type,
-          name: c.name,
-          avatar: c.avatar || null,
-          initials: (c.name || 'C').slice(0, 2).toUpperCase(),
-          color: getColor(c.id),
-          membersCount: (c.members || []).length
-        }));
-
-      return { users: list, rooms: publicRooms };
-    }
-
-    if (method === 'GET' && path === '/chats') {
-      await pullAll(true, false);
-      const freshChats = await getChats();
-      const freshUsers = await getUsers();
-      const myChats = freshChats.filter(c => (c.members || []).includes(me.id) && !(c.deletedFor && c.deletedFor.includes(me.id)));
-      const formatted = await Promise.all(myChats.map(async c => {
-        const msgs = await getChatMsgs(c.id, me.id, me.username);
-        return formatChatForUser(c, me, freshUsers, msgs);
-      }));
-      formatted.sort((a, b) => {
-        if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
-        const ta = a.lastMessage ? a.lastMessage.ts : 0;
-        const tb = b.lastMessage ? b.lastMessage.ts : 0;
-        return tb - ta;
-      });
-      return { chats: formatted };
-    }
-
-    if (method === 'POST' && path === '/chats') {
-      if (body.type === 'join' && body.chatId) {
-        const room = allChats.find(c => c.id === body.chatId);
-        if (!room) throw new Error('Канал или группа не найдены');
-        if (!room.members.includes(me.id)) {
-          room.members.push(me.id);
-          await putDoc('chat__' + room.id, room);
-        }
-        const msgs = await getChatMsgs(room.id, me.id, me.username);
-        return { chat: formatChatForUser(room, me, users, msgs) };
-      }
-
-      if (body.type === 'dm') {
-        const target = users.find(u => u.username === cleanUsername(body.username) || u.id === body.userId);
-        if (!target) throw new Error('Пользователь не найден');
-        const existing = allChats.find(c => c.type === 'dm' && c.members.includes(me.id) && c.members.includes(target.id));
-        if (existing) {
-          existing.deletedFor = (existing.deletedFor || []).filter(id => id !== me.id);
-          await putDoc('chat__' + existing.id, existing);
-          const msgs = await getChatMsgs(existing.id, me.id, me.username);
-          return { chat: formatChatForUser(existing, me, users, msgs) };
-        }
-        const dm = {
-          id: 'c_dm_' + [me.id, target.id].sort().join('_'),
-          type: 'dm',
-          name: '',
-          members: [me.id, target.id],
-          userState: { [me.id]: { lastRead: Date.now() }, [target.id]: { lastRead: 0 } }
-        };
-        await putDoc('chat__' + dm.id, dm);
-        return { chat: formatChatForUser(dm, me, users, []) };
-      }
-
-      if (body.type === 'group' || body.type === 'channel') {
-        const isChan = body.type === 'channel';
-        const gName = String(body.name || (isChan ? 'Новый канал' : 'Новая группа')).trim();
-        const picked = (body.memberUsernames || [])
-          .map(un => users.find(u => u.username === cleanUsername(un)))
-          .filter(Boolean)
-          .map(u => u.id);
-        const members = Array.from(new Set([me.id, ...picked]));
-        const grp = {
-          id: (isChan ? 'c_chn_' : 'c_grp_') + Date.now(),
-          type: isChan ? 'channel' : 'group',
-          name: gName,
-          bio: String(body.bio || '').trim(),
-          avatar: body.avatar || null,
-          ownerId: me.id,
-          admins: [me.id],
-          members,
-          userState: { [me.id]: { lastRead: Date.now() } }
-        };
-        await putDoc('chat__' + grp.id, grp);
-        return { chat: formatChatForUser(grp, me, users, []) };
 }
-}
-if (method === 'POST' && path.startsWith('/messages/') && path.endsWith('/delete')) {
-const mid = path.split('/').at(2);
-const scope = (body && body.scope) || 'all';
-const map = await pullAll(true, false);
-const entry = Object.entries(map).find(([k, v]) => k.startsWith('msg__') && v && v.data && (v.data.id === mid || v.data.mid === mid));
-if (entry) {
-const [docKey, wrap] = entry;
-if (scope === 'me') {
-wrap.data.hiddenFor = Array.from(new Set([...(wrap.data.hiddenFor || []), me.id]));
-} else {
-wrap.data.deleted = true;
-wrap.data.text = 'Сообщение удалено';
-wrap.data.kind = 'text';
-delete wrap.data.data;
-}
-await putDoc(docKey, wrap.data);
-}
-return { ok: true };
-}
-if (path.startsWith('/chats/')) {
-const parts = path.split('/');
-const chatId = parts.at(2);
-const rest = parts.slice(3).join('/');
-const sub = rest ? '/' + rest : '';
-const chat = allChats.find(c => c.id === chatId);
-if (!chat) throw new Error('Чат не найден');
-if (method === 'POST' && sub === '/delete') {
-const scope = (body && body.scope) || 'all';
-if (chat.type === 'dm' && scope === 'me') {
-chat.deletedFor = Array.from(new Set([...(chat.deletedFor || []), me.id]));
-await putDoc('chat__' + chatId, chat);
-} else {
-await delDoc('chat__' + chatId);
-const map = await pullAll(false, false);
-const msgKeys = Object.keys(map).filter(k => k.startsWith('msg__' + chatId + '__'));
-for (const mk of msgKeys) await delDoc(mk);
-}
-return { ok: true };
-}
-if (method === 'POST' && sub === '/update') {
-if (body.name !== undefined) chat.name = String(body.name).trim() || chat.name;
-if (body.bio !== undefined) chat.bio = String(body.bio).trim();
-if (body.avatar !== undefined) chat.avatar = body.avatar;
-await putDoc('chat__' + chatId, chat);
-return { ok: true };
-}
-if (method === 'POST' && sub === '/members') {
-const target = users.find(u => u.username === cleanUsername(body.username) || u.id === body.userId);
-if (!target) throw new Error('Пользователь не найден');
-if (!chat.members.includes(target.id)) {
-chat.members.push(target.id);
-await putDoc('chat__' + chatId, chat);
-}
-return { ok: true };
-}
-if (method === 'POST' && sub === '/role') {
-const uid = body.userId;
-const action = body.action;
-chat.admins = chat.admins || [chat.ownerId];
-if (action === 'admin' && !chat.admins.includes(uid)) chat.admins.push(uid);
-if (action === 'unadmin' && uid !== chat.ownerId) chat.admins = chat.admins.filter(id => id !== uid);
-if (action === 'kick' && uid !== chat.ownerId) {
-chat.members = chat.members.filter(id => id !== uid);
-chat.admins = chat.admins.filter(id => id !== uid);
-}
-await putDoc('chat__' + chatId, chat);
-return { ok: true };
-}
-if (method === 'GET' && sub.startsWith('/messages')) {
-await pullAll(true, true);
-const after = Number(sub.split('after=').at(1) || 0);
-const msgs = (await getChatMsgs(chatId, me.id, me.username)).filter(m => (m.ts || 0) > after);
-return { messages: msgs, now: Date.now() };
-}
-if (method === 'POST' && sub === '/messages') {
-const admins = chat.admins || (chat.ownerId ? [chat.ownerId] : []);
-if (chat.type === 'channel' && chat.ownerId !== me.id && !admins.includes(me.id)) {
-throw new Error('Только администраторы могут публиковать посты в канале');
-}
-await delDoc('typing__' + chatId + '__' + me.id);
-const ts = Date.now();
-const mid = 'm_' + ts + '_' + Math.floor(Math.random() * 9999);
-const msg = normMsg({
-id: mid,
-mid: mid,
-chatId,
-from: me.username,
-sender: chat.type === 'channel' ? chat.name : me.name,
-senderId: me.id,
-senderUsername: me.username,
-senderName: chat.type === 'channel' ? chat.name : me.name,
-color: me.color,
-out: true,
-ts,
-kind: body.kind || 'text',
-text: body.text || '',
-data: body.data || null,
-fileName: body.fileName || null,
-fileSize: body.fileSize || null,
-duration: body.duration || null,
-replyTo: body.replyTo || null,
-forwardedFrom: body.forwardedFrom || null,
-status: 'read'
-}, me.id, me.username);
-await putDoc('msg__' + chatId + '__' + mid, msg);
-return { message: msg };
-}
-if (method === 'POST' && sub === '/read') {
-chat.userState = chat.userState || {};
-chat.userState[me.id] = Object.assign({}, chat.userState[me.id], { lastRead: Date.now() });
-await putDoc('chat__' + chatId, chat);
-return { ok: true };
-}
-if (method === 'POST' && sub === '/typing') {
-await putDoc('typing__' + chatId + '__' + me.id, { userId: me.id, name: me.name, ts: Date.now() });
-return { ok: true };
-}
-if (method === 'GET' && sub === '/typing') {
-const map = await pullAll(false, false);
-const activeTypers = Object.entries(map)
-.filter(([k, v]) => k.startsWith('typing__' + chatId + '__') && v && v.data && v.data.userId !== me.id && Date.now() - (v.data.ts || 0) < 3200)
-.map(([, v]) => ({ name: v.data.name }));
-return { typing: activeTypers };
-}
-if (method === 'GET' && sub === '/info') {
-const admins = chat.admins || (chat.ownerId ? [chat.ownerId] : []);
-const members = (chat.members || [])
-.map(id => users.find(u => u.id === id))
-.filter(Boolean)
-.map(u => ({
-id: u.id,
-name: u.name,
-username: u.username,
-avatar: u.avatar || null,
-initials: u.initials,
-color: u.color,
-isOwner: u.id === chat.ownerId,
-isAdmin: admins.includes(u.id),
-online: Date.now() - (u.lastSeen || 0) < 45000
-}));
-const msgs = await getChatMsgs(chatId, me.id, me.username);
-const media = msgs.filter(m => (m.kind === 'image' || m.kind === 'video') && m.data).map(m => ({ id: m.id, kind: m.kind, data: m.data }));
-const files = msgs.filter(m => m.kind === 'file').map(m => ({ id: m.id, fileName: m.fileName, fileSize: m.fileSize }));
-return { chat, members, media, files, isAdmin: chat.ownerId === me.id || admins.includes(me.id) };
-}
-if (method === 'POST' && (sub === '/pin' || sub === '/mute')) {
-const field = sub === '/pin' ? 'pinned' : 'muted';
-chat.userState = chat.userState || {};
-const cur = chat.userState[me.id] || {};
-cur[field] = !cur[field];
-chat.userState[me.id] = cur;
-await putDoc('chat__' + chatId, chat);
-return { [field]: cur[field] };
-}
-}
-return {};
-}
-return {
-get token() { return token; },
-setToken,
-signup: (payload) => req('POST', '/auth/signup', payload),
-login: (username, password) => req('POST', '/auth/login', { username, password }),
-me: () => req('GET', '/me'),
-deleteAccount: () => req('POST', '/me/delete'),
-updateProfile: (patch) => req('POST', '/me/update', patch),
-chats: async () => ({ chats: (await req('GET', '/chats')).chats.map(normChat) }),
-createChat: async (payload) => ({ chat: normChat((await req('POST', '/chats', payload)).chat) }),
-joinChat: async (chatId) => ({ chat: normChat((await req('POST', '/chats', { type: 'join', chatId })).chat) }),
-updateChat: (chatId, patch) => req('POST', '/chats/' + chatId + '/update', patch),
-deleteChat: (chatId, scope) => req('POST', '/chats/' + chatId + '/delete', { scope }),
-addMember: (chatId, username) => req('POST', '/chats/' + chatId + '/members', { username }),
-setMemberRole: (chatId, userId, action) => req('POST', '/chats/' + chatId + '/role', { userId, action }),
-messages: async (id, after) => {
-const d = await req('GET', '/chats/' + id + '/messages' + (after ? '?after=' + after : ''));
-const myId = token;
-const myUn = App.me && App.me.username;
-const list = (d.messages || []).map(m => normMsg(m, myId, myUn));
-return { messages: list, now: d.now };
-},
-send: async (id, msg) => ({ message: normMsg((await req('POST', '/chats/' + id + '/messages', msg)).message, token, App.me && App.me.username) }),
-markRead: (id) => req('POST', '/chats/' + id + '/read'),
-typing: (id) => req('POST', '/chats/' + id + '/typing'),
-getTyping: (id) => req('GET', '/chats/' + id + '/typing'),
-deleteMessage: (mid, scope) => req('POST', '/messages/' + mid + '/delete', { scope }),
-userSearch: (q) => req('GET', '/users/search?q=' + encodeURIComponent(q)),
-chatInfo: (id) => req('GET', '/chats/' + id + '/info'),
-pin: (id) => req('POST', '/chats/' + id + '/pin'),
-mute: (id) => req('POST', '/chats/' + id + '/mute')
-};
-})();
