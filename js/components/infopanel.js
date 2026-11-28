@@ -1,9 +1,10 @@
+/* ================= components/infopanel.js — DOM-Built Telegram Info Drawer (Zero HTML Stripping) ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
 
 App.components.infopanel = (() => {
-  const { $, esc, icon, initials, fmtSize, fmtDur } = App.utils;
+  const { $, icon, initials, fmtSize, fmtDur } = App.utils;
   let isEditing = false;
   let nextAvatar = undefined;
   let activeTab = 'members';
@@ -28,8 +29,7 @@ App.components.infopanel = (() => {
       '.tg-ip-name { font-size: 19px !important; font-weight: 800 !important; color: var(--text, #fff) !important; margin-top: 10px !important; }',
       '.tg-ip-sub { font-size: 13px !important; color: var(--grey, #8e95a5) !important; margin-top: 3px !important; }',
       '.tg-ip-tiles { display: grid !important; grid-template-columns: repeat(3, 1fr) !important; gap: 8px !important; }',
-      '.tg-ip-tile { background: var(--panel, #161926) !important; border: 1px solid var(--border, rgba(255,255,255,0.08)) !important; border-radius: 14px !important; padding: 11px 6px !important; display: flex !important; flex-direction: column !important; align-items: center !important; justify-content: center !important; gap: 5px !important; cursor: pointer !important; color: var(--accent, #6c5ce7) !important; transition: transform 0.15s ease, background 0.15s ease !important; }',
-      '.tg-ip-tile:hover { transform: translateY(-1px); background: rgba(124,77,255,0.08) !important; }',
+      '.tg-ip-tile { background: var(--panel, #161926) !important; border: 1px solid var(--border, rgba(255,255,255,0.08)) !important; border-radius: 14px !important; padding: 11px 6px !important; display: flex !important; flex-direction: column !important; align-items: center !important; justify-content: center !important; gap: 5px !important; cursor: pointer !important; color: var(--accent, #6c5ce7) !important; }',
       '[data-theme="light"] .tg-ip-tile { background: #ffffff !important; border-color: #e2e8f0 !important; }',
       '.tg-ip-tile span { font-size: 12px !important; font-weight: 600 !important; color: var(--text, #fff) !important; }',
       '.tg-ip-tile.danger { color: #ef4444 !important; }',
@@ -55,11 +55,38 @@ App.components.infopanel = (() => {
     ].join('\n');
   }
 
-  function avaHtml(item, cls) {
+  function mk(tag, cls, css) {
+    const el = document.createElement(tag);
+    if (cls) el.className = cls;
+    if (css) el.style.cssText = css;
+    return el;
+  }
+
+  function makeAva(item, cls) {
+    const d = mk('div', 'avatar ' + cls, 'flex-shrink:0;');
+    const name = (item && item.name) || 'U';
     if (item && item.avatar) {
-      return '<div class="avatar ' + cls + '" style="background-image:url(' + item.avatar + ');background-size:cover;background-position:center;color:transparent;flex-shrink:0;">' + initials(item.name || 'U') + '</div>';
+      d.style.backgroundImage = 'url(' + item.avatar + ')';
+      d.style.backgroundSize = 'cover';
+      d.style.backgroundPosition = 'center';
+      d.style.color = 'transparent';
+    } else {
+      d.style.background = (item && item.color) || '#6c5ce7';
     }
-    return '<div class="avatar ' + cls + '" style="background:' + esc((item && item.color) || '#6c5ce7') + ';flex-shrink:0;">' + initials((item && item.name) || 'U') + '</div>';
+    d.textContent = initials(name);
+    return d;
+  }
+
+  function makeTile(icoName, label, isDanger, onClick) {
+    const btn = mk('button', 'tg-ip-tile' + (isDanger ? ' danger' : ''));
+    btn.type = 'button';
+    const ic = mk('span');
+    ic.innerHTML = icon(icoName);
+    const tx = mk('span');
+    tx.textContent = label;
+    btn.append(ic, tx);
+    btn.onclick = onClick;
+    return btn;
   }
 
   function compressAva(file, cb) {
@@ -92,226 +119,155 @@ App.components.infopanel = (() => {
     if (existing) existing.remove();
 
     const en = isEn();
-    const panel = App.utils.el(
-      '<aside id="lmInfoDrawer" class="tg-ip-drawer">' +
-        '<div class="tg-ip-head">' +
-          '<div style="display:flex;align-items:center;gap:10px;">' +
-            '<button class="iconbtn" id="ipClose">' + icon('close') + '</button>' +
-            '<strong style="font-size:16px;color:var(--text);">' + (en ? 'Info' : 'Инфо') + '</strong>' +
-          '</div>' +
-          '<div id="ipHeaderActions"></div>' +
-        '</div>' +
-        '<div id="ipBody" class="tg-ip-body">' +
-          '<div style="text-align:center;color:var(--grey);padding:30px;">' + (en ? 'Loading…' : 'Загрузка…') + '</div>' +
-        '</div>' +
-      '</aside>'
-    );
+    const panel = mk('aside', 'tg-ip-drawer');
+    panel.id = 'lmInfoDrawer';
+
+    const head = mk('div', 'tg-ip-head');
+    const hLeft = mk('div', '', 'display:flex;align-items:center;gap:10px;');
+    const closeBtn = mk('button', 'iconbtn');
+    closeBtn.innerHTML = icon('close');
+    closeBtn.onclick = close;
+    const hTitle = mk('strong', '', 'font-size:16px;color:var(--text);');
+    hTitle.textContent = en ? 'Info' : 'Инфо';
+    hLeft.append(closeBtn, hTitle);
+
+    const headActs = mk('div');
+    headActs.id = 'ipHeaderActions';
+    head.append(hLeft, headActs);
+
+    const body = mk('div', 'tg-ip-body');
+    body.id = 'ipBody';
+    const loader = mk('div', '', 'text-align:center;color:var(--grey);padding:30px;');
+    loader.textContent = en ? 'Loading…' : 'Загрузка…';
+    body.append(loader);
+
+    panel.append(head, body);
     document.body.appendChild(panel);
     requestAnimationFrame(() => { panel.style.transform = 'translateX(0)'; });
-    $('ipClose').addEventListener('click', close);
 
     try {
       const info = await App.api.chatInfo(chatId);
-      renderBody(chat, info);
+      renderBody(chat, info || {});
     } catch (e) {
-      if ($('ipBody')) $('ipBody').innerHTML = '<div style="text-align:center;color:var(--grey);padding:20px;">Ошибка загрузки</div>';
+      body.innerHTML = '';
+      const errBox = mk('div', '', 'text-align:center;color:var(--grey);padding:20px;');
+      errBox.textContent = en ? 'Failed to load info' : 'Не удалось загрузить данные';
+      body.append(errBox);
     }
   }
 
-  function renderBody(chat, info) {
-    const body = $('ipBody');
-    const headActs = $('ipHeaderActions');
-    if (!body) return;
-    const en = isEn();
-    const isDm = chat.type === 'dm';
-    const isChan = chat.type === 'channel';
-    const members = info.members || [];
-    const media = info.media || [];
-    const files = info.files || [];
-    const allMsgs = App.store.getMessages(chat.id) || [];
-    const voices = allMsgs.filter(m => m.kind === 'voice');
-const canManage = !isDm && !chat.id.startsWith('c_saved_') && info.isAdmin;
+function renderBody(chat, info) {
+const body = $('ipBody');
+const headActs = $('ipHeaderActions');
+if (!body) return;
+body.innerHTML = '';
+if (headActs) headActs.innerHTML = '';
+const en = isEn();
+const isDm = chat.type === 'dm';
+const isChan = chat.type === 'channel';
+const members = Array.isArray(info.members) ? info.members : [];
+const media = Array.isArray(info.media) ? info.media : [];
+const files = Array.isArray(info.files) ? info.files : [];
+const allMsgs = App.store.getMessages(chat.id) || [];
+const voices = allMsgs.filter(m => m.kind === 'voice');
+const canManage = !isDm && !chat.id.startsWith('c_saved_') && !!info.isAdmin;
+/* 1. ЛИЧНЫЙ ЧАТ (DM) */
 if (isDm) {
-const peer = members.find(m => m.id !== (App.me && App.me.id)) || members || { name: chat.name, username: 'user', avatar: chat.avatar };
-headActs.innerHTML = '';
-body.innerHTML =
-'' +
-avaHtml(peer, 'a60') +
-'' + esc(peer.name || chat.name) + '' +
-'' + (peer.online ? (en ? 'online' : 'в сети') : (en ? 'last seen recently' : 'был(а) недавно')) + '' +
-'' +
-'' +
-'' + icon('mute') + '' + (chat.muted ? (en ? 'Unmute' : 'Вкл. звук') : (en ? 'Sound' : 'Звук')) + '' +
-'' + icon('search') + '' + (en ? 'Search' : 'Найти') + '' +
-'' + icon('close') + '' + (en ? 'Delete' : 'Удалить') + '' +
-'' +
-'' +
-'' +
-'' +
-'' + (en ? 'Username' : 'Имя пользователя') + '' +
-'@' + esc(peer.username || '') + '' +
-'' +
-'' + (en ? 'Copy' : 'Копировать') + '' +
-'' +
-'' +
-'' +
-'' +
-'' + (en ? 'Media' : 'Медиа') + ' (' + media.length + ')' +
-'' + (en ? 'Files' : 'Файлы') + ' (' + files.length + ')' +
-'' + (en ? 'Voice' : 'Голосовые') + ' (' + voices.length + ')' +
-'' +
-'' + renderTabContent(activeTab, media, files, voices, en) + '' +
-'';
-$('ipMuteTile').onclick = async () => {
+const myId = App.me && App.me.id;
+const peer = members.find(m => m.id !== myId) || members[0] || {
+name: chat.name,
+username: (chat.subtitle || '').replace(/^@+/, '') || 'user',
+avatar: chat.avatar,
+color: chat.color,
+online: chat.online
+};
+const hero = mk('div', 'tg-ip-hero');
+const nEl = mk('div', 'tg-ip-name'); nEl.textContent = peer.name || chat.name;
+const sEl = mk('div', 'tg-ip-sub');
+sEl.textContent = peer.online ? (en ? 'online' : 'в сети') : (en ? 'last seen recently' : 'был(а) недавно');
+hero.append(makeAva(peer, 'a60'), nEl, sEl);
+const tiles = mk('div', 'tg-ip-tiles');
+tiles.append(
+makeTile('mute', chat.muted ? (en ? 'Unmute' : 'Вкл. звук') : (en ? 'Sound' : 'Звук'), false, async () => {
 await App.store.toggleMute(chat.id);
 App.components.chatlist.render(App.store.state.filter);
 App.utils.toast(chat.muted ? 'Звук выключен' : 'Звук включён');
 open(chat.id);
-};
-$('ipSearchTile').onclick = () => { close(); App.components.chatview.toggleSearch(); };
-$('ipDelTile').onclick = async () => {
+}),
+makeTile('search', en ? 'Search' : 'Найти', false, () => {
+close();
+App.components.chatview.toggleSearch();
+}),
+makeTile('close', en ? 'Delete' : 'Удалить', true, async () => {
 if (!confirm(en ? 'Delete this chat for both users?' : 'Удалить личную переписку у себя и у собеседника?')) return;
 await App.api.deleteChat(chat.id, 'all');
 await App.store.loadChats();
 App.components.chatlist.render(App.store.state.filter);
 close();
 App.components.settings.close();
-};
-$('ipCopyUser').onclick = () => {
+})
+);
+const uCard = mk('div', 'tg-ip-card');
+const uRow = mk('div', 'tg-ip-info-row');
+const uLeft = mk('div');
+const uLbl = mk('div', 'tg-ip-info-lbl'); uLbl.textContent = en ? 'Username' : 'Имя пользователя';
+const uVal = mk('div', 'tg-ip-info-val'); uVal.textContent = '@' + (peer.username || 'user');
+uLeft.append(uLbl, uVal);
+const uCopy = mk('span', '', 'color:var(--grey);font-size:12px;');
+uCopy.textContent = en ? 'Copy' : 'Копировать';
+uRow.append(uLeft, uCopy);
+uRow.onclick = () => {
 try { navigator.clipboard.writeText('@' + peer.username); App.utils.toast('Скопировано: @' + peer.username); } catch (e) {}
 };
-body.querySelectorAll('.tg-ip-tab').forEach(btn => {
-btn.onclick = () => { activeTab = btn.dataset.tab; renderBody(chat, info); };
-});
+uCard.append(uRow);
+const tabsCard = buildMediaTabsCard(chat, info, false, members, media, files, voices, en);
+body.append(hero, tiles, uCard, tabsCard);
 return;
 }
-headActs.innerHTML = canManage
-? '' + icon('edit') + ''
-: '';
+/* 2. ГРУППА И КАНАЛ */
+if (canManage && headActs) {
+const edBtn = mk('button', 'iconbtn');
+edBtn.innerHTML = icon('edit');
+edBtn.onclick = () => { isEditing = !isEditing; renderBody(chat, info); };
+headActs.append(edBtn);
+}
 const rawChat = info.chat || chat;
 const curAva = nextAvatar !== undefined ? nextAvatar : rawChat.avatar;
 const adminsCount = members.filter(m => m.isOwner || m.isAdmin).length;
 const onlineCount = members.filter(m => m.online).length;
-const heroHtml = isEditing
-? '' +
-'' +
-'' + avaHtml({ name: rawChat.name, color: chat.color, avatar: curAva }, 'a60') + '' +
-'' +
-'' + (en ? 'Tap circle to change photo' : 'Нажмите на кружок, чтобы сменить фото') + '' +
-'' +
-'' +
-'' +
-'' +
-'' + (en ? 'Cancel' : 'Отмена') + '' +
-'' + (en ? 'Save' : 'Сохранить') + '' +
-'' +
-''
-: '' +
-avaHtml({ name: rawChat.name, color: chat.color, avatar: curAva }, 'a60') +
-'' + esc(rawChat.name) + '' +
-'' +
-(isChan ? (members.length + ' подписч.') : (onlineCount + ' из ' + members.length + ' в сети')) +
-'' +
-'';
-const filteredMembers = !memberFilter
-? members
-: members.filter(m => m.name.toLowerCase().includes(memberFilter) || m.username.toLowerCase().includes(memberFilter));
-const membersTabHtml =
-'' +
-(canManage
-? '' +
-'👤+ ' + (isChan ? (en ? 'Add subscribers' : 'Добавить подписчиков') : (en ? 'Add members' : 'Добавить участников')) +
-'' +
-'' +
-'' +
-'' +
-''
-: '') +
-'' +
-filteredMembers.map(m => {
-const roleTag = m.isOwner
-? ' • ' + (en ? 'owner' : 'владелец') + ''
-: (m.isAdmin ? ' • ' + (en ? 'admin' : 'админ') + '' : '');
-return (
-'' +
-'' +
-avaHtml(m, 'a44') +
-'' +
-'' + esc(m.name) + roleTag + '' +
-'' + (m.online ? (en ? 'online' : 'в сети') : '@' + esc(m.username)) + '' +
-'' +
-'' +
-''
-);
-}).join('') +
-'';
-body.innerHTML =
-heroHtml +
-'' +
-'' + icon('mute') + '' + (en ? 'Sound' : 'Звук') + '' +
-'' + icon('search') + '' + (en ? 'Search' : 'Найти') + '' +
-(canManage
-? '' + icon('close') + '' + (en ? 'Delete' : 'Удалить') + ''
-: '' + icon('more') + '' + (en ? 'More' : 'Ещё') + '') +
-'' +
-(rawChat.bio
-? '' +
-'' + (en ? 'Description' : 'Описание') + '' +
-'' + esc(rawChat.bio) + '' +
-''
-: '') +
-(!chat.id.startsWith('c_saved_')
-? '' +
-'' +
-'' +
-'🛡️' +
-'' + (en ? 'Administrators' : 'Администраторы') + '' +
-'' +
-'' + adminsCount + '' +
-'' +
-''
-: '') +
-'' +
-'' +
-(!chat.id.startsWith('c_saved_')
-? '' + (isChan ? (en ? 'Subscribers' : 'Подписчики') : (en ? 'Members' : 'Участники')) + ''
-: '') +
-'' + (en ? 'Media' : 'Медиа') + '' +
-'' + (en ? 'Files' : 'Файлы') + '' +
-'' + (en ? 'Voice' : 'Голосовые') + '' +
-'' +
-'' +
-(activeTab === 'members' && !chat.id.startsWith('c_saved_')
-? membersTabHtml
-: renderTabContent(activeTab, media, files, voices, en)) +
-'' +
-'';
-body.querySelectorAll('.tg-ip-tab').forEach(btn => {
-btn.onclick = () => { activeTab = btn.dataset.tab; renderBody(chat, info); };
-});
-if ($('ipMuteTile')) {
-$('ipMuteTile').onclick = async () => {
-await App.store.toggleMute(chat.id);
-App.components.chatlist.render(App.store.state.filter);
-App.utils.toast(chat.muted ? 'Звук выключен' : 'Звук включён');
-};
-}
-if ($('ipSearchTile')) {
-$('ipSearchTile').onclick = () => { close(); App.components.chatview.toggleSearch(); };
-}
-if ($('ipEditToggle')) {
-$('ipEditToggle').onclick = () => { isEditing = !isEditing; renderBody(chat, info); };
-}
-if (isEditing) {
-$('ipAvaPick').onclick = () => $('ipAvaFile').click();
-$('ipAvaFile').onchange = e => {
-const f = e.target.files && e.target.files;
+if (!isEditing) {
+const hero = mk('div', 'tg-ip-hero');
+const nEl = mk('div', 'tg-ip-name'); nEl.textContent = rawChat.name;
+const sEl = mk('div', 'tg-ip-sub');
+sEl.textContent = isChan ? (members.length + ' подписч.') : (onlineCount + ' из ' + members.length + ' в сети');
+hero.append(makeAva({ name: rawChat.name, color: chat.color, avatar: curAva }, 'a60'), nEl, sEl);
+body.append(hero);
+} else {
+const edCard = mk('div', 'tg-ip-card');
+const avaRow = mk('div', '', 'display:flex;align-items:center;gap:12px;');
+const avaPick = makeAva({ name: rawChat.name, color: chat.color, avatar: curAva }, 'a60');
+avaPick.style.cursor = 'pointer';
+const avaFile = mk('input', '', 'display:none');
+avaFile.type = 'file'; avaFile.accept = 'image/*';
+avaPick.onclick = () => avaFile.click();
+avaFile.onchange = e => {
+const f = e.target.files && e.target.files[0];
 if (!f) return;
 compressAva(f, url => { nextAvatar = url; renderBody(chat, info); });
 };
-$('ipCancelEdit').onclick = () => { isEditing = false; nextAvatar = undefined; renderBody(chat, info); };
-$('ipSaveEdit').onclick = async () => {
-const patch = { name: $('ipEditName').value.trim(), bio: $('ipEditBio').value.trim() };
+const hint = mk('div', '', 'font-size:12.5px;color:var(--grey);');
+hint.textContent = en ? 'Tap circle to change photo' : 'Нажмите на кружок, чтобы сменить фото';
+avaRow.append(avaPick, avaFile, hint);
+const inName = mk('input', 'tg-ip-search'); inName.value = rawChat.name || ''; inName.placeholder = en ? 'Name' : 'Название';
+const inBio = mk('input', 'tg-ip-search'); inBio.value = rawChat.bio || ''; inBio.placeholder = en ? 'Description' : 'Описание';
+const bRow = mk('div', '', 'display:flex;justify-content:flex-end;gap:8px;');
+const cBtn = mk('button', '', 'padding:8px 12px;border-radius:10px;border:1px solid var(--border);background:transparent;color:var(--grey);cursor:pointer;');
+cBtn.type = 'button'; cBtn.textContent = en ? 'Cancel' : 'Отмена';
+cBtn.onclick = () => { isEditing = false; nextAvatar = undefined; renderBody(chat, info); };
+const sBtn = mk('button', '', 'padding:8px 16px;border-radius:10px;border:none;background:var(--accent,#6c5ce7);color:#fff;font-weight:700;cursor:pointer;');
+sBtn.type = 'button'; sBtn.textContent = en ? 'Save' : 'Сохранить';
+sBtn.onclick = async () => {
+const patch = { name: inName.value.trim(), bio: inBio.value.trim() };
 if (nextAvatar !== undefined) patch.avatar = nextAvatar;
 await App.api.updateChat(chat.id, patch);
 await App.store.loadChats();
@@ -320,64 +276,162 @@ App.components.chatview.open(chat.id);
 open(chat.id);
 App.utils.toast(en ? 'Saved' : 'Сохранено');
 };
+bRow.append(cBtn, sBtn);
+edCard.append(avaRow, inName, inBio, bRow);
+body.append(edCard);
 }
-if ($('ipMemberSearch')) {
-$('ipMemberSearch').addEventListener('input', e => {
+const tiles = mk('div', 'tg-ip-tiles');
+tiles.append(
+makeTile('mute', en ? 'Sound' : 'Звук', false, async () => {
+await App.store.toggleMute(chat.id);
+App.components.chatlist.render(App.store.state.filter);
+App.utils.toast(chat.muted ? 'Звук выключен' : 'Звук включён');
+}),
+makeTile('search', en ? 'Search' : 'Найти', false, () => {
+close();
+App.components.chatview.toggleSearch();
+})
+);
+if (canManage) {
+tiles.append(makeTile('close', en ? 'Delete' : 'Удалить', true, async () => {
+if (!confirm(isChan ? 'Удалить этот канал навсегда?' : 'Удалить эту группу навсегда?')) return;
+await App.api.deleteChat(chat.id, 'all');
+await App.store.loadChats();
+App.components.chatlist.render(App.store.state.filter);
+close();
+App.components.settings.close();
+}));
+} else {
+tiles.append(makeTile('more', en ? 'More' : 'Ещё', false, () => {}));
+}
+body.append(tiles);
+if (rawChat.bio) {
+const bioCard = mk('div', 'tg-ip-card');
+const bLbl = mk('div', 'tg-ip-info-lbl'); bLbl.textContent = en ? 'Description' : 'Описание';
+const bVal = mk('div', '', 'font-size:13.5px;color:var(--text);line-height:1.4;'); bVal.textContent = rawChat.bio;
+bioCard.append(bLbl, bVal);
+body.append(bioCard);
+}
+if (!chat.id.startsWith('c_saved_')) {
+const admCard = mk('div', 'tg-ip-card', 'padding:11px 14px !important;');
+const admRow = mk('div', 'tg-ip-info-row', 'cursor:default;');
+const admL = mk('div', '', 'display:flex;align-items:center;gap:10px;');
+const admIco = mk('span', '', 'font-size:17px;'); admIco.textContent = '🛡️';
+const admTxt = mk('strong', '', 'font-size:14px;color:var(--text);'); admTxt.textContent = en ? 'Administrators' : 'Администраторы';
+admL.append(admIco, admTxt);
+const admCnt = mk('span', '', 'font-size:13.5px;font-weight:700;color:var(--grey);'); admCnt.textContent = String(adminsCount);
+admRow.append(admL, admCnt);
+admCard.append(admRow);
+body.append(admCard);
+}
+body.append(buildMediaTabsCard(chat, info, canManage, members, media, files, voices, en));
+}
+function buildMediaTabsCard(chat, info, canManage, members, media, files, voices, en) {
+const isChan = chat.type === 'channel';
+const isSaved = chat.id.startsWith('c_saved_');
+const card = mk('div', 'tg-ip-card');
+const tabsBar = mk('div', 'tg-ip-tabs');
+const tabDefs = [];
+if (chat.type !== 'dm' && !isSaved) {
+tabDefs.push({ id: 'members', label: isChan ? (en ? 'Subscribers' : 'Подписчики') : (en ? 'Members' : 'Участники') });
+}
+tabDefs.push(
+{ id: 'media', label: en ? 'Media' : 'Медиа' },
+{ id: 'files', label: en ? 'Files' : 'Файлы' },
+{ id: 'voice', label: en ? 'Voice' : 'Голосовые' }
+);
+tabDefs.forEach(td => {
+const b = mk('button', 'tg-ip-tab' + (activeTab === td.id ? ' on' : ''));
+b.type = 'button';
+b.textContent = td.label;
+b.onclick = () => { activeTab = td.id; renderBody(chat, info); };
+tabsBar.append(b);
+});
+card.append(tabsBar);
+const content = mk('div', '', 'display:flex;flex-direction:column;gap:8px;');
+if (activeTab === 'members' && chat.type !== 'dm' && !isSaved) {
+const sInp = mk('input', 'tg-ip-search');
+sInp.value = memberFilter;
+sInp.placeholder = en ? 'Search' : 'Поиск';
+sInp.oninput = e => {
 memberFilter = e.target.value.trim().toLowerCase();
 renderBody(chat, info);
-const inp = $('ipMemberSearch');
-if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
-});
-}
-if ($('ipToggleAdd')) {
-$('ipToggleAdd').onclick = () => {
-const box = $('ipAddBox');
-const show = box.style.display === 'none';
-box.style.display = show ? 'flex' : 'none';
-if (show) $('ipAddInput').focus();
 };
-let t = null;
-$('ipAddInput').addEventListener('input', e => {
-clearTimeout(t);
+content.append(sInp);
+if (canManage) {
+const addBtn = mk('button', 'tg-ip-action-link');
+addBtn.type = 'button';
+addBtn.textContent = '👤+ ' + (isChan ? (en ? 'Add subscribers' : 'Добавить подписчиков') : (en ? 'Add members' : 'Добавить участников'));
+const addBox = mk('div', '', 'display:none;flex-direction:column;gap:8px;padding-top:6px;border-top:1px solid var(--border);');
+const addInp = mk('input', 'tg-ip-search');
+addInp.placeholder = en ? 'Enter @username or phone…' : 'Введите @username или телефон…';
+const addRes = mk('div', '', 'display:flex;flex-direction:column;gap:6px;');
+addBox.append(addInp, addRes);
+addBtn.onclick = () => {
+const show = addBox.style.display === 'none';
+addBox.style.display = show ? 'flex' : 'none';
+if (show) addInp.focus();
+};
+let timer = null;
+addInp.oninput = e => {
+clearTimeout(timer);
 const q = e.target.value.trim();
-const resBox = $('ipAddResults');
-if (!q || q.replace(/^@+/, '').length < 3) { resBox.innerHTML = ''; return; }
-t = setTimeout(async () => {
+addRes.innerHTML = '';
+if (!q || q.replace(/^@+/, '').length < 3) return;
+timer = setTimeout(async () => {
 const d = await App.api.userSearch(q);
 const candidates = (d.users || []).filter(u => !members.some(m => m.id === u.id));
+addRes.innerHTML = '';
 if (!candidates.length) {
-resBox.innerHTML = '' + (en ? 'No users found' : 'Никого не найдено') + '';
+const empty = mk('div', '', 'font-size:12.5px;color:var(--grey);padding:4px;');
+empty.textContent = en ? 'No users found' : 'Никого не найдено';
+addRes.append(empty);
 return;
 }
-resBox.innerHTML = candidates.map(u =>
-'' +
-'' +
-avaHtml(u, 'a44') +
-'' +
-'' + esc(u.name) + '' +
-'@' + esc(u.username) + '' +
-'' +
-'' +
-'' +
-(en ? '+ Add' : '+ Добавить') +
-'' +
-''
-).join('');
-resBox.querySelectorAll('.ip-add-user-btn').forEach(btn => {
-btn.onclick = async () => {
-await App.api.addMember(chat.id, btn.dataset.un);
+candidates.forEach(u => {
+const row = mk('div', 'tg-ip-mrow');
+const left = mk('div', 'tg-ip-mleft');
+const txts = mk('div', 'tg-ip-mtexts');
+const nm = mk('div', 'tg-ip-mname'); nm.textContent = u.name;
+const un = mk('div', 'tg-ip-mstatus'); un.textContent = '@' + u.username;
+txts.append(nm, un);
+left.append(makeAva(u, 'a44'), txts);
+const plusBtn = mk('button', '', 'padding:7px 12px;border-radius:10px;border:none;background:var(--accent,#6c5ce7);color:#fff;font-weight:700;font-size:12.5px;cursor:pointer;flex-shrink:0;');
+plusBtn.type = 'button';
+plusBtn.textContent = en ? '+ Add' : '+ Добавить';
+plusBtn.onclick = async () => {
+await App.api.addMember(chat.id, u.username);
 App.utils.toast(en ? 'Member added' : 'Участник добавлен');
 open(chat.id);
 };
+row.append(left, plusBtn);
+addRes.append(row);
 });
 }, 220);
-});
+};
+content.append(addBtn, addBox);
 }
-if (canManage) {
-body.querySelectorAll('.ip-member-row').forEach(row => {
-const uid = row.dataset.uid;
-const m = members.find(x => x.id === uid);
-if (!m || m.isOwner) return;
+const list = !memberFilter
+? members
+: members.filter(m => m.name.toLowerCase().includes(memberFilter) || m.username.toLowerCase().includes(memberFilter));
+list.forEach(m => {
+const row = mk('div', 'tg-ip-mrow');
+const left = mk('div', 'tg-ip-mleft');
+const txts = mk('div', 'tg-ip-mtexts');
+const nm = mk('div', 'tg-ip-mname');
+nm.textContent = m.name;
+if (m.isOwner || m.isAdmin) {
+const role = mk('span', 'tg-ip-mrole');
+role.textContent = m.isOwner ? (en ? ' • owner' : ' • владелец') : (en ? ' • admin' : ' • админ');
+nm.append(role);
+}
+const st = mk('div', 'tg-ip-mstatus' + (m.online ? ' on' : ''));
+st.textContent = m.online ? (en ? 'online' : 'в сети') : ('@' + m.username);
+txts.append(nm, st);
+left.append(makeAva(m, 'a44'), txts);
+row.append(left);
+if (canManage && !m.isOwner) {
+row.style.cursor = 'pointer';
 row.onclick = async () => {
 const choice = prompt(
 (en ? 'Manage ' : 'Управление участником ') + m.name + ':\n' +
@@ -385,56 +439,63 @@ const choice = prompt(
 '2 — Удалить из ' + (isChan ? 'канала' : 'группы')
 );
 if (choice === '1') {
-await App.api.setMemberRole(chat.id, uid, m.isAdmin ? 'unadmin' : 'admin');
+await App.api.setMemberRole(chat.id, m.id, m.isAdmin ? 'unadmin' : 'admin');
 open(chat.id);
 } else if (choice === '2') {
-await App.api.setMemberRole(chat.id, uid, 'kick');
+await App.api.setMemberRole(chat.id, m.id, 'kick');
 open(chat.id);
 }
 };
+}
+content.append(row);
+});
+} else if (activeTab === 'media') {
+if (!media.length) {
+const em = mk('div', '', 'text-align:center;color:var(--grey);padding:18px 0;font-size:13px;');
+em.textContent = en ? 'No media yet' : 'Нет фото и видео';
+content.append(em);
+} else {
+const grid = mk('div', '', 'display:grid;grid-template-columns:repeat(3,1fr);gap:6px;');
+media.slice(-12).forEach(m => {
+const el = mk(m.kind === 'image' ? 'img' : 'video', '', 'width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;');
+el.src = m.data;
+grid.append(el);
+});
+content.append(grid);
+}
+} else if (activeTab === 'files') {
+if (!files.length) {
+const em = mk('div', '', 'text-align:center;color:var(--grey);padding:18px 0;font-size:13px;');
+em.textContent = en ? 'No files yet' : 'Нет документов';
+content.append(em);
+} else {
+files.slice(-10).forEach(f => {
+const r = mk('div', '', 'display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;background:rgba(128,128,128,0.08);font-size:13px;');
+const fn = mk('span', '', 'flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;');
+fn.textContent = '📎 ' + (f.fileName || 'Файл');
+const fs = mk('span', '', 'font-size:11.5px;color:var(--grey);');
+fs.textContent = fmtSize(f.fileSize || 0);
+r.append(fn, fs);
+content.append(r);
 });
 }
-if ($('ipDeleteRoomBtn')) {
-$('ipDeleteRoomBtn').onclick = async () => {
-if (!confirm(isChan ? 'Удалить этот канал навсегда?' : 'Удалить эту группу навсегда?')) return;
-await App.api.deleteChat(chat.id, 'all');
-await App.store.loadChats();
-App.components.chatlist.render(App.store.state.filter);
-close();
-App.components.settings.close();
-};
+} else if (activeTab === 'voice') {
+if (!voices.length) {
+const em = mk('div', '', 'text-align:center;color:var(--grey);padding:18px 0;font-size:13px;');
+em.textContent = en ? 'No voice messages' : 'Нет голосовых сообщений';
+content.append(em);
+} else {
+voices.slice(-10).forEach(v => {
+const r = mk('div', '', 'display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border-radius:10px;background:rgba(128,128,128,0.08);font-size:13px;');
+const vn = mk('span'); vn.textContent = '🎤 ' + (v.sender || 'Голосовое');
+const vd = mk('span', '', 'font-size:12px;color:var(--grey);'); vd.textContent = fmtDur(v.duration || 0);
+r.append(vn, vd);
+content.append(r);
+});
 }
 }
-function renderTabContent(tab, media, files, voices, en) {
-if (tab === 'media') {
-if (!media.length) return '' + (en ? 'No media yet' : 'Нет фото и видео') + '';
-return '' +
-media.slice(-12).map(m =>
-m.kind === 'image'
-? ''
-: ''
-).join('') +
-'';
-}
-if (tab === 'files') {
-if (!files.length) return '' + (en ? 'No files yet' : 'Нет документов') + '';
-return files.slice(-10).map(f =>
-'' +
-'📎' + esc(f.fileName || 'Файл') + '' +
-'' + fmtSize(f.fileSize || 0) + '' +
-''
-).join('');
-}
-if (tab === 'voice') {
-if (!voices.length) return '' + (en ? 'No voice messages' : 'Нет голосовых сообщений') + '';
-return voices.slice(-10).map(v =>
-'' +
-'🎤 ' + esc(v.sender || 'Голосовое') + '' +
-'' + fmtDur(v.duration || 0) + '' +
-''
-).join('');
-}
-return '';
+card.append(content);
+return card;
 }
 function close() {
 const p = $('lmInfoDrawer');
