@@ -1,3 +1,4 @@
+/* ================= components/infopanel.js — Bulletproof Styles for DM & Group/Channel Info ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -13,25 +14,29 @@ App.components.infopanel = (() => {
     if (document.getElementById('lm-ip-css')) return;
     const st = document.createElement('style');
     st.id = 'lm-ip-css';
-    st.textContent = `
-      .lm-ip-drawer { position: fixed !important; top: 0 !important; right: 0 !important; bottom: 0 !important; width: 360px !important; max-width: 100vw !important; background: var(--panel, #161926) !important; border-left: 1px solid var(--border, rgba(255,255,255,0.08)) !important; z-index: 120 !important; display: flex !important; flex-direction: column !important; transform: translateX(100%); transition: transform 0.28s cubic-bezier(0.2,0.8,0.2,1) !important; box-shadow: -12px 0 40px rgba(0,0,0,0.45) !important; }
-      .lm-ip-head { display: flex !important; align-items: center !important; justify-content: space-between !important; padding: 14px 16px !important; border-bottom: 1px solid var(--border, rgba(255,255,255,0.08)) !important; flex-shrink: 0 !important; }
-      .lm-ip-body { flex: 1 !important; overflow-y: auto !important; padding: 16px !important; display: flex !important; flex-direction: column !important; gap: 14px !important; }
-      .lm-ip-stats { display: grid !important; grid-template-columns: repeat(3, 1fr) !important; gap: 8px !important; }
-      .lm-ip-stat { background: rgba(255,255,255,0.04) !important; border: 1px solid var(--border, rgba(255,255,255,0.08)) !important; border-radius: 14px !important; padding: 12px 6px !important; text-align: center !important; display: flex !important; flex-direction: column !important; align-items: center !important; justify-content: center !important; gap: 3px !important; }
-      .lm-ip-stat b { font-size: 18px !important; font-weight: 800 !important; color: var(--text, #fff) !important; line-height: 1.1 !important; }
-      .lm-ip-stat span { font-size: 12px !important; color: var(--grey, #8e95a5) !important; }
-      .lm-ip-sec-head { display: flex !important; align-items: center !important; justify-content: space-between !important; gap: 10px !important; }
-      .lm-ip-add-btn { width: 32px !important; height: 32px !important; border-radius: 50% !important; border: none !important; background: var(--accent, #7c4dff) !important; color: #fff !important; font-size: 20px !important; font-weight: 700 !important; cursor: pointer !important; display: flex !important; align-items: center !important; justify-content: center !important; flex-shrink: 0 !important; }
-      .lm-ip-member { display: flex !important; align-items: center !important; justify-content: space-between !important; gap: 10px !important; padding: 10px 12px !important; border-radius: 14px !important; background: rgba(255,255,255,0.04) !important; border: 1px solid var(--border, rgba(255,255,255,0.08)) !important; }
-      .lm-ip-mleft { display: flex !important; align-items: center !important; gap: 10px !important; min-width: 0 !important; flex: 1 !important; }
-      .lm-ip-mtexts { display: flex !important; flex-direction: column !important; gap: 2px !important; min-width: 0 !important; }
-      .lm-ip-mname { font-weight: 700 !important; font-size: 14px !important; color: var(--text, #fff) !important; white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; }
-      .lm-ip-muser { font-size: 12px !important; color: var(--grey, #8e95a5) !important; }
-      .lm-ip-badge { font-size: 11px !important; font-weight: 700 !important; padding: 4px 9px !important; border-radius: 8px !important; flex-shrink: 0 !important; }
-      .lm-ip-del-btn { width: 100% !important; margin-top: 6px !important; padding: 12px 14px !important; border-radius: 14px !important; border: 1px solid rgba(255,69,58,0.35) !important; background: rgba(255,69,58,0.12) !important; color: #ff453a !important; font-weight: 700 !important; font-size: 14px !important; cursor: pointer !important; text-align: center !important; }
-      .lm-ip-act-btn { width: 100% !important; padding: 12px 14px !important; border-radius: 14px !important; border: 1px solid var(--border, rgba(255,255,255,0.1)) !important; background: rgba(255,255,255,0.04) !important; color: var(--text, #fff) !important; font-weight: 600 !important; font-size: 14px !important; cursor: pointer !important; text-align: left !important; }
-    `;
+    st.textContent = [
+      '.lm-ip-drawer { position: fixed !important; top: 0 !important; right: 0 !important; bottom: 0 !important; width: 360px !important; max-width: 100vw !important; background: var(--panel, #161926) !important; border-left: 1px solid var(--border, rgba(255,255,255,0.08)) !important; z-index: 120 !important; display: flex !important; flex-direction: column !important; transform: translateX(100%); transition: transform 0.28s cubic-bezier(0.2,0.8,0.2,1) !important; box-shadow: -12px 0 40px rgba(0,0,0,0.45) !important; }',
+      '.lm-ip-head { display: flex !important; align-items: center !important; justify-content: space-between !important; padding: 14px 16px !important; border-bottom: 1px solid var(--border, rgba(255,255,255,0.08)) !important; flex-shrink: 0 !important; }',
+      '.lm-ip-body { flex: 1 !important; overflow-y: auto !important; padding: 16px !important; display: flex !important; flex-direction: column !important; gap: 14px !important; }',
+      '.lm-ip-hero { display: flex !important; flex-direction: column !important; align-items: center !important; text-align: center !important; gap: 6px !important; padding: 6px 0 !important; }',
+      '.lm-ip-hero-name { font-size: 19px !important; font-weight: 800 !important; color: var(--text, #fff) !important; margin-top: 4px !important; }',
+      '.lm-ip-hero-sub { font-size: 13px !important; color: var(--grey, #8e95a5) !important; }',
+      '.lm-ip-hero-bio { font-size: 13px !important; color: var(--text, #fff) !important; opacity: 0.9 !important; margin-top: 6px !important; background: rgba(255,255,255,0.05) !important; padding: 10px 12px !important; border-radius: 12px !important; width: 100% !important; box-sizing: border-box !important; }',
+      '.lm-ip-stats { display: grid !important; grid-template-columns: repeat(3, 1fr) !important; gap: 8px !important; }',
+      '.lm-ip-stat { background: rgba(255,255,255,0.04) !important; border: 1px solid var(--border, rgba(255,255,255,0.08)) !important; border-radius: 14px !important; padding: 12px 6px !important; text-align: center !important; display: flex !important; flex-direction: column !important; align-items: center !important; justify-content: center !important; gap: 3px !important; }',
+      '.lm-ip-stat b { font-size: 18px !important; font-weight: 800 !important; color: var(--text, #fff) !important; line-height: 1.1 !important; }',
+      '.lm-ip-stat span { font-size: 12px !important; color: var(--grey, #8e95a5) !important; }',
+      '.lm-ip-sec-head { display: flex !important; align-items: center !important; justify-content: space-between !important; gap: 10px !important; }',
+      '.lm-ip-add-btn { width: 32px !important; height: 32px !important; border-radius: 50% !important; border: none !important; background: var(--accent, #7c4dff) !important; color: #fff !important; font-size: 20px !important; font-weight: 700 !important; cursor: pointer !important; display: flex !important; align-items: center !important; justify-content: center !important; flex-shrink: 0 !important; }',
+      '.lm-ip-member { display: flex !important; align-items: center !important; justify-content: space-between !important; gap: 10px !important; padding: 10px 12px !important; border-radius: 14px !important; background: rgba(255,255,255,0.04) !important; border: 1px solid var(--border, rgba(255,255,255,0.08)) !important; }',
+      '.lm-ip-mleft { display: flex !important; align-items: center !important; gap: 10px !important; min-width: 0 !important; flex: 1 !important; }',
+      '.lm-ip-mtexts { display: flex !important; flex-direction: column !important; gap: 2px !important; min-width: 0 !important; text-align: left !important; }',
+      '.lm-ip-mname { font-weight: 700 !important; font-size: 14px !important; color: var(--text, #fff) !important; white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; }',
+      '.lm-ip-muser { font-size: 12px !important; color: var(--grey, #8e95a5) !important; }',
+      '.lm-ip-badge { font-size: 11px !important; font-weight: 700 !important; padding: 4px 9px !important; border-radius: 8px !important; flex-shrink: 0 !important; }',
+      '.lm-ip-del-btn { width: 100% !important; margin-top: 6px !important; padding: 12px 14px !important; border-radius: 14px !important; border: 1px solid rgba(255,69,58,0.35) !important; background: rgba(255,69,58,0.12) !important; color: #ff453a !important; font-weight: 700 !important; font-size: 14px !important; cursor: pointer !important; text-align: center !important; }',
+      '.lm-ip-act-btn { width: 100% !important; padding: 12px 14px !important; border-radius: 14px !important; border: 1px solid var(--border, rgba(255,255,255,0.1)) !important; background: rgba(255,255,255,0.04) !important; color: var(--text, #fff) !important; font-weight: 600 !important; font-size: 14px !important; cursor: pointer !important; text-align: left !important; }'
+    ].join('\n');
     document.head.appendChild(st);
   }
 
@@ -112,14 +117,14 @@ App.components.infopanel = (() => {
     const canManage = !isDm && !chat.id.startsWith('c_saved_') && info.isAdmin;
 
     if (isDm) {
-      const peer = members.find(m => m.id !== (App.me && App.me.id)) || members[0] || { name: chat.name, username: 'user', avatar: chat.avatar };
+      const peer = members.find(m => m.id !== (App.me && App.me.id)) || members || { name: chat.name, username: 'user', avatar: chat.avatar };
       headActs.innerHTML = '';
       body.innerHTML =
-        '<div style="display:flex;flex-direction:column;align-items:center;text-align:center;padding:8px 0 4px;">' +
+        '<div class="lm-ip-hero">' +
           avaHtml(peer, 'a60') +
-          '<div style="font-size:19px;font-weight:800;margin-top:10px;color:var(--text);">' + esc(peer.name || chat.name) + '</div>' +
-          '<div style="font-size:13px;color:var(--accent,#00e5ff);font-weight:600;margin-top:2px;">@' + esc(peer.username || '') + '</div>' +
-          '<div style="font-size:12.5px;color:var(--grey);margin-top:2px;">' + (peer.online ? (en ? 'online' : 'в сети') : (en ? 'last seen recently' : 'был(а) недавно')) + '</div>' +
+          '<div class="lm-ip-hero-name">' + esc(peer.name || chat.name) + '</div>' +
+          '<div style="font-size:13px;color:var(--accent,#00e5ff);font-weight:600;">@' + esc(peer.username || '') + '</div>' +
+          '<div class="lm-ip-hero-sub">' + (peer.online ? (en ? 'online' : 'в сети') : (en ? 'last seen recently' : 'был(а) недавно')) + '</div>' +
         '</div>' +
         '<div class="lm-ip-stats">' +
           '<div class="lm-ip-stat"><b>' + media.filter(x => x.kind === 'image').length + '</b><span>' + (en ? 'Photos' : 'Фото') + '</span></div>' +
@@ -128,15 +133,14 @@ App.components.infopanel = (() => {
         '</div>' +
         renderMediaAndFiles(media, files) +
         '<div style="display:flex;flex-direction:column;gap:8px;margin-top:4px;">' +
-          '<button type="button" id="ipMuteBtn" class="lm-ip-act-btn">' +
-            (chat.muted ? (en ? '🔔 Unmute notifications' : '🔔 Включить уведомления') : (en ? '🔕 Mute notifications' : '🔕 Отключить уведомления')) +
-          '</button>' +
-          '<button type="button" id="ipDelChatBtn" class="lm-ip-del-btn">' +
-            (en ? '🗑️ Delete conversation for both' : '🗑️ Удалить переписку у обоих') +
-          '</button>' +
-        '</div>';
-
-      $('ipMuteBtn').onclick = async () => {
+'' +
+(chat.muted ? (en ? '🔔 Unmute notifications' : '🔔 Включить уведомления') : (en ? '🔕 Mute notifications' : '🔕 Отключить уведомления')) +
+'' +
+'' +
+(en ? '🗑️ Delete conversation for both' : '🗑️ Удалить переписку у обоих') +
+'' +
+'';
+$('ipMuteBtn').onclick = async () => {
 await App.store.toggleMute(chat.id);
 App.components.chatlist.render(App.store.state.filter);
 open(chat.id);
@@ -173,9 +177,7 @@ const topBlock = isEditing
 : '' +
 avaHtml({ name: rawChat.name, color: chat.color, avatar: curAva }, 'a60') +
 '' + esc(rawChat.name) + '' +
-'' +
-(isChan ? (members.length + ' подписч.') : (members.length + ' участн.')) +
-'' +
+'' + (isChan ? (members.length + ' подписч.') : (members.length + ' участн.')) + '' +
 (rawChat.bio ? '' + esc(rawChat.bio) + '' : '') +
 '';
 body.innerHTML =
@@ -225,7 +227,7 @@ $('ipEditToggle').onclick = () => { isEditing = !isEditing; renderBody(chat, inf
 if (isEditing) {
 $('ipAvaPick').onclick = () => $('ipAvaFile').click();
 $('ipAvaFile').onchange = e => {
-const f = e.target.files && e.target.files[0];
+const f = e.target.files && e.target.files;
 if (!f) return;
 compressAva(f, url => { nextAvatar = url; renderBody(chat, info); });
 };
