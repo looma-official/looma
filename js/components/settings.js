@@ -1,4 +1,4 @@
-/* ================= components/settings.js — Looma Isolated Telegram-Style Settings ================= */
+/* ================= components/settings.js — Looma Complete Settings (Live Accent + Light/Dark) ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -15,29 +15,29 @@ App.components.settings = (() => {
     if (document.getElementById('lm-settings-css')) return;
     const st = document.createElement('style');
     st.id = 'lm-settings-css';
-       st.textContent = `
-      #settingsview .sbody { display: flex !important; flex-direction: column !important; gap: 14px !important; padding: 16px !important; max-width: 680px; margin: 0 auto; width: 100%; box-sizing: border-box; }
-      .lm-card { display: block !important; background: var(--panel, #161926) !important; border: 1px solid var(--border, rgba(255,255,255,0.08)) !important; border-radius: 16px !important; padding: 4px 16px !important; box-sizing: border-box !important; }
-      [data-theme="light"] .lm-card { background: #ffffff !important; border: 1px solid #d1d5db !important; box-shadow: 0 2px 10px rgba(0,0,0,0.04) !important; }
-      [data-theme="light"] .lm-title { color: #111827 !important; }
-      [data-theme="light"] .lm-sub { color: #4b5563 !important; }
-      [data-theme="light"] #settingsview .shead { background: #ffffff !important; color: #111827 !important; }
-      .lm-card-pad { padding: 14px 16px !important; }
-      .lm-row { display: flex !important; flex-direction: row !important; align-items: center !important; justify-content: space-between !important; gap: 14px !important; padding: 12px 0 !important; border-top: 1px solid var(--border, rgba(255,255,255,0.07)) !important; }
-      [data-theme="light"] .lm-row { border-top-color: #e5e7eb !important; }
-      .lm-row:first-child { border-top: none !important; }
-      .lm-left { display: flex !important; flex-direction: row !important; align-items: center !important; gap: 12px !important; flex: 1 !important; min-width: 0 !important; }
-      .lm-ico { width: 32px !important; height: 32px !important; border-radius: 8px !important; display: flex !important; align-items: center !important; justify-content: center !important; font-size: 16px !important; font-weight: 800 !important; color: #fff !important; flex-shrink: 0 !important; }
-      .lm-texts { display: flex !important; flex-direction: column !important; gap: 2px !important; min-width: 0 !important; }
-      .lm-title { font-size: 14.5px !important; font-weight: 600 !important; color: var(--text, #fff) !important; line-height: 1.25 !important; }
-      .lm-sub { font-size: 12px !important; color: var(--grey, #8e95a5) !important; line-height: 1.3 !important; }
-      .lm-sw { width: 48px !important; height: 28px !important; border-radius: 999px !important; border: none !important; position: relative !important; cursor: pointer !important; flex-shrink: 0 !important; padding: 0 !important; transition: background 0.22s ease !important; }
-      .lm-sw-knob { position: absolute !important; top: 3px !important; left: 3px !important; width: 22px !important; height: 22px !important; border-radius: 50% !important; background: #ffffff !important; box-shadow: 0 2px 6px rgba(0,0,0,0.35) !important; transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) !important; display: block !important; }
-      .lm-sw[data-on="1"] { background: #34c759 !important; }
-      .lm-sw[data-on="0"] { background: rgba(120, 120, 128, 0.36) !important; }
-      .lm-sw[data-on="1"] .lm-sw-knob { transform: translateX(20px) !important; }
-      .lm-sw[data-on="0"] .lm-sw-knob { transform: translateX(0px) !important; }
-    `;
+    st.textContent = [
+      '#settingsview .sbody { display: flex !important; flex-direction: column !important; gap: 14px !important; padding: 16px !important; max-width: 680px; margin: 0 auto; width: 100%; box-sizing: border-box; }',
+      '.lm-card { display: block !important; background: var(--panel, #161926) !important; border: 1px solid var(--border, rgba(255,255,255,0.08)) !important; border-radius: 16px !important; padding: 4px 16px !important; box-sizing: border-box !important; }',
+      '[data-theme="light"] .lm-card { background: #ffffff !important; border: 1px solid #d1d5db !important; box-shadow: 0 2px 10px rgba(0,0,0,0.04) !important; }',
+      '[data-theme="light"] .lm-title { color: #111827 !important; }',
+      '[data-theme="light"] .lm-sub { color: #4b5563 !important; }',
+      '[data-theme="light"] #settingsview .shead { background: #ffffff !important; color: #111827 !important; }',
+      '.lm-card-pad { padding: 14px 16px !important; }',
+      '.lm-row { display: flex !important; flex-direction: row !important; align-items: center !important; justify-content: space-between !important; gap: 14px !important; padding: 12px 0 !important; border-top: 1px solid var(--border, rgba(255,255,255,0.07)) !important; }',
+      '[data-theme="light"] .lm-row { border-top-color: #e5e7eb !important; }',
+      '.lm-row:first-child { border-top: none !important; }',
+      '.lm-left { display: flex !important; flex-direction: row !important; align-items: center !important; gap: 12px !important; flex: 1 !important; min-width: 0 !important; }',
+      '.lm-ico { width: 32px !important; height: 32px !important; border-radius: 8px !important; display: flex !important; align-items: center !important; justify-content: center !important; font-size: 16px !important; font-weight: 800 !important; color: #fff !important; flex-shrink: 0 !important; }',
+      '.lm-texts { display: flex !important; flex-direction: column !important; gap: 2px !important; min-width: 0 !important; }',
+      '.lm-title { font-size: 14.5px !important; font-weight: 600 !important; color: var(--text, #fff) !important; line-height: 1.25 !important; }',
+      '.lm-sub { font-size: 12px !important; color: var(--grey, #8e95a5) !important; line-height: 1.3 !important; }',
+      '.lm-sw { width: 48px !important; height: 28px !important; border-radius: 999px !important; border: none !important; position: relative !important; cursor: pointer !important; flex-shrink: 0 !important; padding: 0 !important; transition: background 0.22s ease !important; }',
+      '.lm-sw-knob { position: absolute !important; top: 3px !important; left: 3px !important; width: 22px !important; height: 22px !important; border-radius: 50% !important; background: #ffffff !important; box-shadow: 0 2px 6px rgba(0,0,0,0.35) !important; transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) !important; display: block !important; }',
+      '.lm-sw[data-on="1"] { background: var(--accent, #7c4dff) !important; }',
+      '.lm-sw[data-on="0"] { background: rgba(120, 120, 128, 0.36) !important; }',
+      '.lm-sw[data-on="1"] .lm-sw-knob { transform: translateX(20px) !important; }',
+      '.lm-sw[data-on="0"] .lm-sw-knob { transform: translateX(0px) !important; }'
+    ].join('\n');
     document.head.appendChild(st);
   }
 
@@ -61,11 +61,11 @@ App.components.settings = (() => {
       const img = new Image();
       img.onload = () => {
         const canvas = document.createElement('canvas');
-        const scale = Math.min(1, 120 / Math.max(img.width, img.height));
+        const scale = Math.min(1, 140 / Math.max(img.width, img.height));
         canvas.width = Math.round(img.width * scale);
         canvas.height = Math.round(img.height * scale);
         canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-        cb(canvas.toDataURL('image/jpeg', 0.65));
+        cb(canvas.toDataURL('image/jpeg', 0.7));
       };
       img.src = e.target.result;
     };
@@ -103,6 +103,7 @@ App.components.settings = (() => {
     const ext = getExt();
     const en = getLang() === 'en';
     const isDark = document.documentElement.getAttribute('data-theme') !== 'light';
+    const curAcc = localStorage.getItem('looma_accent') || s.accent || '#7c4dff';
     const p = $('chatpane');
     if (!p) return;
     p.classList.add('open');
@@ -124,12 +125,12 @@ App.components.settings = (() => {
           '<input id="profileBio" value="' + esc(realBio) + '" placeholder="' + (en ? 'Bio' : 'О себе') + '" maxlength="120" style="padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:rgba(0,0,0,.15);color:inherit;">' +
           '<div style="display:flex;gap:8px;justify-content:flex-end;">' +
             '<button type="button" id="cancelProfileBtn" style="padding:8px 14px;border-radius:10px;border:1px solid var(--border);background:transparent;color:var(--grey);cursor:pointer;font-weight:600;">' + (en ? 'Cancel' : 'Отмена') + '</button>' +
-            '<button type="button" id="saveProfileBtn" style="padding:8px 16px;border-radius:10px;border:none;background:var(--accent);color:#fff;cursor:pointer;font-weight:700;">' + (en ? 'Save' : 'Сохранить') + '</button>' +
+            '<button type="button" id="saveProfileBtn" style="padding:8px 16px;border-radius:10px;border:none;background:var(--accent,#7c4dff);color:#fff;cursor:pointer;font-weight:700;">' + (en ? 'Save' : 'Сохранить') + '</button>' +
           '</div>' +
         '</div>'
       : '<div style="flex:1;min-width:0">' +
           '<div style="font-size:16px;font-weight:700;color:var(--text);">' + esc(realName) + '</div>' +
-          '<div style="font-size:13px;color:#00e5ff;font-weight:600;margin-top:2px;">' + esc(realUser) + '</div>' +
+          '<div style="font-size:13px;color:var(--accent,#00e5ff);font-weight:600;margin-top:2px;">' + esc(realUser) + '</div>' +
           (realContact ? '<div style="font-size:12px;color:var(--grey);margin-top:2px;">' + esc(realContact) + '</div>' : '') +
           (realBio ? '<div style="font-size:12.5px;color:var(--grey);margin-top:3px;">' + esc(realBio) + '</div>' : '') +
         '</div>' +
@@ -162,14 +163,14 @@ App.components.settings = (() => {
               '</div>' +
             '</div>' +
             '<div style="display:flex;gap:6px;flex-shrink:0;">' +
-              '<button type="button" class="lang-btn" data-lang="ru" style="padding:6px 11px;border-radius:9px;border:1px solid var(--border);cursor:pointer;font-weight:700;font-size:12px;background:' + (!en ? '#34c759' : 'transparent') + ';color:' + (!en ? '#fff' : 'var(--text)') + ';">Русский</button>' +
-              '<button type="button" class="lang-btn" data-lang="en" style="padding:6px 11px;border-radius:9px;border:1px solid var(--border);cursor:pointer;font-weight:700;font-size:12px;background:' + (en ? '#34c759' : 'transparent') + ';color:' + (en ? '#fff' : 'var(--text)') + ';">English</button>' +
+              '<button type="button" class="lang-btn" data-lang="ru" data-active="' + (!en ? '1' : '0') + '" style="padding:6px 11px;border-radius:9px;border:1px solid var(--border);cursor:pointer;font-weight:700;font-size:12px;background:' + (!en ? curAcc : 'transparent') + ';color:' + (!en ? '#fff' : 'var(--text)') + ';">Русский</button>' +
+              '<button type="button" class="lang-btn" data-lang="en" data-active="' + (en ? '1' : '0') + '" style="padding:6px 11px;border-radius:9px;border:1px solid var(--border);cursor:pointer;font-weight:700;font-size:12px;background:' + (en ? curAcc : 'transparent') + ';color:' + (en ? '#fff' : 'var(--text)') + ';">English</button>' +
             '</div>' +
           '</div>' +
           tgRow('darkTheme', '#5856d6', '🌙', en ? 'Dark theme' : 'Тёмная тема', en ? 'Deep graphite Looma style (off — light)' : 'Глубокий графитовый стиль Looma (выкл. — светлая)', isDark) +
-          tgRow('notifications', '#ff3b30', '🔔', en ? 'Notifications' : 'Уведомления', en ? 'Show unread message counters' : 'Показывать счётчики непрочитанных сообщений', s.notifications) +
-          tgRow('sounds', '#ff9500', '🔊', en ? 'Message sounds' : 'Звуки сообщений', en ? 'Play sound on incoming messages' : 'Воспроизводить звук при новых сообщениях', s.sounds) +
-          tgRow('enterToSend', '#00c7be', '⌨️', en ? 'Send with Enter (PC)' : 'Отправка по Enter (для ПК)', en ? 'Enter — send, Shift+Enter — new line' : 'Enter — отправить, Shift+Enter — новая строка', s.enterToSend) +
+          tgRow('notifications', '#ff3b30', '🔔', en ? 'Notifications' : 'Уведомления', en ? 'Show unread message counters' : 'Показывать счётчики непрочитанных сообщений', s.notifications !== false) +
+          tgRow('sounds', '#ff9500', '🔊', en ? 'Message sounds' : 'Звуки сообщений', en ? 'Play sound on incoming messages' : 'Воспроизводить звук при новых сообщениях', s.sounds !== false) +
+          tgRow('enterToSend', '#00c7be', '⌨️', en ? 'Send with Enter (PC)' : 'Отправка по Enter (для ПК)', en ? 'Enter — send, Shift+Enter — new line' : 'Enter — отправить, Shift+Enter — новая строка', s.enterToSend !== false) +
         '</div>' +
 
         '<div class="lm-card lm-card-pad">' +
@@ -177,7 +178,7 @@ App.components.settings = (() => {
           '<div class="lm-sub" style="margin-bottom:10px;">' + (en ? 'Applied to buttons and highlights' : 'Применяется к кнопкам, ссылкам и выделениям') + '</div>' +
           '<div class="swatchrow">' +
           ACCENTS.map(c =>
-            '<div class="swatch' + (s.accent === c ? ' on' : '') + '" data-c="' + c +
+            '<div class="swatch' + (curAcc === c ? ' on' : '') + '" data-c="' + c +
             '" style="background:' + c + '" title="' + c + '"></div>').join('') +
           '</div>' +
         '</div>' +
@@ -224,9 +225,9 @@ App.components.settings = (() => {
     });
 
     $('deleteAccRow').addEventListener('click', async () => {
-      const ok = confirm(en ? 'Delete your account permanently?' : 'Точно удалить этот аккаунт навсегда? Номер, почта и @username снова станут свободны.');
-      if (!ok) return;
-      try { if (App.api && App.api.deleteAccount) await App.api.deleteAccount(); } catch (e) {}
+const ok = confirm(en ? 'Delete your account permanently?' : 'Точно удалить этот аккаунт навсегда? Номер, почта и @username снова станут свободны.');
+if (!ok) return;
+try { if (App.api && App.api.deleteAccount) await App.api.deleteAccount(); } catch (e) {}
 try { Object.keys(localStorage).forEach(k => { if (k.startsWith('tg_') || k.startsWith('looma_profile')) localStorage.removeItem(k); }); } catch (e) {}
 location.reload();
 });
@@ -276,16 +277,16 @@ return;
 }
 App.store.updateSettings({ [key]: on });
 }));
-    p.querySelectorAll('.swatch').forEach(sw =>
-      sw.addEventListener('click', () => {
-        const c = sw.dataset.c;
-        document.documentElement.style.setProperty('--accent', c);
-        try { localStorage.setItem('looma_accent', c); } catch (e) {}
-        if (App.store && App.store.updateSettings) App.store.updateSettings({ accent: c });
-        p.querySelectorAll('.swatch').forEach(x => x.classList.remove('on'));
-        sw.classList.add('on');
-        App.utils.toast('Цвет акцента обновлён');
-      }));
+p.querySelectorAll('.swatch').forEach(sw =>
+sw.addEventListener('click', () => {
+const c = sw.dataset.c;
+if (App.applyAccent) App.applyAccent(c);
+if (App.store && App.store.updateSettings) App.store.updateSettings({ accent: c });
+p.querySelectorAll('.swatch').forEach(x => x.classList.remove('on'));
+sw.classList.add('on');
+p.querySelectorAll('.lang-btn[data-active="1"]').forEach(b => { b.style.background = c; });
+App.utils.toast(en ? 'Accent color updated' : 'Цвет акцента обновлён');
+}));
 }
 function close() {
 const p = $('chatpane');
