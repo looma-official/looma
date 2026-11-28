@@ -1,4 +1,4 @@
-/* ================= components/chatview.js — Instant Open + Direct Sync + Mobile Touch Delete ================= */
+/* ================= components/chatview.js — Instant Open + Smooth Mobile Slide Back + Touch Delete ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -22,7 +22,6 @@ App.components.chatview = (() => {
     stopPoll();
     App.store.setActive(id);
     if (App.components.infopanel && App.components.infopanel.close) App.components.infopanel.close();
-    if (App.components.settings && App.components.settings.close) App.components.settings.close();
     searchState = null;
 
     const avaStyle = chat.avatar
@@ -47,14 +46,20 @@ App.components.chatview = (() => {
         '<button class="iconbtn" id="rsClose" title="' + (en ? 'Cancel reply' : 'Отменить ответ') + '">' + icon('close') + '</button></div>' +
       '<div id="inputbar"></div>';
 
+    pane().classList.remove('closing');
     pane().classList.add('open');
 
     if ($('mobBackBtn')) {
       $('mobBackBtn').addEventListener('click', () => {
         stopPoll();
         App.store.setActive(null);
-        pane().classList.remove('open');
-        App.components.chatlist.render(App.store.state.filter);
+        const done = () => App.components.chatlist.render(App.store.state.filter);
+        if (App.animations && App.animations.slideClosePane) {
+          App.animations.slideClosePane(done);
+        } else {
+          pane().classList.remove('open');
+          done();
+        }
       });
     }
 
@@ -120,7 +125,7 @@ App.components.chatview = (() => {
     const en = isEn();
     if (!s || App.store.state.activeId !== chat.id) return;
     if (typing.length) {
-      const names = typing.map(t => (t.name || '').split(' ')[0]);
+      const names = typing.map(t => (t.name || '').split(' '));
       s.textContent = en ? (names + ' is typing...') : (names + ' печатает...');
       s.classList.add('typing');
     } else {
@@ -187,7 +192,7 @@ App.components.chatview = (() => {
     });
     let touchTimer = null;
     bubbleEl.addEventListener('touchstart', e => {
-      const t = e.touches && e.touches[0];
+      const t = e.touches && e.touches;
       if (!t) return;
       touchTimer = setTimeout(() => {
         if (navigator.vibrate) navigator.vibrate(25);
@@ -228,10 +233,10 @@ App.components.chatview = (() => {
       }
       if (a === 'forward') openForwardPicker(m);
       if (a === 'copy') {
-        try { navigator.clipboard.writeText(m.text); App.utils.toast(en ? 'Copied' : 'Скопировано'); }
-        catch (err) {}
-      }
-      if (a === 'del_me' || a === 'del_all') {
+try { navigator.clipboard.writeText(m.text); App.utils.toast(en ? 'Copied' : 'Скопировано'); }
+catch (err) {}
+}
+if (a === 'del_me' || a === 'del_all') {
 const scope = a === 'del_me' ? 'me' : 'all';
 const targetMid = m.mid || m.id;
 const bubbleEl = document.querySelector('#msgsInner .msg[data-mid="' + targetMid + '"]');
