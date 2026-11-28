@@ -1,4 +1,4 @@
-/* ================= js/api.js — Looma Ultra-Fast Backend ================= */
+/* ================= js/api.js — Looma Complete Fast Backend (Telegram Search + Chunked Avatars) ================= */
 'use strict';
 window.App = window.App || {};
 
@@ -100,7 +100,7 @@ App.api = (() => {
   }
 
   async function pullAll(force, withMedia) {
-    if (!force && !withMedia && _cache && Date.now() - _cacheTs < 1200) return _cache;
+    if (!force && !withMedia && _cache && Date.now() - _cacheTs < 900) return _cache;
     if (_inFlight && !withMedia) return _inFlight;
     const run = (async () => {
       try {
@@ -118,7 +118,8 @@ App.api = (() => {
             if (parsed && parsed._chunked) {
               chunkedKeys.push(item.k);
               if (_chunkCache[item.k]) {
-                parsed.data = _chunkCache[item.k];
+                if (parsed._chunkField === 'avatar') parsed.avatar = _chunkCache[item.k];
+                else parsed.data = _chunkCache[item.k];
                 delete parsed._chunked;
               }
             }
@@ -126,11 +127,17 @@ App.api = (() => {
           } catch (e) {}
         });
 
-        if (withMedia && chunkedKeys.length) {
-          await hydrateChunks(chunkedKeys);
-          chunkedKeys.forEach(k => {
+        // Аватарки подгружаем всегда, а медиафайлы чата — когда открыт чат (withMedia)
+        const needKeys = withMedia
+          ? chunkedKeys
+          : chunkedKeys.filter(k => map[k] && map[k].data && map[k].data._chunkField === 'avatar');
+
+        if (needKeys.length) {
+          await hydrateChunks(needKeys);
+          needKeys.forEach(k => {
             if (_chunkCache[k] && map[k]) {
-              map[k].data.data = _chunkCache[k];
+              if (map[k].data._chunkField === 'avatar') map[k].data.avatar = _chunkCache[k];
+              else map[k].data.data = _chunkCache[k];
               delete map[k].data._chunked;
             }
           });
@@ -147,27 +154,32 @@ App.api = (() => {
     return run;
   }
 
+  async function saveChunkedField(docKey, copy, fieldName) {
+    const fullData = copy[fieldName];
+    if (!fullData || typeof fullData !== 'string' || fullData.length <= 4200) return;
+    _chunkCache[docKey] = fullData;
+    const step = 4200;
+    const total = Math.ceil(fullData.length / step);
+    for (let i = 0; i < total; i++) {
+      const partStr = fullData.slice(i * step, (i + 1) * step);
+      const cRes = await fetch(COL_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ k: 'chunk__' + docKey + '__' + i, v: partStr })
+      });
+      if (!cRes.ok) throw new Error('Ошибка загрузки файла: ' + cRes.status);
+    }
+    copy[fieldName] = '';
+    copy._chunked = total;
+    copy._chunkField = fieldName;
+  }
+
   async function putDoc(docKey, obj) {
     if (!_cache) _cache = {};
     const copy = Object.assign({}, obj);
 
-    if (copy.data && typeof copy.data === 'string' && copy.data.length > 4200) {
-      const fullData = copy.data;
-      _chunkCache[docKey] = fullData;
-      const step = 4200;
-      const total = Math.ceil(fullData.length / step);
-      for (let i = 0; i < total; i++) {
-        const partStr = fullData.slice(i * step, (i + 1) * step);
-        const cRes = await fetch(COL_URL, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ k: 'chunk__' + docKey + '__' + i, v: partStr })
-        });
-        if (!cRes.ok) throw new Error('Ошибка загрузки файла: ' + cRes.status);
-      }
-      copy.data = '';
-      copy._chunked = total;
-    }
+    await saveChunkedField(docKey, copy, 'data');
+    await saveChunkedField(docKey, copy, 'avatar');
 
     const existing = _cache[docKey];
     const payload = JSON.stringify({ k: docKey, v: JSON.stringify(copy) });
@@ -256,29 +268,27 @@ App.api = (() => {
       title = other.name || other.username;
       initials = title.slice(0, 2).toUpperCase();
       color = other.color || getColor(other.id);
-      avatar = other.avatar || null;
-      online = Date.now() - (other.lastSeen || 0) < 45000;
-      subtitle = online ? 'в сети' : '@' + other.username;
-    }
-
-    const admins = chat.admins || (chat.ownerId ? [chat.ownerId] : []);
-    const canPost = chat.type !== 'channel' || chat.ownerId === meId || admins.includes(meId);
-
-    return normChat({
-      id: chat.id,
-      type: chat.type,
-      name: title,
-      title,
-      bio: chat.bio || '',
-      avatar,
-      initials,
-      color,
-      online,
-      subtitle,
-      status: subtitle,
-      ownerId: chat.ownerId || '',
-      admins,
-      canPost,
+avatar = other.avatar || null;
+online = Date.now() - (other.lastSeen || 0) < 45000;
+subtitle = online ? 'в сети' : '@' + other.username;
+}
+const admins = chat.admins || (chat.ownerId ? [chat.ownerId] : []);
+const canPost = chat.type !== 'channel' || chat.ownerId === meId || admins.includes(meId);
+return normChat({
+id: chat.id,
+type: chat.type,
+name: title,
+title,
+bio: chat.bio || '',
+avatar,
+initials,
+color,
+online,
+subtitle,
+status: subtitle,
+ownerId: chat.ownerId || '',
+admins,
+canPost,
 pinned: isSaved ? true : !!uState.pinned,
 muted: !!uState.muted,
 unreadCount,
@@ -405,19 +415,24 @@ lastMessage: lastMsg ? Object.assign({}, lastMsg) : null
 
     const allChats = await getChats();
 
+    /* Умный поиск как в Telegram: ищет только при вводе >= 3 символов или >= 4 цифр телефона */
     if (method === 'GET' && path.startsWith('/users/search')) {
       const rawQ = decodeURIComponent(path.split('q=').at(1) || '').trim();
       const qLower = cleanUsername(rawQ);
       const qPhone = normPhone(rawQ);
       const qDigits = rawQ.split('').filter(ch => ch >= '0' && ch <= '9').join('');
 
+      const hasTextQuery = qLower.length >= 3;
+      const hasPhoneQuery = qDigits.length >= 4;
+
+      if (!hasTextQuery && !hasPhoneQuery) {
+        return { users: [], rooms: [] };
+      }
+
       const list = users
         .filter(u => u.id !== me.id && (
-          !qLower ||
-          u.username.includes(qLower) ||
-          (u.name || '').toLowerCase().includes(qLower) ||
-          (u.phone && qPhone && u.phone === qPhone) ||
-          (u.phone && qDigits.length >= 4 && u.phone.includes(qDigits))
+          (hasTextQuery && (u.username.includes(qLower) || (u.name || '').toLowerCase().includes(qLower))) ||
+          (hasPhoneQuery && u.phone && (u.phone === qPhone || u.phone.includes(qDigits)))
         ))
         .map(u => ({
           id: u.id,
@@ -429,9 +444,9 @@ lastMessage: lastMsg ? Object.assign({}, lastMsg) : null
           online: Date.now() - (u.lastSeen || 0) < 45000
         }));
 
-      const publicRooms = allChats
+      const publicRooms = !hasTextQuery ? [] : allChats
         .filter(c => !c.id.startsWith('c_saved_') && (c.type === 'channel' || c.type === 'group') && !(c.members || []).includes(me.id) &&
-          (!qLower || (c.name || '').toLowerCase().includes(qLower)))
+          (c.name || '').toLowerCase().includes(qLower))
         .map(c => ({
           id: c.id,
           type: c.type,
@@ -446,10 +461,13 @@ lastMessage: lastMsg ? Object.assign({}, lastMsg) : null
     }
 
     if (method === 'GET' && path === '/chats') {
-      const myChats = allChats.filter(c => (c.members || []).includes(me.id) && !(c.deletedFor && c.deletedFor.includes(me.id)));
+      await pullAll(true, false);
+      const freshChats = await getChats();
+      const freshUsers = await getUsers();
+      const myChats = freshChats.filter(c => (c.members || []).includes(me.id) && !(c.deletedFor && c.deletedFor.includes(me.id)));
       const formatted = await Promise.all(myChats.map(async c => {
         const msgs = await getChatMsgs(c.id, me.id, me.username);
-        return formatChatForUser(c, me, users, msgs);
+        return formatChatForUser(c, me, freshUsers, msgs);
       }));
       formatted.sort((a, b) => {
         if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
@@ -514,14 +532,13 @@ lastMessage: lastMsg ? Object.assign({}, lastMsg) : null
         };
         await putDoc('chat__' + grp.id, grp);
         return { chat: formatChatForUser(grp, me, users, []) };
-      }
-    }
-
-    if (method === 'POST' && path.startsWith('/messages/') && path.endsWith('/delete')) {
-      const mid = path.split('/').at(2);
-      const scope = (body && body.scope) || 'all';
-      const map = await pullAll(true, false);
-      const entry = Object.entries(map).find(([k, v]) => k.startsWith('msg__') && v && v.data && (v.data.id === mid || v.data.mid === mid));
+}
+}
+if (method === 'POST' && path.startsWith('/messages/') && path.endsWith('/delete')) {
+const mid = path.split('/').at(2);
+const scope = (body && body.scope) || 'all';
+const map = await pullAll(true, false);
+const entry = Object.entries(map).find(([k, v]) => k.startsWith('msg__') && v && v.data && (v.data.id === mid || v.data.mid === mid));
 if (entry) {
 const [docKey, wrap] = entry;
 if (scope === 'me') {
