@@ -1,4 +1,4 @@
-/* ================= components/settings.js — Centered Welcome Logo on Close + Smooth Animations ================= */
+/* ================= components/settings.js — Fixed Avatar Upload (.item(0)) + Direct Profile Storage ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -75,17 +75,18 @@ App.components.settings = (() => {
   try { savedTheme = localStorage.getItem(THEME_KEY) || 'dark'; } catch (e) {}
   applyThemeMode(savedTheme !== 'light');
 
+  /* Сжимаем аватарку до 100px (~3.2 КБ), чтобы она хранилась прямо внутри профиля и была видна ВСЕМ! */
   function compressAva(file, cb) {
     const reader = new FileReader();
     reader.onload = e => {
       const img = new Image();
       img.onload = () => {
         const canvas = document.createElement('canvas');
-        const scale = Math.min(1, 140 / Math.max(img.width, img.height));
-        canvas.width = Math.round(img.width * scale);
-        canvas.height = Math.round(img.height * scale);
+        const scale = Math.min(1, 100 / Math.max(img.width, img.height));
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
         canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-        cb(canvas.toDataURL('image/jpeg', 0.7));
+        cb(canvas.toDataURL('image/jpeg', 0.62));
       };
       img.src = e.target.result;
     };
@@ -147,11 +148,10 @@ App.components.settings = (() => {
     const realName = (App.me && App.me.name) ? App.me.name : (s.profileName && s.profileName !== 'Looma User' ? s.profileName : 'Пользователь');
     const realUser = (App.me && App.me.username) ? ('@' + App.me.username) : (ext.username || '@user');
     const realEmail = (App.me && App.me.email) ? App.me.email : '';
-    const realBio = (App.me && App.me.bio !== undefined) ? App.me.bio : (ext.bio || '');
-    const realAva = (App.me && App.me.avatar) ? App.me.avatar : ext.avatar;
-    const realContact = [App.me && App.me.phone, realEmail].filter(Boolean).join(' • ');
-
-    const root = mk('div', 'open');
+const realBio = (App.me && App.me.bio !== undefined) ? App.me.bio : (ext.bio || '');
+const realAva = (App.me && App.me.avatar) ? App.me.avatar : ext.avatar;
+const realContact = [App.me && App.me.phone, realEmail].filter(Boolean).join(' • ');
+const root = mk('div', 'open');
 root.id = 'settingsview';
 const shead = mk('div', 'shead');
 const backBtn = mk('button', 'iconbtn');
@@ -172,13 +172,20 @@ avaInp.type = 'file';
 avaInp.accept = 'image/*';
 avaBox.onclick = () => avaInp.click();
 avaInp.onchange = e => {
-const f = e.target.files && e.target.files;
+const f = e.target.files && e.target.files.item(0);
 if (!f) return;
 compressAva(f, async url => {
 saveExt({ avatar: url });
 if (App.me) App.me.avatar = url;
-if (App.api && App.api.updateProfile) await App.api.updateProfile({ avatar: url }).catch(() => {});
+try {
+if (App.api && App.api.updateProfile) {
+const res = await App.api.updateProfile({ avatar: url });
+if (res && res.user) App.me = res.user;
+}
 App.utils.toast(en ? 'Avatar updated' : 'Аватарка Looma обновлена');
+} catch (err) {
+App.utils.toast(err.message || 'Ошибка загрузки аватарки');
+}
 open();
 });
 };
