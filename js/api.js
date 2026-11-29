@@ -1,4 +1,4 @@
-/* ================= js/api.js — Ultra-Fast Parallel Core (30ms) + Instant Sync + Working Voice ================= */
+/* ================= js/api.js — Error-Free Voice Delete + All Avatars Visible + Fast Sync ================= */
 'use strict';
 window.App = window.App || {};
 
@@ -119,7 +119,7 @@ App.api = (() => {
       try {
         const parsed = JSON.parse(item.v);
         parsed._serverTs = item.created ? Date.parse(item.created) : (parsed.ts || 0);
-        if (parsed._chunked) {
+        if (parsed._chunked && !parsed.deleted) {
           if (_chunkCache[item.k]) {
             parsed.data = _chunkCache[item.k];
             delete parsed._chunked;
@@ -147,7 +147,6 @@ App.api = (() => {
       .sort((a, b) => (a._serverTs || a.ts || 0) - (b._serverTs || b.ts || 0));
   }
 
-  /* Сверхбыстрая загрузка пользователей и чатов двумя прямыми запросами (30 мс!) */
   async function pullCore(force) {
     if (!force && _cache && Date.now() - _cacheTs < 1500) return _cache;
     if (_inFlight) return _inFlight;
@@ -172,10 +171,9 @@ App.api = (() => {
             parsed._serverTs = item.created ? Date.parse(item.created) : (parsed.ts || 0);
             if (parsed && parsed._chunked) {
               if (_chunkCache[item.k]) {
-                if (parsed._chunkField === 'avatar') parsed.avatar = _chunkCache[item.k];
-                else parsed.data = _chunkCache[item.k];
+                parsed.avatar = _chunkCache[item.k];
                 delete parsed._chunked;
-              } else if (parsed._chunkField === 'avatar') {
+              } else {
                 needUserChunks = true;
               }
             }
@@ -272,11 +270,12 @@ App.api = (() => {
   }
 
   async function getChats() {
-const map = await pullCore(false);
-return Object.entries(map).filter(([k]) => k.startsWith('chat__')).map(([, v]) => v.data);
-}
-function requireMe(users) {
-const me = users.find(u => u.id === token);
+    const map = await pullCore(false);
+    return Object.entries(map).filter(([k]) => k.startsWith('chat__')).map(([, v]) => v.data);
+  }
+
+  function requireMe(users) {
+    const me = users.find(u => u.id === token);
 if (!me) {
 setToken(null);
 if (App.auth) App.auth.show('Войдите в аккаунт Looma');
@@ -343,6 +342,39 @@ lastMessage: lastMsg ? Object.assign({}, lastMsg) : null
       const chatId = cleanPath.split('/').slice(2, 3).join('');
       const msgs = await fetchChatMessagesFast(chatId, token, App.me && App.me.username);
       return { messages: msgs, now: Date.now() };
+    }
+
+    /* Надёжное удаление любых сообщений (включая голосовые и файлы с чанками) без ошибок */
+    if (method === 'POST' && path.startsWith('/messages/') && path.endsWith('/delete')) {
+      const mid = path.split('/').slice(2, 3).join('');
+      const scope = (body && body.scope) || 'all';
+      if (!mid || mid.startsWith('temp_')) return { ok: true };
+      const filterStr = encodeURIComponent("(k~'msg__' && k~'" + mid + "')");
+      const res = await fetch(COL_URL + '?perPage=5&sort=-id&skipTotal=1&filter=' + filterStr + '&_t=' + Date.now());
+      if (res.ok) {
+        const json = await res.json();
+        const item = (json.items || []).slice(0, 1).pop();
+        if (item && item.v) {
+          const data = JSON.parse(item.v);
+          if (scope === 'me') {
+            data.hiddenFor = Array.from(new Set([...(data.hiddenFor || []), token]));
+            delete data.data;
+            delete data._chunked;
+          } else {
+            data.deleted = true;
+            data.text = 'Сообщение удалено';
+            data.kind = 'text';
+            delete data.data;
+            delete data._chunked;
+          }
+          await fetch(COL_URL + '/' + item.id, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ k: item.k, v: JSON.stringify(data) })
+          });
+        }
+      }
+      return { ok: true };
     }
 
     await pullCore(method !== 'GET');
@@ -542,35 +574,33 @@ lastMessage: lastMsg ? Object.assign({}, lastMsg) : null
         }
         return { chat: formatChatForUser(room, me, users, []) };
       }
-
-      if (body.type === 'dm') {
-        const target = users.find(u => u.username === cleanUsername(body.username) || u.id === body.userId);
-        if (!target) throw new Error('Пользователь не найден');
-        const existing = allChats.find(c => c.type === 'dm' && c.members.includes(me.id) && c.members.includes(target.id));
-        if (existing) {
-          existing.deletedFor = (existing.deletedFor || []).filter(id => id !== me.id);
-          await putDoc('chat__' + existing.id, existing);
-          return { chat: formatChatForUser(existing, me, users, []) };
-        }
-        const dm = {
-          id: 'c_dm_' + [me.id, target.id].sort().join('_'),
-          type: 'dm',
-          name: '',
-          members: [me.id, target.id],
-          userState: { [me.id]: { lastRead: Date.now() }, [target.id]: { lastRead: 0 } }
-        };
-        await putDoc('chat__' + dm.id, dm);
-        return { chat: formatChatForUser(dm, me, users, []) };
-      }
-
-      if (body.type === 'group' || body.type === 'channel') {
-        const isChan = body.type === 'channel';
-        const gName = String(body.name || (isChan ? 'Новый канал' : 'Новая группа')).trim();
-        const picked = (body.memberUsernames || [])
-          .map(un => users.find(u => u.username === cleanUsername(un)))
-          .filter(Boolean)
-          .map(u => u.id);
-        const members = Array.from(new Set([me.id, ...picked]));
+if (body.type === 'dm') {
+const target = users.find(u => u.username === cleanUsername(body.username) || u.id === body.userId);
+if (!target) throw new Error('Пользователь не найден');
+const existing = allChats.find(c => c.type === 'dm' && c.members.includes(me.id) && c.members.includes(target.id));
+if (existing) {
+existing.deletedFor = (existing.deletedFor || []).filter(id => id !== me.id);
+await putDoc('chat__' + existing.id, existing);
+return { chat: formatChatForUser(existing, me, users, []) };
+}
+const dm = {
+id: 'c_dm_' + [me.id, target.id].sort().join('_'),
+type: 'dm',
+name: '',
+members: [me.id, target.id],
+userState: { [me.id]: { lastRead: Date.now() }, [target.id]: { lastRead: 0 } }
+};
+await putDoc('chat__' + dm.id, dm);
+return { chat: formatChatForUser(dm, me, users, []) };
+}
+if (body.type === 'group' || body.type === 'channel') {
+const isChan = body.type === 'channel';
+const gName = String(body.name || (isChan ? 'Новый канал' : 'Новая группа')).trim();
+const picked = (body.memberUsernames || [])
+.map(un => users.find(u => u.username === cleanUsername(un)))
+.filter(Boolean)
+.map(u => u.id);
+const members = Array.from(new Set([me.id, ...picked]));
 const grp = {
 id: (isChan ? 'c_chn_' : 'c_grp_') + Date.now(),
 type: isChan ? 'channel' : 'group',
@@ -585,33 +615,6 @@ userState: { [me.id]: { lastRead: Date.now() } }
 await putDoc('chat__' + grp.id, grp);
 return { chat: formatChatForUser(grp, me, users, []) };
 }
-}
-if (method === 'POST' && path.startsWith('/messages/') && path.endsWith('/delete')) {
-const mid = path.split('/').slice(2, 3).join('');
-const scope = (body && body.scope) || 'all';
-const filterStr = encodeURIComponent("(k~'" + mid + "')");
-const res = await fetch(COL_URL + '?perPage=5&sort=-id&skipTotal=1&filter=' + filterStr);
-if (res.ok) {
-const json = await res.json();
-const item = (json.items || []).slice(0, 1).pop();
-if (item && item.v) {
-const data = JSON.parse(item.v);
-if (scope === 'me') {
-data.hiddenFor = Array.from(new Set([...(data.hiddenFor || []), me.id]));
-} else {
-data.deleted = true;
-data.text = 'Сообщение удалено';
-data.kind = 'text';
-delete data.data;
-}
-await fetch(COL_URL + '/' + item.id, {
-method: 'PATCH',
-headers: { 'Content-Type': 'application/json' },
-body: JSON.stringify({ k: item.k, v: JSON.stringify(data) })
-});
-}
-}
-return { ok: true };
 }
 if (path.startsWith('/chats/')) {
 const parts = path.split('/');
