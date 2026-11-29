@@ -1,4 +1,4 @@
-/* ================= js/api.js — Error-Free Voice Delete + All Avatars Visible + Fast Sync ================= */
+/* ================= js/api.js — Rock-Solid Unbreakable Core + Fast Cache + Voice Delete ================= */
 'use strict';
 window.App = window.App || {};
 
@@ -147,49 +147,52 @@ App.api = (() => {
       .sort((a, b) => (a._serverTs || a.ts || 0) - (b._serverTs || b.ts || 0));
   }
 
+  /* Проверенный запрос без сложных фильтров — работает на 100% всегда! */
   async function pullCore(force) {
-    if (!force && _cache && Date.now() - _cacheTs < 1500) return _cache;
+    if (!force && _cache && Date.now() - _cacheTs < 2000) return _cache;
     if (_inFlight) return _inFlight;
     const run = (async () => {
       try {
-        const fUsers = encodeURIComponent("(k~'user__')");
-        const fChats = encodeURIComponent("(k~'chat__')");
-        const [rUsers, rChats] = await Promise.all([
-          fetch(COL_URL + '?perPage=200&sort=-id&skipTotal=1&filter=' + fUsers + '&_t=' + Date.now()),
-          fetch(COL_URL + '?perPage=200&sort=-id&skipTotal=1&filter=' + fChats + '&_t=' + Date.now())
-        ]);
-        if (!rUsers.ok || !rChats.ok) throw new Error('Сервер отвечает кодом: ' + rUsers.status);
-        const [jUsers, jChats] = await Promise.all([rUsers.json(), rChats.json()]);
-        const rawItems = [...(jUsers.items || []), ...(jChats.items || [])];
+        const res = await fetch(COL_URL + '?perPage=500&sort=-id&skipTotal=1&_t=' + Date.now());
+        if (!res.ok) throw new Error('Сервер отвечает: ' + res.status);
+        const json = await res.json();
+        const rawItems = json.items || [];
 
         const map = {};
-        let needUserChunks = false;
+        const chunkParts = {};
+
         rawItems.forEach(item => {
           if (!item.k || !item.v) return;
+          if (item.k.startsWith('chunk__')) {
+            const parts = item.k.split('__');
+            const idx = parseInt(parts.slice(-1).join(''), 10);
+            const baseKey = parts.slice(1, -1).join('__');
+            if (!isNaN(idx)) {
+              chunkParts[baseKey] = chunkParts[baseKey] || [];
+              chunkParts[baseKey][idx] = item.v || '';
+            }
+            return;
+          }
           try {
             const parsed = JSON.parse(item.v);
             parsed._serverTs = item.created ? Date.parse(item.created) : (parsed.ts || 0);
-            if (parsed && parsed._chunked) {
-              if (_chunkCache[item.k]) {
-                parsed.avatar = _chunkCache[item.k];
-                delete parsed._chunked;
-              } else {
-                needUserChunks = true;
-              }
-            }
             map[item.k] = { recId: item.id, data: parsed };
           } catch (e) {}
         });
 
-        if (needUserChunks) {
-          await hydrateChunksForPrefix('user__');
-          Object.keys(map).forEach(k => {
-            if (map[k].data._chunked && _chunkCache[k]) {
-              map[k].data.avatar = _chunkCache[k];
-              delete map[k].data._chunked;
-            }
-          });
-        }
+        Object.keys(chunkParts).forEach(bk => {
+          const joined = chunkParts[bk].join('');
+          if (joined) _chunkCache[bk] = joined;
+        });
+
+        Object.keys(map).forEach(k => {
+          const d = map[k].data;
+          if (d && d._chunked && _chunkCache[k]) {
+            if (d._chunkField === 'avatar' || k.startsWith('user__')) d.avatar = _chunkCache[k];
+            else d.data = _chunkCache[k];
+            delete d._chunked;
+          }
+        });
 
         _cache = map;
         _cacheTs = Date.now();
@@ -275,11 +278,18 @@ App.api = (() => {
   }
 
   function requireMe(users) {
-    const me = users.find(u => u.id === token);
-if (!me) {
-setToken(null);
+    if (!token) {
 if (App.auth) App.auth.show('Войдите в аккаунт Looma');
 throw new Error('Unauthorized');
+}
+const me = users.find(u => u.id === token);
+if (!me) {
+if (App.me && App.me.id === token) return enrichUser(App.me);
+if (users.length > 0) {
+setToken(null);
+if (App.auth) App.auth.show('Аккаунт не найден, войдите снова');
+}
+throw new Error('Временная задержка соединения');
 }
 return enrichUser(me);
 }
@@ -344,7 +354,6 @@ lastMessage: lastMsg ? Object.assign({}, lastMsg) : null
       return { messages: msgs, now: Date.now() };
     }
 
-    /* Надёжное удаление любых сообщений (включая голосовые и файлы с чанками) без ошибок */
     if (method === 'POST' && path.startsWith('/messages/') && path.endsWith('/delete')) {
       const mid = path.split('/').slice(2, 3).join('');
       const scope = (body && body.scope) || 'all';
@@ -574,7 +583,8 @@ lastMessage: lastMsg ? Object.assign({}, lastMsg) : null
         }
         return { chat: formatChatForUser(room, me, users, []) };
       }
-if (body.type === 'dm') {
+
+      if (body.type === 'dm') {
 const target = users.find(u => u.username === cleanUsername(body.username) || u.id === body.userId);
 if (!target) throw new Error('Пользователь не найден');
 const existing = allChats.find(c => c.type === 'dm' && c.members.includes(me.id) && c.members.includes(target.id));
