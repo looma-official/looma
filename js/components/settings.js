@@ -1,4 +1,3 @@
-/* ================= components/settings.js — Fixed Avatar Upload (.item(0)) + Direct Profile Storage ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -14,7 +13,6 @@ App.components.settings = (() => {
   ];
   const THEME_KEY = 'looma_theme';
   const LANG_KEY = 'looma_lang';
-  const PROFILE_EXT_KEY = 'looma_profile_ext';
 
   function injectStyles() {
     let st = document.getElementById('lm-settings-css');
@@ -63,8 +61,6 @@ App.components.settings = (() => {
 
   function getLang() { try { return localStorage.getItem(LANG_KEY) || 'ru'; } catch (e) { return 'ru'; } }
   function setLang(l) { try { localStorage.setItem(LANG_KEY, l); } catch (e) {} if (App.applyLang) App.applyLang(); }
-  function getExt() { try { return JSON.parse(localStorage.getItem(PROFILE_EXT_KEY) || '{}'); } catch (e) { return {}; } }
-  function saveExt(patch) { const next = Object.assign(getExt(), patch); try { localStorage.setItem(PROFILE_EXT_KEY, JSON.stringify(next)); } catch (e) {} return next; }
 
   function applyThemeMode(isDark) {
     document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
@@ -75,22 +71,30 @@ App.components.settings = (() => {
   try { savedTheme = localStorage.getItem(THEME_KEY) || 'dark'; } catch (e) {}
   applyThemeMode(savedTheme !== 'light');
 
-  /* Сжимаем аватарку до 100px (~3.2 КБ), чтобы она хранилась прямо внутри профиля и была видна ВСЕМ! */
-  function compressAva(file, cb) {
-    const reader = new FileReader();
-    reader.onload = e => {
-      const img = new Image();
-      img.onload = () => {
+  /* Универсальное сжатие фото для всех телефонов (Android / iPhone) через ObjectURL */
+  function compressAva(file, cb, onErr) {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
         const canvas = document.createElement('canvas');
-        const scale = Math.min(1, 100 / Math.max(img.width, img.height));
+        const scale = Math.min(1, 90 / Math.max(img.width, img.height));
         canvas.width = Math.max(1, Math.round(img.width * scale));
         canvas.height = Math.max(1, Math.round(img.height * scale));
         canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-        cb(canvas.toDataURL('image/jpeg', 0.62));
-      };
-      img.src = e.target.result;
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.6);
+        URL.revokeObjectURL(url);
+        cb(dataUrl);
+      } catch (e) {
+        URL.revokeObjectURL(url);
+        if (onErr) onErr();
+      }
     };
-    reader.readAsDataURL(file);
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      if (onErr) onErr();
+    };
+    img.src = url;
   }
 
   let isEditingProfile = false;
@@ -135,7 +139,6 @@ App.components.settings = (() => {
     } catch (e) {}
 
     const s = (App.store && App.store.state && App.store.state.settings) || {};
-    const ext = getExt();
     const en = getLang() === 'en';
     const isDark = document.documentElement.getAttribute('data-theme') !== 'light';
     const curAcc = localStorage.getItem('looma_accent') || s.accent || '#6c5ce7';
@@ -145,37 +148,41 @@ App.components.settings = (() => {
     p.classList.add('open');
     p.innerHTML = '';
 
-    const realName = (App.me && App.me.name) ? App.me.name : (s.profileName && s.profileName !== 'Looma User' ? s.profileName : 'Пользователь');
-    const realUser = (App.me && App.me.username) ? ('@' + App.me.username) : (ext.username || '@user');
-    const realEmail = (App.me && App.me.email) ? App.me.email : '';
-const realBio = (App.me && App.me.bio !== undefined) ? App.me.bio : (ext.bio || '');
-const realAva = (App.me && App.me.avatar) ? App.me.avatar : ext.avatar;
-const realContact = [App.me && App.me.phone, realEmail].filter(Boolean).join(' • ');
-const root = mk('div', 'open');
-root.id = 'settingsview';
-const shead = mk('div', 'shead');
-const backBtn = mk('button', 'iconbtn');
-backBtn.innerHTML = icon('back');
-backBtn.onclick = () => { isEditingProfile = false; close(); };
+    const me = App.me || {};
+    const realName = me.name || 'Пользователь';
+    const realUser = me.username ? ('@' + me.username) : '@user';
+    const realEmail = me.email || '';
+    const realBio = me.bio || '';
+    const realAva = me.avatar || '';
+    const realContact = [me.phone, realEmail].filter(Boolean).join(' • ');
+
+    const root = mk('div', 'open');
+    root.id = 'settingsview';
+
+    const shead = mk('div', 'shead');
+    const backBtn = mk('button', 'iconbtn');
+    backBtn.innerHTML = icon('back');
+    backBtn.onclick = () => { isEditingProfile = false; close(); };
 const h2 = mk('h2');
 h2.textContent = en ? 'Looma Settings' : 'Настройки Looma';
 shead.append(backBtn, h2);
 const sbody = mk('div', 'sbody');
 const profCard = mk('div', 'lm-card lm-card-pad');
 const profTop = mk('div', '', 'display:flex;align-items:center;gap:14px;');
-const avaBox = mk('div', 'avatar g2 a60', 'cursor:pointer;flex-shrink:0;' + (realAva
+/* Контейнер аватарки с прозрачным input поверх — 100% открытие галереи на Android и iPhone */
+const avaWrap = mk('div', '', 'position:relative;width:60px;height:60px;border-radius:50%;flex-shrink:0;overflow:hidden;cursor:pointer;');
+const avaBox = mk('div', 'avatar g2 a60', 'width:100%;height:100%;' + (realAva
 ? 'background-image:url(' + realAva + ');background-size:cover;background-position:center;color:transparent;'
 : 'background:linear-gradient(135deg,#10b981,#6c5ce7);color:#fff;'));
 avaBox.textContent = initials(realName);
-const avaInp = mk('input', '', 'display:none');
+const avaInp = mk('input', '', 'position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;z-index:3;');
 avaInp.type = 'file';
 avaInp.accept = 'image/*';
-avaBox.onclick = () => avaInp.click();
 avaInp.onchange = e => {
 const f = e.target.files && e.target.files.item(0);
 if (!f) return;
+App.utils.toast(en ? 'Uploading photo...' : 'Загружаем фото...');
 compressAva(f, async url => {
-saveExt({ avatar: url });
 if (App.me) App.me.avatar = url;
 try {
 if (App.api && App.api.updateProfile) {
@@ -187,9 +194,12 @@ App.utils.toast(en ? 'Avatar updated' : 'Аватарка Looma обновлен
 App.utils.toast(err.message || 'Ошибка загрузки аватарки');
 }
 open();
+}, () => {
+App.utils.toast(en ? 'Unsupported image format' : 'Не удалось обработать это фото (попробуйте JPG или PNG)');
 });
 };
-profTop.append(avaBox, avaInp);
+avaWrap.append(avaBox, avaInp);
+profTop.append(avaWrap);
 if (!isEditingProfile) {
 const infoCol = mk('div', '', 'flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;');
 const nEl = mk('div', 'lm-title', 'font-size:16px !important;font-weight:700 !important;');
@@ -241,7 +251,6 @@ const res = await App.api.updateProfile({ name, username: rawUser, email, bio })
 if (res && res.user) App.me = res.user;
 }
 App.store.updateSettings({ profileName: name });
-saveExt({ username: rawUser ? '@' + rawUser : '', bio });
 isEditingProfile = false;
 App.utils.toast(en ? 'Profile saved' : 'Профиль Looma сохранён');
 open();
@@ -319,28 +328,3 @@ sbody.append(profCard, secLbl, mainCard, accCard, accActionsCard);
 root.append(shead, sbody);
 p.append(root);
 }
-function close() {
-const p = $('chatpane');
-if (!p) return;
-const finish = () => {
-const en = getLang() === 'en';
-p.innerHTML = '';
-const wel = mk('div', '', 'display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;width:100%;gap:16px;text-align:center;padding:24px;box-sizing:border-box;');
-wel.id = 'welcome';
-const ball = mk('div', 'ball', 'width:92px;height:92px;border-radius:50%;background:linear-gradient(135deg,#00e5ff,#6c47ff,#ff4fd8);display:flex;align-items:center;justify-content:center;box-shadow:0 16px 40px rgba(108,71,255,0.35);color:#fff;');
-ball.innerHTML = icon('logo', 'lg');
-const txt = mk('p', '', 'font-size:15px;font-weight:500;color:var(--grey,#8e95a5);margin:0;');
-txt.id = 'welcomeText';
-txt.textContent = en ? 'Select a chat to start messaging in Looma' : 'Выберите чат, чтобы начать общение в Looma';
-wel.append(ball, txt);
-p.append(wel);
-};
-if (App.animations && App.animations.slideClosePane) {
-App.animations.slideClosePane(finish);
-} else {
-p.classList.remove('open');
-finish();
-}
-}
-return { open, close };
-})();
