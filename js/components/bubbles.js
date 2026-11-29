@@ -1,4 +1,3 @@
-/* ================= components/bubbles.js — Working Blob Audio Player + Clean Stickers + Video ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -6,26 +5,14 @@ App.components = App.components || {};
 App.components.bubbles = (() => {
   const { esc, icon, seeded, fmtDur, fmtSize } = App.utils;
 
-  function dataUrlToBlobUrl(raw) {
-    try {
-      if (!raw) return '';
-      if (raw.startsWith('blob:') || raw.startsWith('http')) return raw;
-      const dataUrl = raw.startsWith('data:') ? raw : ('data:audio/webm;base64,' + raw);
-      const commaIdx = dataUrl.indexOf(',');
-      if (commaIdx === -1) return '';
-      const header = dataUrl.slice(0, commaIdx);
-      let b64 = dataUrl.slice(commaIdx + 1).replace(/\s/g, '').replace(/-/g, '+').replace(/_/g, '/');
-      while (b64.length % 4 !== 0) b64 += '=';
-      const mimeMatch = header.match(/:(.*?);/);
-      const mime = (mimeMatch && mimeMatch.at(1)) ? mimeMatch.at(1) : 'audio/webm';
-      const bin = atob(b64);
-      const len = bin.length;
-      const bytes = new Uint8Array(len);
-      for (let i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
-      return URL.createObjectURL(new Blob([bytes], { type: mime }));
-    } catch (e) {
-      return '';
-    }
+  function buildAudioSrc(raw) {
+    if (!raw) return '';
+    const s = String(raw).trim();
+    if (s.startsWith('blob:') || s.startsWith('http') || s.startsWith('data:')) return s;
+    const cleanB64 = s.replace(/\s/g, '');
+    if (cleanB64.startsWith('AAAA')) return 'data:audio/mp4;base64,' + cleanB64;
+    if (cleanB64.startsWith('T2dn')) return 'data:audio/ogg;base64,' + cleanB64;
+    return 'data:audio/webm;base64,' + cleanB64;
   }
 
   function waveform(mid, bars) {
@@ -107,16 +94,12 @@ App.components.bubbles = (() => {
         e.preventDefault();
         e.stopPropagation();
         if (!m.data) {
-          App.utils.toast('Аудиофайл не найден');
+          App.utils.toast('Аудио ещё загружается, нажмите через секунду');
           return;
         }
         if (!audioEl) {
-          const blobUrl = dataUrlToBlobUrl(m.data);
-          if (!blobUrl) {
-            App.utils.toast('Не удалось открыть аудио');
-            return;
-          }
-          audioEl = new Audio(blobUrl);
+          const srcUrl = buildAudioSrc(m.data);
+          audioEl = new Audio(srcUrl);
           audioEl.volume = 1.0;
           try {
             const Ctx = window.AudioContext || window.webkitAudioContext;
@@ -136,7 +119,7 @@ App.components.bubbles = (() => {
           audioEl.onerror = () => {
             play.classList.remove('on');
             play.innerHTML = icon('play', 'sm');
-            App.utils.toast('Ошибка воспроизведения аудио');
+            App.utils.toast('Ошибка воспроизведения');
           };
         }
         const on = play.classList.toggle('on');
