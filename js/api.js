@@ -1,4 +1,4 @@
-/* ================= js/api.js — Instant Real-Time Sync + Working Voice + Safe Array Access ================= */
+/* ================= js/api.js — Never-Vanishing Chats + Instant Sync + Working Voice ================= */
 'use strict';
 window.App = window.App || {};
 
@@ -107,7 +107,7 @@ App.api = (() => {
   async function fetchChatMessagesFast(chatId, myId, myUsername) {
     if (!chatId) return [];
     const filterStr = encodeURIComponent("(k~'msg__" + chatId + "__')");
-    const res = await fetch(COL_URL + '?perPage=80&sort=-id&skipTotal=1&filter=' + filterStr + '&_t=' + Date.now());
+    const res = await fetch(COL_URL + '?perPage=100&sort=-id&skipTotal=1&filter=' + filterStr + '&_t=' + Date.now());
     if (!res.ok) return [];
     const json = await res.json();
     const items = json.items || [];
@@ -147,12 +147,14 @@ App.api = (() => {
       .sort((a, b) => (a._serverTs || a.ts || 0) - (b._serverTs || b.ts || 0));
   }
 
+  /* Загружаем ТОЛЬКО пользователей и чаты (исключая chunk__ и msg__), чтобы старые чаты никогда не вытеснялись! */
   async function pullCore(force) {
     if (!force && _cache && Date.now() - _cacheTs < 1500) return _cache;
     if (_inFlight) return _inFlight;
     const run = (async () => {
       try {
-        const res = await fetch(COL_URL + "?perPage=300&sort=-id&skipTotal=1&filter=(k!~'chunk__')&_t=" + Date.now());
+        const filterStr = encodeURIComponent("(k!~'chunk__' && k!~'msg__')");
+        const res = await fetch(COL_URL + '?perPage=500&sort=-id&skipTotal=1&filter=' + filterStr + '&_t=' + Date.now());
         if (!res.ok) throw new Error('Сервер отвечает кодом: ' + res.status);
         const json = await res.json();
         const rawItems = json.items || [];
@@ -270,18 +272,10 @@ App.api = (() => {
     return Object.entries(map).filter(([k]) => k.startsWith('chat__')).map(([, v]) => v.data);
   }
 
-  async function getChatMsgs(chatId, myId, myUsername) {
-    const map = await pullCore(false);
-    return Object.entries(map)
-      .filter(([k]) => k.startsWith('msg__' + chatId + '__'))
-      .map(([, v]) => normMsg(Object.assign({}, v.data), myId, myUsername))
-.filter(m => !m.deleted && !(m.hiddenFor && m.hiddenFor.includes(myId)))
-.sort((a, b) => (a._serverTs || a.ts || 0) - (b._serverTs || b.ts || 0));
-}
-function requireMe(users) {
-const me = users.find(u => u.id === token);
-if (!me) {
-setToken(null);
+  function requireMe(users) {
+    const me = users.find(u => u.id === token);
+    if (!me) {
+      setToken(null);
 if (App.auth) App.auth.show('Войдите в аккаунт Looma');
 throw new Error('Unauthorized');
 }
@@ -290,9 +284,11 @@ return enrichUser(me);
 function formatChatForUser(chat, me, users, msgs) {
 const meId = me.id;
 const uState = (chat.userState && chat.userState[meId]) || {};
-const lastMsg = msgs.length ? msgs.slice(-1).pop() : null;
+const lastMsg = msgs.length ? msgs.slice(-1).pop() : (chat.lastMsgPreview || null);
 const lastRead = uState.lastRead || 0;
-const unreadCount = msgs.filter(m => m.senderId !== meId && (m.serverTs || m.ts || 0) > lastRead).length;
+const unreadCount = msgs.length
+? msgs.filter(m => m.senderId !== meId && (m._serverTs || m.ts || 0) > lastRead).length
+: (chat.lastMsgPreview && chat.lastMsgPreview.senderId !== meId && (chat.lastMsgPreview.serverTs || chat.lastMsgPreview.ts || 0) > lastRead ? 1 : 0);
 const isSaved = chat.id.startsWith('c_saved');
 let title = isSaved ? 'Избранное' : (chat.name || chat.title || 'Чат');
 let initials = isSaved ? '★' : title.slice(0, 2).toUpperCase();
@@ -337,7 +333,8 @@ unreadCount,
 unread: unreadCount,
 lastMessage: lastMsg ? Object.assign({}, lastMsg) : null
 });
-} async function req(method, path, body) {
+}
+  async function req(method, path, body) {
     if (method === 'GET' && path.startsWith('/chats/') && path.includes('/messages')) {
       const cleanPath = path.split('?').slice(0, 1).join('');
       const chatId = cleanPath.split('/').slice(2, 3).join('');
@@ -522,10 +519,7 @@ lastMessage: lastMsg ? Object.assign({}, lastMsg) : null
       const freshChats = await getChats();
       const freshUsers = await getUsers();
       const myChats = freshChats.filter(c => (c.members || []).includes(me.id) && !(c.deletedFor && c.deletedFor.includes(me.id)));
-      const formatted = await Promise.all(myChats.map(async c => {
-        const msgs = await getChatMsgs(c.id, me.id, me.username);
-        return formatChatForUser(c, me, freshUsers, msgs);
-      }));
+      const formatted = myChats.map(c => formatChatForUser(c, me, freshUsers, []));
       formatted.sort((a, b) => {
         if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
         const ta = a.lastMessage ? (a.lastMessage._serverTs || a.lastMessage.ts) : 0;
@@ -543,8 +537,7 @@ lastMessage: lastMsg ? Object.assign({}, lastMsg) : null
           room.members.push(me.id);
           await putDoc('chat__' + room.id, room);
         }
-        const msgs = await getChatMsgs(room.id, me.id, me.username);
-        return { chat: formatChatForUser(room, me, users, msgs) };
+        return { chat: formatChatForUser(room, me, users, []) };
       }
 
       if (body.type === 'dm') {
@@ -554,8 +547,7 @@ lastMessage: lastMsg ? Object.assign({}, lastMsg) : null
         if (existing) {
           existing.deletedFor = (existing.deletedFor || []).filter(id => id !== me.id);
           await putDoc('chat__' + existing.id, existing);
-          const msgs = await getChatMsgs(existing.id, me.id, me.username);
-          return { chat: formatChatForUser(existing, me, users, msgs) };
+          return { chat: formatChatForUser(existing, me, users, []) };
         }
         const dm = {
           id: 'c_dm_' + [me.id, target.id].sort().join('_'),
@@ -570,12 +562,12 @@ lastMessage: lastMsg ? Object.assign({}, lastMsg) : null
 
       if (body.type === 'group' || body.type === 'channel') {
         const isChan = body.type === 'channel';
-const gName = String(body.name || (isChan ? 'Новый канал' : 'Новая группа')).trim();
-const picked = (body.memberUsernames || [])
-.map(un => users.find(u => u.username === cleanUsername(un)))
-.filter(Boolean)
-.map(u => u.id);
-const members = Array.from(new Set([me.id, ...picked]));
+        const gName = String(body.name || (isChan ? 'Новый канал' : 'Новая группа')).trim();
+        const picked = (body.memberUsernames || [])
+          .map(un => users.find(u => u.username === cleanUsername(un)))
+          .filter(Boolean)
+          .map(u => u.id);
+        const members = Array.from(new Set([me.id, ...picked]));
 const grp = {
 id: (isChan ? 'c_chn_' : 'c_grp_') + Date.now(),
 type: isChan ? 'channel' : 'group',
@@ -694,6 +686,18 @@ forwardedFrom: body.forwardedFrom || null,
 status: 'read'
 }, me.id, me.username);
 await putDoc('msg__' + chatId + '__' + mid, msg);
+chat.lastMsgPreview = {
+id: mid,
+mid: mid,
+kind: msg.kind,
+text: msg.text,
+senderId: me.id,
+sender: msg.sender,
+ts: msg._serverTs || ts,
+serverTs: msg.serverTs || ts,
+time: msg.time
+};
+putDoc('chat' + chatId, chat).catch(() => {});
 return { message: msg };
 }
 if (method === 'POST' && sub === '/read') {
