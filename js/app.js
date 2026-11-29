@@ -1,4 +1,4 @@
-/* ================= js/app.js — Anti-Logout Network Retry + Instant Boot ================= */
+/* ================= js/app.js — Clean Instant Boot & Auth ================= */
 'use strict';
 window.App = window.App || {};
 
@@ -61,7 +61,7 @@ window.App = window.App || {};
       await App.store.init();
       App.components.chatlist.render();
     } catch (e) {
-      App.utils.toast('Обновляем соединение с сервером…');
+      App.utils.toast('Не удалось загрузить чаты: ' + (e.message || ''));
     }
 
     if (globalPoll) clearInterval(globalPoll);
@@ -79,35 +79,18 @@ window.App = window.App || {};
     bootApp();
   };
 
-  async function fetchMeWithRetry(retries) {
-    for (let i = 0; i <= retries; i++) {
-      try {
-        return await App.api.me();
-      } catch (e) {
-        if (e && e.message === 'Unauthorized') throw e;
-        if (i < retries) await new Promise(r => setTimeout(r, 900));
-        else throw e;
-      }
-    }
-  }
-
   async function start() {
     if (!App.api.token) {
       App.auth.show();
       return;
     }
     try {
-      const res = await fetchMeWithRetry(2);
+      const res = await App.api.me();
       App.me = res.user;
       await bootApp();
     } catch (e) {
-      if (e && e.message === 'Unauthorized') {
-        App.api.setToken(null);
-        App.auth.show('Сессия истекла, войдите снова');
-      } else {
-        App.utils.toast('Слабый интернет — пробуем переподключиться…');
-        setTimeout(start, 2500);
-      }
+      App.api.setToken(null);
+      App.auth.show('Войдите в аккаунт Looma');
     }
   }
 
