@@ -1,4 +1,3 @@
-/* ================= components/chatview.js — Instant Real-Time Message Append ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -13,6 +12,21 @@ App.components.chatview = (() => {
 
   function stopPoll() {
     if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+  }
+
+  function removeBubbleAnimated(el) {
+    if (!el || el.dataset.removing) return;
+    el.dataset.removing = '1';
+    el.style.transition = 'opacity 0.25s ease, transform 0.25s ease, max-height 0.28s ease, margin 0.28s ease, padding 0.28s ease';
+    el.style.opacity = '0';
+    el.style.transform = 'scale(0.85) translateY(-6px)';
+    el.style.maxHeight = '0px';
+    el.style.marginTop = '0px';
+    el.style.marginBottom = '0px';
+    el.style.paddingTop = '0px';
+    el.style.paddingBottom = '0px';
+    el.style.overflow = 'hidden';
+    setTimeout(() => el.remove(), 270);
   }
 
   function open(id) {
@@ -98,19 +112,29 @@ App.components.chatview = (() => {
         const inner = $('msgsInner');
         if (!inner) return;
 
+        const validIds = new Set(serverMsgs.map(m => m.mid || m.id).filter(Boolean));
+        let changed = false;
+        inner.querySelectorAll('.msg[data-mid]').forEach(el => {
+          const domMid = el.dataset.mid;
+          if (domMid && !domMid.startsWith('temp_') && !validIds.has(domMid)) {
+            removeBubbleAnimated(el);
+            const list = App.store.getMessages(chat.id);
+            const idx = list.findIndex(x => (x.mid || x.id) === domMid);
+            if (idx >= 0) list.splice(idx, 1);
+            changed = true;
+          }
+        });
+
         App.store.mergeMessages(chat.id, serverMsgs);
-        let addedAny = false;
-        
         for (const m of serverMsgs) {
           const mid = m.mid || m.id;
-          // Ищем пузырь строго по mid. Если его нет — мгновенно вставляем!
           if (mid && !inner.querySelector('.msg[data-mid="' + mid + '"]')) {
             appendMessage(chat, m);
-            addedAny = true;
+            changed = true;
           }
         }
-        
-        if (addedAny) {
+
+        if (changed) {
           App.store.clearUnread(chat.id);
           chat.unread = 0;
           App.components.chatlist.render(App.store.state.filter);
@@ -120,8 +144,7 @@ App.components.chatview = (() => {
         renderTyping(chat, (ty && ty.typing) || []);
       } catch (e) {}
     };
-    // Проверяем новые сообщения в открытом чате каждую секунду
-    pollTimer = setInterval(tick, 1000);
+    pollTimer = setInterval(tick, 1100);
   }
 
   function renderTyping(chat, typing) {
@@ -129,7 +152,7 @@ App.components.chatview = (() => {
     const en = isEn();
     if (!s || App.store.state.activeId !== chat.id) return;
     if (typing.length) {
-      const names = typing.map(t => (t.name || '').split(' '));
+      const names = typing.map(t => (t.name || '').split(' ').slice(0, 1).join(''));
       s.textContent = en ? (names + ' is typing...') : (names + ' печатает...');
       s.classList.add('typing');
     } else {
@@ -196,7 +219,7 @@ App.components.chatview = (() => {
     });
     let touchTimer = null;
     bubbleEl.addEventListener('touchstart', e => {
-      const t = e.touches && e.touches[0];
+      const t = e.touches && e.touches.item(0);
       if (!t) return;
       touchTimer = setTimeout(() => {
         if (navigator.vibrate) navigator.vibrate(25);
@@ -218,25 +241,25 @@ App.components.chatview = (() => {
     const menu = App.utils.el(
       '<div class="ctxmenu">' +
         '<button data-a="reply">' + icon('back') + (en ? 'Reply' : 'Ответить') + '</button>' +
-        '<button data-a="forward">' + icon('send') + (en ? 'Forward' : 'Переслать') + '</button>' +
-        (canCopy ? '<button data-a="copy">' + icon('check') + (en ? 'Copy text' : 'Копировать') + '</button>' : '') +
-        '<hr><button data-a="del_me" class="danger">' + icon('close') + (en ? 'Delete for me' : 'Удалить у себя') + '</button>' +
-        (canDeleteForAll ? '<button data-a="del_all" class="danger">' + icon('close') + (en ? 'Delete for everyone' : 'Удалить у всех') + '</button>' : '') +
-      '</div>');
-    menu.style.left = Math.min(e.clientX, window.innerWidth - 215) + 'px';
-    menu.style.top = Math.min(e.clientY, window.innerHeight - 250) + 'px';
-    $('overlay').appendChild(menu);
-    menu.addEventListener('click', async ev => {
-      const btn = ev.target.closest('button');
-      closeMenu();
-      if (!btn) return;
-      const a = btn.dataset.a;
-      if (a === 'reply') {
-        const sender = own ? (en ? 'You' : 'Вы') : (m.sender || chat.name);
-        App.components.inputbar.setReply({ mid: m.mid || m.id, sender, text: m.text || kindText(m) });
-      }
-      if (a === 'forward') openForwardPicker(m);
-      if (a === 'copy') {
+'' + icon('send') + (en ? 'Forward' : 'Переслать') + '' +
+(canCopy ? '' + icon('check') + (en ? 'Copy text' : 'Копировать') + '' : '') +
+'' + icon('close') + (en ? 'Delete for me' : 'Удалить у себя') + '' +
+(canDeleteForAll ? '' + icon('close') + (en ? 'Delete for everyone' : 'Удалить у всех') + '' : '') +
+'');
+menu.style.left = Math.min(e.clientX, window.innerWidth - 215) + 'px';
+menu.style.top = Math.min(e.clientY, window.innerHeight - 250) + 'px';
+$('overlay').appendChild(menu);
+menu.addEventListener('click', async ev => {
+const btn = ev.target.closest('button');
+closeMenu();
+if (!btn) return;
+const a = btn.dataset.a;
+if (a === 'reply') {
+const sender = own ? (en ? 'You' : 'Вы') : (m.sender || chat.name);
+App.components.inputbar.setReply({ mid: m.mid || m.id, sender, text: m.text || kindText(m) });
+}
+if (a === 'forward') openForwardPicker(m);
+if (a === 'copy') {
 try { navigator.clipboard.writeText(m.text); App.utils.toast(en ? 'Copied' : 'Скопировано'); }
 catch (err) {}
 }
@@ -244,18 +267,7 @@ if (a === 'del_me' || a === 'del_all') {
 const scope = a === 'del_me' ? 'me' : 'all';
 const targetMid = m.mid || m.id;
 const bubbleEl = document.querySelector('#msgsInner .msg[data-mid="' + targetMid + '"]');
-if (bubbleEl) {
-bubbleEl.style.transition = 'opacity 0.25s ease, transform 0.25s ease, max-height 0.28s ease, margin 0.28s ease, padding 0.28s ease';
-bubbleEl.style.opacity = '0';
-bubbleEl.style.transform = 'scale(0.85) translateY(-6px)';
-bubbleEl.style.maxHeight = '0px';
-bubbleEl.style.marginTop = '0px';
-bubbleEl.style.marginBottom = '0px';
-bubbleEl.style.paddingTop = '0px';
-bubbleEl.style.paddingBottom = '0px';
-bubbleEl.style.overflow = 'hidden';
-setTimeout(() => bubbleEl.remove(), 270);
-}
+if (bubbleEl) removeBubbleAnimated(bubbleEl);
 try {
 const list = App.store.getMessages(chat.id);
 const idx = list.findIndex(x => (x.mid || x.id) === targetMid);
