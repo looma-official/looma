@@ -1,4 +1,4 @@
-/* ================= components/chatview.js — Instant Real-Time Incoming Messages + Smooth Slide Back ================= */
+/* ================= components/chatview.js — Instant Real-Time Message Append ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -100,13 +100,16 @@ App.components.chatview = (() => {
 
         App.store.mergeMessages(chat.id, serverMsgs);
         let addedAny = false;
+        
         for (const m of serverMsgs) {
           const mid = m.mid || m.id;
+          // Ищем пузырь строго по mid. Если его нет — мгновенно вставляем!
           if (mid && !inner.querySelector('.msg[data-mid="' + mid + '"]')) {
             appendMessage(chat, m);
             addedAny = true;
           }
         }
+        
         if (addedAny) {
           App.store.clearUnread(chat.id);
           chat.unread = 0;
@@ -117,7 +120,8 @@ App.components.chatview = (() => {
         renderTyping(chat, (ty && ty.typing) || []);
       } catch (e) {}
     };
-    pollTimer = setInterval(tick, 1400);
+    // Проверяем новые сообщения в открытом чате каждую секунду
+    pollTimer = setInterval(tick, 1000);
   }
 
   function renderTyping(chat, typing) {
@@ -233,10 +237,10 @@ App.components.chatview = (() => {
       }
       if (a === 'forward') openForwardPicker(m);
       if (a === 'copy') {
-        try { navigator.clipboard.writeText(m.text); App.utils.toast(en ? 'Copied' : 'Скопировано'); }
-        catch (err) {}
-      }
-      if (a === 'del_me' || a === 'del_all') {
+try { navigator.clipboard.writeText(m.text); App.utils.toast(en ? 'Copied' : 'Скопировано'); }
+catch (err) {}
+}
+if (a === 'del_me' || a === 'del_all') {
 const scope = a === 'del_me' ? 'me' : 'all';
 const targetMid = m.mid || m.id;
 const bubbleEl = document.querySelector('#msgsInner .msg[data-mid="' + targetMid + '"]');
