@@ -1,4 +1,4 @@
-/* ================= js/api.js — Working Voice + Instant Send & Receive (Zero Bracket Stripping) ================= */
+/* ================= js/api.js — Instant Real-Time Sync + Working Voice + Safe Array Access ================= */
 'use strict';
 window.App = window.App || {};
 
@@ -105,6 +105,7 @@ App.api = (() => {
   }
 
   async function fetchChatMessagesFast(chatId, myId, myUsername) {
+    if (!chatId) return [];
     const filterStr = encodeURIComponent("(k~'msg__" + chatId + "__')");
     const res = await fetch(COL_URL + '?perPage=80&sort=-id&skipTotal=1&filter=' + filterStr + '&_t=' + Date.now());
     if (!res.ok) return [];
@@ -274,7 +275,7 @@ App.api = (() => {
     return Object.entries(map)
       .filter(([k]) => k.startsWith('msg__' + chatId + '__'))
       .map(([, v]) => normMsg(Object.assign({}, v.data), myId, myUsername))
-      .filter(m => !m.deleted && !(m.hiddenFor && m.hiddenFor.includes(myId)))
+.filter(m => !m.deleted && !(m.hiddenFor && m.hiddenFor.includes(myId)))
 .sort((a, b) => (a._serverTs || a.ts || 0) - (b._serverTs || b.ts || 0));
 }
 function requireMe(users) {
@@ -289,7 +290,7 @@ return enrichUser(me);
 function formatChatForUser(chat, me, users, msgs) {
 const meId = me.id;
 const uState = (chat.userState && chat.userState[meId]) || {};
-const lastMsg = msgs.length ? msgs[msgs.length - 1] : null;
+const lastMsg = msgs.length ? msgs.slice(-1).pop() : null;
 const lastRead = uState.lastRead || 0;
 const unreadCount = msgs.filter(m => m.senderId !== meId && (m.serverTs || m.ts || 0) > lastRead).length;
 const isSaved = chat.id.startsWith('c_saved');
@@ -336,7 +337,7 @@ unreadCount,
 unread: unreadCount,
 lastMessage: lastMsg ? Object.assign({}, lastMsg) : null
 });
-}async function req(method, path, body) {
+} async function req(method, path, body) {
     if (method === 'GET' && path.startsWith('/chats/') && path.includes('/messages')) {
       const cleanPath = path.split('?').slice(0, 1).join('');
       const chatId = cleanPath.split('/').slice(2, 3).join('');
