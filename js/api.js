@@ -1,4 +1,4 @@
-/* ================= js/api.js — 100% Reliable Send + Fast Chat Sync + Exact Voice Loader ================= */
+/* ================= js/api.js — Working Voice + Instant Send & Receive (Zero Bracket Stripping) ================= */
 'use strict';
 window.App = window.App || {};
 
@@ -90,7 +90,7 @@ App.api = (() => {
       const rawMap = {};
       (json.items || []).forEach(item => {
         const parts = item.k.split('__');
-        const idx = parseInt(parts[parts.length - 1], 10);
+        const idx = parseInt(parts.slice(-1).join(''), 10);
         const baseKey = parts.slice(1, -1).join('__');
         if (!isNaN(idx)) {
           rawMap[baseKey] = rawMap[baseKey] || [];
@@ -336,10 +336,10 @@ unreadCount,
 unread: unreadCount,
 lastMessage: lastMsg ? Object.assign({}, lastMsg) : null
 });
-}  async function req(method, path, body) {
+}async function req(method, path, body) {
     if (method === 'GET' && path.startsWith('/chats/') && path.includes('/messages')) {
-      const segs = path.split('/');
-      const chatId = segs[2];
+      const cleanPath = path.split('?').slice(0, 1).join('');
+      const chatId = cleanPath.split('/').slice(2, 3).join('');
       const msgs = await fetchChatMessagesFast(chatId, token, App.me && App.me.username);
       return { messages: msgs, now: Date.now() };
     }
@@ -473,7 +473,7 @@ lastMessage: lastMsg ? Object.assign({}, lastMsg) : null
     const allChats = await getChats();
 
     if (method === 'GET' && path.startsWith('/users/search')) {
-      const rawQ = decodeURIComponent(path.split('q=')[1] || '').trim();
+      const rawQ = decodeURIComponent(path.split('q=').slice(1).join('q=')).trim();
       const qLower = cleanUsername(rawQ);
       const qPhone = normPhone(rawQ);
       const qDigits = rawQ.split('').filter(ch => ch >= '0' && ch <= '9').join('');
@@ -569,8 +569,8 @@ lastMessage: lastMsg ? Object.assign({}, lastMsg) : null
 
       if (body.type === 'group' || body.type === 'channel') {
         const isChan = body.type === 'channel';
-        const gName = String(body.name || (isChan ? 'Новый канал' : 'Новая группа')).trim();
-        const picked = (body.memberUsernames || [])
+const gName = String(body.name || (isChan ? 'Новый канал' : 'Новая группа')).trim();
+const picked = (body.memberUsernames || [])
 .map(un => users.find(u => u.username === cleanUsername(un)))
 .filter(Boolean)
 .map(u => u.id);
@@ -591,14 +591,13 @@ return { chat: formatChatForUser(grp, me, users, []) };
 }
 }
 if (method === 'POST' && path.startsWith('/messages/') && path.endsWith('/delete')) {
-const segs = path.split('/');
-const mid = segs[2];
+const mid = path.split('/').slice(2, 3).join('');
 const scope = (body && body.scope) || 'all';
 const filterStr = encodeURIComponent("(k~'" + mid + "')");
 const res = await fetch(COL_URL + '?perPage=5&sort=-id&skipTotal=1&filter=' + filterStr);
 if (res.ok) {
 const json = await res.json();
-const item = (json.items || [])[0];
+const item = (json.items || []).slice(0, 1).pop();
 if (item && item.v) {
 const data = JSON.parse(item.v);
 if (scope === 'me') {
@@ -620,7 +619,7 @@ return { ok: true };
 }
 if (path.startsWith('/chats/')) {
 const parts = path.split('/');
-const chatId = parts[2];
+const chatId = parts.slice(2, 3).join('');
 const rest = parts.slice(3).join('/');
 const sub = rest ? '/' + rest : '';
 const chat = allChats.find(c => c.id === chatId);
