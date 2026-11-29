@@ -1,4 +1,4 @@
-/* ================= js/api.js — Instant Startup (0.1s) + Fast Chat Sync (80ms) + Exact Voice Loader ================= */
+/* ================= js/api.js — 100% Reliable Send + Fast Chat Sync + Exact Voice Loader ================= */
 'use strict';
 window.App = window.App || {};
 
@@ -146,14 +146,12 @@ App.api = (() => {
       .sort((a, b) => (a._serverTs || a.ts || 0) - (b._serverTs || b.ts || 0));
   }
 
-  /* Быстрая загрузка пользователей и чатов для мгновенного старта (0.1 сек) */
   async function pullCore(force) {
     if (!force && _cache && Date.now() - _cacheTs < 1500) return _cache;
     if (_inFlight) return _inFlight;
     const run = (async () => {
       try {
-        const filterStr = encodeURIComponent("(k~'user__' || k~'chat__')");
-        const res = await fetch(COL_URL + '?perPage=250&sort=-id&skipTotal=1&filter=' + filterStr + '&_t=' + Date.now());
+        const res = await fetch(COL_URL + "?perPage=300&sort=-id&skipTotal=1&filter=(k!~'chunk__')&_t=" + Date.now());
         if (!res.ok) throw new Error('Сервер отвечает кодом: ' + res.status);
         const json = await res.json();
         const rawItems = json.items || [];
@@ -167,7 +165,8 @@ App.api = (() => {
             parsed._serverTs = item.created ? Date.parse(item.created) : (parsed.ts || 0);
             if (parsed && parsed._chunked) {
               if (_chunkCache[item.k]) {
-                parsed.avatar = _chunkCache[item.k];
+                if (parsed._chunkField === 'avatar') parsed.avatar = _chunkCache[item.k];
+                else parsed.data = _chunkCache[item.k];
                 delete parsed._chunked;
               } else if (parsed._chunkField === 'avatar') {
                 needUserChunks = true;
@@ -270,24 +269,29 @@ App.api = (() => {
     return Object.entries(map).filter(([k]) => k.startsWith('chat__')).map(([, v]) => v.data);
   }
 
-  function requireMe(users) {
-    const me = users.find(u => u.id === token);
-    if (!me) {
-      setToken(null);
-      if (App.auth) App.auth.show('Войдите в аккаунт Looma');
-      throw new Error('Unauthorized');
-    }
-    return enrichUser(me);
-  }
-
+  async function getChatMsgs(chatId, myId, myUsername) {
+    const map = await pullCore(false);
+    return Object.entries(map)
+      .filter(([k]) => k.startsWith('msg__' + chatId + '__'))
+      .map(([, v]) => normMsg(Object.assign({}, v.data), myId, myUsername))
+      .filter(m => !m.deleted && !(m.hiddenFor && m.hiddenFor.includes(myId)))
+.sort((a, b) => (a._serverTs || a.ts || 0) - (b._serverTs || b.ts || 0));
+}
+function requireMe(users) {
+const me = users.find(u => u.id === token);
+if (!me) {
+setToken(null);
+if (App.auth) App.auth.show('Войдите в аккаунт Looma');
+throw new Error('Unauthorized');
+}
+return enrichUser(me);
+}
 function formatChatForUser(chat, me, users, msgs) {
 const meId = me.id;
 const uState = (chat.userState && chat.userState[meId]) || {};
-const lastMsg = msgs.length ? msgs[msgs.length - 1] : (chat.lastMsgPreview || null);
+const lastMsg = msgs.length ? msgs[msgs.length - 1] : null;
 const lastRead = uState.lastRead || 0;
-const unreadCount = msgs.length
-? msgs.filter(m => m.senderId !== meId && (m.serverTs || m.ts || 0) > lastRead).length
-: (chat.lastMsgPreview && chat.lastMsgPreview.senderId !== meId && (chat.lastMsgPreview.ts || 0) > lastRead ? 1 : 0);
+const unreadCount = msgs.filter(m => m.senderId !== meId && (m.serverTs || m.ts || 0) > lastRead).length;
 const isSaved = chat.id.startsWith('c_saved');
 let title = isSaved ? 'Избранное' : (chat.name || chat.title || 'Чат');
 let initials = isSaved ? '★' : title.slice(0, 2).toUpperCase();
@@ -332,9 +336,10 @@ unreadCount,
 unread: unreadCount,
 lastMessage: lastMsg ? Object.assign({}, lastMsg) : null
 });
-} async function req(method, path, body) {
+}  async function req(method, path, body) {
     if (method === 'GET' && path.startsWith('/chats/') && path.includes('/messages')) {
-      const chatId = path.split('/').at(2);
+      const segs = path.split('/');
+      const chatId = segs[2];
       const msgs = await fetchChatMessagesFast(chatId, token, App.me && App.me.username);
       return { messages: msgs, now: Date.now() };
     }
@@ -468,7 +473,7 @@ lastMessage: lastMsg ? Object.assign({}, lastMsg) : null
     const allChats = await getChats();
 
     if (method === 'GET' && path.startsWith('/users/search')) {
-      const rawQ = decodeURIComponent(path.split('q=').at(1) || '').trim();
+      const rawQ = decodeURIComponent(path.split('q=')[1] || '').trim();
       const qLower = cleanUsername(rawQ);
       const qPhone = normPhone(rawQ);
       const qDigits = rawQ.split('').filter(ch => ch >= '0' && ch <= '9').join('');
@@ -512,8 +517,14 @@ lastMessage: lastMsg ? Object.assign({}, lastMsg) : null
     }
 
     if (method === 'GET' && path === '/chats') {
-      const myChats = allChats.filter(c => (c.members || []).includes(me.id) && !(c.deletedFor && c.deletedFor.includes(me.id)));
-      const formatted = myChats.map(c => formatChatForUser(c, me, users, []));
+      await pullCore(true);
+      const freshChats = await getChats();
+      const freshUsers = await getUsers();
+      const myChats = freshChats.filter(c => (c.members || []).includes(me.id) && !(c.deletedFor && c.deletedFor.includes(me.id)));
+      const formatted = await Promise.all(myChats.map(async c => {
+        const msgs = await getChatMsgs(c.id, me.id, me.username);
+        return formatChatForUser(c, me, freshUsers, msgs);
+      }));
       formatted.sort((a, b) => {
         if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
         const ta = a.lastMessage ? (a.lastMessage._serverTs || a.lastMessage.ts) : 0;
@@ -531,7 +542,8 @@ lastMessage: lastMsg ? Object.assign({}, lastMsg) : null
           room.members.push(me.id);
           await putDoc('chat__' + room.id, room);
         }
-        return { chat: formatChatForUser(room, me, users, []) };
+        const msgs = await getChatMsgs(room.id, me.id, me.username);
+        return { chat: formatChatForUser(room, me, users, msgs) };
       }
 
       if (body.type === 'dm') {
@@ -541,7 +553,8 @@ lastMessage: lastMsg ? Object.assign({}, lastMsg) : null
         if (existing) {
           existing.deletedFor = (existing.deletedFor || []).filter(id => id !== me.id);
           await putDoc('chat__' + existing.id, existing);
-          return { chat: formatChatForUser(existing, me, users, []) };
+          const msgs = await getChatMsgs(existing.id, me.id, me.username);
+          return { chat: formatChatForUser(existing, me, users, msgs) };
         }
         const dm = {
           id: 'c_dm_' + [me.id, target.id].sort().join('_'),
@@ -558,15 +571,15 @@ lastMessage: lastMsg ? Object.assign({}, lastMsg) : null
         const isChan = body.type === 'channel';
         const gName = String(body.name || (isChan ? 'Новый канал' : 'Новая группа')).trim();
         const picked = (body.memberUsernames || [])
-          .map(un => users.find(u => u.username === cleanUsername(un)))
-          .filter(Boolean)
-          .map(u => u.id);
-        const members = Array.from(new Set([me.id, ...picked]));
-        const grp = {
-          id: (isChan ? 'c_chn_' : 'c_grp_') + Date.now(),
-          type: isChan ? 'channel' : 'group',
-          name: gName,
-          bio: String(body.bio || '').trim(),
+.map(un => users.find(u => u.username === cleanUsername(un)))
+.filter(Boolean)
+.map(u => u.id);
+const members = Array.from(new Set([me.id, ...picked]));
+const grp = {
+id: (isChan ? 'c_chn_' : 'c_grp_') + Date.now(),
+type: isChan ? 'channel' : 'group',
+name: gName,
+bio: String(body.bio || '').trim(),
 avatar: body.avatar || null,
 ownerId: me.id,
 admins: [me.id],
@@ -578,13 +591,14 @@ return { chat: formatChatForUser(grp, me, users, []) };
 }
 }
 if (method === 'POST' && path.startsWith('/messages/') && path.endsWith('/delete')) {
-const mid = path.split('/').at(2);
+const segs = path.split('/');
+const mid = segs[2];
 const scope = (body && body.scope) || 'all';
 const filterStr = encodeURIComponent("(k~'" + mid + "')");
 const res = await fetch(COL_URL + '?perPage=5&sort=-id&skipTotal=1&filter=' + filterStr);
 if (res.ok) {
 const json = await res.json();
-const item = (json.items || []).at(0);
+const item = (json.items || [])[0];
 if (item && item.v) {
 const data = JSON.parse(item.v);
 if (scope === 'me') {
@@ -606,7 +620,7 @@ return { ok: true };
 }
 if (path.startsWith('/chats/')) {
 const parts = path.split('/');
-const chatId = parts.at(2);
+const chatId = parts[2];
 const rest = parts.slice(3).join('/');
 const sub = rest ? '/' + rest : '';
 const chat = allChats.find(c => c.id === chatId);
@@ -680,15 +694,6 @@ forwardedFrom: body.forwardedFrom || null,
 status: 'read'
 }, me.id, me.username);
 await putDoc('msg__' + chatId + '__' + mid, msg);
-chat.lastMsgPreview = {
-kind: msg.kind,
-text: msg.text,
-senderId: me.id,
-sender: msg.sender,
-ts: msg.serverTs || ts,
-time: msg.time
-};
-putDoc('chat_' + chatId, chat).catch(() => {});
 return { message: msg };
 }
 if (method === 'POST' && sub === '/read') {
