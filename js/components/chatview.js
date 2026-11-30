@@ -1,4 +1,4 @@
-/* ================= components/chatview.js — Working 3-Dots Menu + Smart Group/Channel Delete + Smooth Exit ================= */
+/* ================= components/chatview.js — Body-Mounted 3-Dots Menu + Real Message Dates ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -13,6 +13,24 @@ App.components.chatview = (() => {
 
   function stopPoll() {
     if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+  }
+
+  function formatDateLabel(ts) {
+    if (!ts) return '';
+    const d = new Date(ts);
+    if (isNaN(d.getTime())) return '';
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const msgDay = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    const diffDays = Math.round((today - msgDay) / 86400000);
+    const en = isEn();
+    if (diffDays === 0) return en ? 'Today' : 'Сегодня';
+    if (diffDays === 1) return en ? 'Yesterday' : 'Вчера';
+    const monthsRu = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+    const monthsEn = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return en
+      ? (monthsEn[d.getMonth()] + ' ' + d.getDate())
+      : (d.getDate() + ' ' + monthsRu[d.getMonth()]);
   }
 
   function removeBubbleAnimated(el) {
@@ -128,11 +146,11 @@ App.components.chatview = (() => {
       $('csInput').addEventListener('keydown', e => { if (e.key === 'Enter') nextMatch(1); });
     }
     if ($('hMore')) {
-      $('hMore').addEventListener('click', e => {
+      $('hMore').onclick = e => {
         e.preventDefault();
         e.stopPropagation();
         headerMenu(e, chat);
-      });
+      };
     }
     if ($('rsClose')) $('rsClose').addEventListener('click', () => App.components.inputbar.clearReply());
 
@@ -190,7 +208,7 @@ App.components.chatview = (() => {
         renderTyping(chat, (ty && ty.typing) || []);
       } catch (e) {}
     };
-    pollTimer = setInterval(tick, 1200);
+    pollTimer = setInterval(tick, 1300);
   }
 
   function renderTyping(chat, typing) {
@@ -225,24 +243,19 @@ App.components.chatview = (() => {
         '<hr><button data-a="del_group" class="danger">' + icon('close') + (en ? 'Delete group' : 'Удалить группу') + '</button>';
     } else if (isChannel) {
       delButtonsHtml =
-        '<hr><button data-a="del_channel" class="danger">' + icon('close') + (en ? 'Delete channel' : 'Удалить канал') + '</button>';
-    }
-
-    const menu = App.utils.el(
-      '<div class="ctxmenu" style="z-index:9999;">' +
-        '<button data-a="info">' + icon('search') + (en ? 'Info & Members' : (isChannel ? 'Инфо о канале' : (isGroup ? 'Инфо и участники' : 'Профиль и медиа'))) + '</button>' +
-        '<button data-a="mute">' + icon('mute') + (chat.muted ? (en ? 'Unmute' : 'Включить звук') : (en ? 'Mute' : 'Без звука')) + '</button>' +
-        delButtonsHtml +
-      '</div>');
-
-    const host = $('overlay') || document.body;
-    const r = e.currentTarget.getBoundingClientRect();
-    menu.style.position = 'fixed';
-    menu.style.top = (r.bottom + 6) + 'px';
-    menu.style.right = Math.max(10, window.innerWidth - r.right) + 'px';
-    host.appendChild(menu);
-
-    menu.addEventListener('click', async ev => {
+'' + icon('close') + (en ? 'Delete channel' : 'Удалить канал') + '';
+}
+const menu = App.utils.el(
+'' +
+'' + icon('search') + (en ? 'Info & Members' : (isChannel ? 'Инфо о канале' : (isGroup ? 'Инфо и участники' : 'Профиль и медиа'))) + '' +
+'' + icon('mute') + (chat.muted ? (en ? 'Unmute' : 'Включить звук') : (en ? 'Mute' : 'Без звука')) + '' +
+delButtonsHtml +
+'');
+const r = e.currentTarget.getBoundingClientRect();
+menu.style.top = (r.bottom + 6) + 'px';
+menu.style.right = Math.max(10, window.innerWidth - r.right) + 'px';
+document.body.appendChild(menu);
+menu.addEventListener('click', async ev => {
 ev.stopPropagation();
 const btn = ev.target.closest('button');
 const a = btn && btn.dataset.a;
@@ -259,11 +272,11 @@ App.components.chatlist.render(App.store.state.filter);
 }
 if (a === 'del_me' || a === 'del_all' || a === 'del_group' || a === 'del_channel') {
 const confirmText = a === 'del_group'
-? (en ? 'Delete this group for everyone?' : 'Удалить эту группу навсегда?')
+? (en ? 'Delete this group?' : 'Удалить эту группу?')
 : (a === 'del_channel'
-? (en ? 'Delete this channel for everyone?' : 'Удалить этот канал навсегда?')
+? (en ? 'Delete this channel?' : 'Удалить этот канал?')
 : (a === 'del_all'
-? (en ? 'Delete chat for both users?' : 'Удалить переписку у обоих?')
+? (en ? 'Delete chat for both?' : 'Удалить переписку у обоих?')
 : (en ? 'Delete chat for yourself?' : 'Удалить чат у себя?')));
 if (!confirm(confirmText)) return;
 const scope = a === 'del_me' ? 'me' : 'all';
@@ -285,10 +298,18 @@ App.utils.toast(err.message || 'Ошибка удаления');
 }
 function renderMessages(chat) {
 const inner = $('msgsInner');
-const en = isEn();
 if (!inner) return;
-inner.innerHTML = '' + (en ? 'Today' : 'Сегодня') + '';
+inner.innerHTML = '';
+let lastLabel = '';
 for (const m of App.store.getMessages(chat.id)) {
+const label = formatDateLabel(m._serverTs || m.ts);
+if (label && label !== lastLabel) {
+const db = document.createElement('div');
+db.className = 'datebubble';
+db.textContent = label;
+inner.appendChild(db);
+lastLabel = label;
+}
 const b = App.components.bubbles.render(chat, m);
 wireBubble(b, chat, m);
 inner.appendChild(b);
@@ -300,6 +321,15 @@ const inner = $('msgsInner');
 if (!inner || App.store.state.activeId !== chat.id) return;
 const mid = m.mid || m.id;
 if (mid && inner.querySelector('.msg[data-mid="' + mid + '"]')) return;
+const label = formatDateLabel(m._serverTs || m.ts || Date.now());
+const existingBubbles = inner.querySelectorAll('.datebubble');
+const lastDb = existingBubbles.length ? existingBubbles[existingBubbles.length - 1].textContent : '';
+if (label && label !== lastDb) {
+const db = document.createElement('div');
+db.className = 'datebubble';
+db.textContent = label;
+inner.appendChild(db);
+}
 const b = App.components.bubbles.render(chat, m);
 wireBubble(b, chat, m);
 inner.appendChild(b);
@@ -339,11 +369,9 @@ const menu = App.utils.el(
 '' + icon('close') + (en ? 'Delete for me' : 'Удалить у себя') + '' +
 (canDeleteForAll ? '' + icon('close') + (en ? 'Delete for everyone' : 'Удалить у всех') + '' : '') +
 '');
-const host = $('overlay') || document.body;
-menu.style.position = 'fixed';
 menu.style.left = Math.min(e.clientX, window.innerWidth - 215) + 'px';
 menu.style.top = Math.min(e.clientY, window.innerHeight - 250) + 'px';
-host.appendChild(menu);
+document.body.appendChild(menu);
 menu.addEventListener('click', async ev => {
 ev.stopPropagation();
 const btn = ev.target.closest('button');
@@ -461,7 +489,7 @@ const box = $('messages');
 if (box) box.scrollTop = box.scrollHeight;
 }
 function closeMenu() {
-App.utils.$$('.ctxmenu').forEach(x => x.remove());
+document.querySelectorAll('.ctxmenu').forEach(x => x.remove());
 }
 document.addEventListener('click', e => {
 if (!e.target.closest('.ctxmenu') && !e.target.closest('#hMore')) closeMenu();
