@@ -1,7 +1,9 @@
+/* ================= js/components/auth.js — Dual Alias (App.auth + App.components.auth) + Auto @ & +7 ================= */
 'use strict';
 window.App = window.App || {};
+App.components = App.components || {};
 
-App.auth = (() => {
+App.auth = App.components.auth = (() => {
   const { $, icon } = App.utils;
 
   function show(notice) {
@@ -41,7 +43,6 @@ App.auth = (() => {
       const uInp = $('aUser');
       const pInp = $('aPhone');
 
-      /* Автоматическая подстановка @ и +7 при вводе */
       if (uInp) {
         uInp.addEventListener('input', () => {
           let v = uInp.value;
