@@ -1,4 +1,4 @@
-/* ================= js/app.js — Safe DOM Wiring + Instant Chat Boot ================= */
+/* ================= js/app.js — Safe Store Loader + Instant Chat List ================= */
 'use strict';
 window.App = window.App || {};
 
@@ -70,14 +70,29 @@ window.App = window.App || {};
     App.applyLang();
   }
 
+  async function syncChatsNow() {
+    if (App.store && typeof App.store.init === 'function') {
+      await App.store.init();
+    } else if (App.store && typeof App.store.refreshChats === 'function') {
+      await App.store.refreshChats();
+    } else if (App.store && typeof App.store.load === 'function') {
+      await App.store.load();
+    } else if (App.api && typeof App.api.chats === 'function') {
+      const d = await App.api.chats();
+      if (App.store && App.store.state) App.store.state.chats = (d && d.chats) || [];
+    }
+    if (App.components.chatlist && App.components.chatlist.render) {
+      App.components.chatlist.render(App.store && App.store.state && App.store.state.filter);
+    }
+  }
+
   async function bootApp() {
     if (!booted) {
       booted = true;
       try { wireShell(); } catch (e) { console.warn('wireShell:', e); }
     }
     try {
-      await App.store.init();
-      App.components.chatlist.render();
+      await syncChatsNow();
     } catch (e) {
       App.utils.toast('Ошибка загрузки чатов: ' + (e.message || ''));
     }
@@ -86,8 +101,7 @@ window.App = window.App || {};
     globalPoll = setInterval(async () => {
       if (!App.api.token) return;
       try {
-        await App.store.refreshChats();
-        App.components.chatlist.render(App.store.state.filter);
+        await syncChatsNow();
       } catch (e) {}
     }, 3000);
   }
