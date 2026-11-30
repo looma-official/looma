@@ -1,4 +1,4 @@
-/* ================= js/api.js — Rock-Solid Unbreakable Core + Fast Cache + Voice Delete ================= */
+/* ================= js/api.js — Unbreakable Filter Core + Instant Sync + Error-Free Voice Delete ================= */
 'use strict';
 window.App = window.App || {};
 
@@ -147,51 +147,34 @@ App.api = (() => {
       .sort((a, b) => (a._serverTs || a.ts || 0) - (b._serverTs || b.ts || 0));
   }
 
-  /* Проверенный запрос без сложных фильтров — работает на 100% всегда! */
+  /* Загружаем ТОЛЬКО user__ и chat__ — они никогда не вытеснятся старыми голосовыми */
   async function pullCore(force) {
-    if (!force && _cache && Date.now() - _cacheTs < 2000) return _cache;
+    if (!force && _cache && Date.now() - _cacheTs < 1800) return _cache;
     if (_inFlight) return _inFlight;
     const run = (async () => {
       try {
-        const res = await fetch(COL_URL + '?perPage=500&sort=-id&skipTotal=1&_t=' + Date.now());
-        if (!res.ok) throw new Error('Сервер отвечает: ' + res.status);
-        const json = await res.json();
-        const rawItems = json.items || [];
+        const fUsers = encodeURIComponent("(k~'user__')");
+        const fChats = encodeURIComponent("(k~'chat__')");
+        const [rUsers, rChats] = await Promise.all([
+          fetch(COL_URL + '?perPage=300&sort=-id&skipTotal=1&filter=' + fUsers + '&_t=' + Date.now()),
+          fetch(COL_URL + '?perPage=300&sort=-id&skipTotal=1&filter=' + fChats + '&_t=' + Date.now())
+        ]);
+        if (!rUsers.ok || !rChats.ok) throw new Error('Сервер отвечает кодом: ' + rUsers.status);
+        const [jUsers, jChats] = await Promise.all([rUsers.json(), rChats.json()]);
+        const rawItems = [...(jUsers.items || []), ...(jChats.items || [])];
 
         const map = {};
-        const chunkParts = {};
-
         rawItems.forEach(item => {
           if (!item.k || !item.v) return;
-          if (item.k.startsWith('chunk__')) {
-            const parts = item.k.split('__');
-            const idx = parseInt(parts.slice(-1).join(''), 10);
-            const baseKey = parts.slice(1, -1).join('__');
-            if (!isNaN(idx)) {
-              chunkParts[baseKey] = chunkParts[baseKey] || [];
-              chunkParts[baseKey][idx] = item.v || '';
-            }
-            return;
-          }
           try {
             const parsed = JSON.parse(item.v);
             parsed._serverTs = item.created ? Date.parse(item.created) : (parsed.ts || 0);
+            if (parsed && parsed._chunked) {
+              if (_chunkCache[item.k]) parsed.avatar = _chunkCache[item.k];
+              delete parsed._chunked;
+            }
             map[item.k] = { recId: item.id, data: parsed };
           } catch (e) {}
-        });
-
-        Object.keys(chunkParts).forEach(bk => {
-          const joined = chunkParts[bk].join('');
-          if (joined) _chunkCache[bk] = joined;
-        });
-
-        Object.keys(map).forEach(k => {
-          const d = map[k].data;
-          if (d && d._chunked && _chunkCache[k]) {
-            if (d._chunkField === 'avatar' || k.startsWith('user__')) d.avatar = _chunkCache[k];
-            else d.data = _chunkCache[k];
-            delete d._chunked;
-          }
         });
 
         _cache = map;
@@ -279,22 +262,20 @@ App.api = (() => {
 
   function requireMe(users) {
     if (!token) {
-if (App.auth) App.auth.show('Войдите в аккаунт Looma');
-throw new Error('Unauthorized');
-}
-const me = users.find(u => u.id === token);
-if (!me) {
-if (App.me && App.me.id === token) return enrichUser(App.me);
-if (users.length > 0) {
-setToken(null);
-if (App.auth) App.auth.show('Аккаунт не найден, войдите снова');
-}
-throw new Error('Временная задержка соединения');
-}
-return enrichUser(me);
-}
-function formatChatForUser(chat, me, users, msgs) {
-const meId = me.id;
+      if (App.auth) App.auth.show('Войдите в аккаунт Looma');
+      throw new Error('Unauthorized');
+    }
+    const me = users.find(u => u.id === token);
+    if (!me) {
+      setToken(null);
+      if (App.auth) App.auth.show('Войдите в аккаунт Looma');
+      throw new Error('Unauthorized');
+    }
+    return enrichUser(me);
+  }
+
+  function formatChatForUser(chat, me, users, msgs) {
+    const meId = me.id;
 const uState = (chat.userState && chat.userState[meId]) || {};
 const lastMsg = msgs.length ? msgs.slice(-1).pop() : (chat.lastMsgPreview || null);
 const lastRead = uState.lastRead || 0;
