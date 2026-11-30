@@ -1,4 +1,4 @@
-/* ================= components/chatview.js — Body-Mounted 3-Dots Menu + Real Message Dates ================= */
+/* ================= components/chatview.js — Guaranteed 3-Dots Menu (.ctxmenu.open) + Real Dates ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -49,7 +49,7 @@ App.components.chatview = (() => {
   }
 
   function animateRemoveChatRow(chatId, onDone) {
-    const row = document.querySelector('#chatlist .chatrow[data-id="' + chatId + '"], .chatrow[data-id="' + chatId + '"]');
+    const row = document.querySelector('#chatlist .chat[data-id="' + chatId + '"], .chat[data-id="' + chatId + '"]');
     if (!row) {
       if (onDone) onDone();
       return;
