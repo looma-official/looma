@@ -1,3 +1,4 @@
+/* ================= components/chatview.js — Working 3-Dots Menu + Smart Group/Channel Delete + Smooth Exit ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -17,7 +18,7 @@ App.components.chatview = (() => {
   function removeBubbleAnimated(el) {
     if (!el || el.dataset.removing) return;
     el.dataset.removing = '1';
-    el.style.transition = 'opacity 0.25s ease, transform 0.25s ease, max-height 0.28s ease, margin 0.28s ease, padding 0.28s ease';
+    el.style.transition = 'opacity 0.28s cubic-bezier(0.2,0.8,0.2,1), transform 0.28s cubic-bezier(0.2,0.8,0.2,1), max-height 0.3s ease, margin 0.3s ease, padding 0.3s ease';
     el.style.opacity = '0';
     el.style.transform = 'scale(0.85) translateY(-6px)';
     el.style.maxHeight = '0px';
@@ -26,7 +27,53 @@ App.components.chatview = (() => {
     el.style.paddingTop = '0px';
     el.style.paddingBottom = '0px';
     el.style.overflow = 'hidden';
-    setTimeout(() => el.remove(), 270);
+    setTimeout(() => el.remove(), 290);
+  }
+
+  function animateRemoveChatRow(chatId, onDone) {
+    const row = document.querySelector('#chatlist .chatrow[data-id="' + chatId + '"], .chatrow[data-id="' + chatId + '"]');
+    if (!row) {
+      if (onDone) onDone();
+      return;
+    }
+    const h = row.offsetHeight || 68;
+    row.style.height = h + 'px';
+    row.style.overflow = 'hidden';
+    row.style.transition = 'opacity 0.32s ease, transform 0.32s cubic-bezier(0.2,0.8,0.2,1), height 0.34s ease, margin 0.34s ease, padding 0.34s ease';
+    requestAnimationFrame(() => {
+      row.style.opacity = '0';
+      row.style.transform = 'translateX(-28px) scale(0.95)';
+      row.style.height = '0px';
+      row.style.marginTop = '0px';
+      row.style.marginBottom = '0px';
+      row.style.paddingTop = '0px';
+      row.style.paddingBottom = '0px';
+    });
+    setTimeout(() => {
+      row.remove();
+      if (onDone) onDone();
+    }, 350);
+  }
+
+  function closeChatPaneAnimated() {
+    stopPoll();
+    App.store.setActive(null);
+    const en = isEn();
+    const p = pane();
+    if (!p) return;
+    const finish = () => {
+      p.innerHTML =
+        '<div id="welcome">' +
+          '<div class="ball">' + icon('logo', 'lg') + '</div>' +
+          '<p id="welcomeText">' + (en ? 'Select a chat to start messaging in Looma' : 'Выберите чат, чтобы начать общение в Looma') + '</p>' +
+        '</div>';
+    };
+    if (App.animations && App.animations.slideClosePane) {
+      App.animations.slideClosePane(finish);
+    } else {
+      p.classList.remove('open');
+      finish();
+    }
   }
 
   function open(id) {
@@ -49,7 +96,7 @@ App.components.chatview = (() => {
         '<div id="ctitle" data-info><div class="name">' + esc(chat.name) + '</div>' +
         '<div class="status" id="cstatus">' + esc(chat.status || chat.subtitle || '') + '</div></div>' +
         '<button class="iconbtn" id="hSearch" title="' + (en ? 'Search in chat' : 'Поиск в чате') + '">' + icon('search') + '</button>' +
-        '<button class="iconbtn" id="hMore" title="' + (en ? 'Info & Members' : 'Инфо и участники') + '">' + icon('more') + '</button>' +
+        '<button class="iconbtn" id="hMore" title="' + (en ? 'Menu' : 'Меню') + '">' + icon('more') + '</button>' +
       '</div>' +
       '<div id="chatsearch"><input id="csInput" placeholder="' + (en ? 'Search in conversation…' : 'Поиск по сообщениям…') + '">' +
       '<span class="count" id="csCount"></span>' +
@@ -65,15 +112,8 @@ App.components.chatview = (() => {
 
     if ($('mobBackBtn')) {
       $('mobBackBtn').addEventListener('click', () => {
-        stopPoll();
-        App.store.setActive(null);
-        const done = () => App.components.chatlist.render(App.store.state.filter);
-        if (App.animations && App.animations.slideClosePane) {
-          App.animations.slideClosePane(done);
-        } else {
-          pane().classList.remove('open');
-          done();
-        }
+        closeChatPaneAnimated();
+        App.components.chatlist.render(App.store.state.filter);
       });
     }
 
@@ -87,7 +127,13 @@ App.components.chatview = (() => {
       $('csInput').addEventListener('input', e => runSearch(chat, e.target.value));
       $('csInput').addEventListener('keydown', e => { if (e.key === 'Enter') nextMatch(1); });
     }
-    if ($('hMore')) $('hMore').addEventListener('click', e => headerMenu(e, chat));
+    if ($('hMore')) {
+      $('hMore').addEventListener('click', e => {
+        e.preventDefault();
+        e.stopPropagation();
+        headerMenu(e, chat);
+      });
+    }
     if ($('rsClose')) $('rsClose').addEventListener('click', () => App.components.inputbar.clearReply());
 
     renderMessages(chat);
@@ -144,7 +190,7 @@ App.components.chatview = (() => {
         renderTyping(chat, (ty && ty.typing) || []);
       } catch (e) {}
     };
-    pollTimer = setInterval(tick, 1100);
+    pollTimer = setInterval(tick, 1200);
   }
 
   function renderTyping(chat, typing) {
@@ -162,94 +208,144 @@ App.components.chatview = (() => {
   }
 
   function headerMenu(e, chat) {
-    e.stopPropagation();
     closeMenu();
     const en = isEn();
-    const menu = App.utils.el(
-      '<div class="ctxmenu">' +
-        '<button data-a="info">' + icon('search') + (en ? 'Info & Members' : 'Инфо и участники') + '</button>' +
-        '<button data-a="mute">' + icon('mute') + (chat.muted ? (en ? 'Unmute' : 'Включить звук') : (en ? 'Mute' : 'Без звука')) + '</button>' +
-      '</div>');
-    const r = e.currentTarget.getBoundingClientRect();
-    menu.style.top = (r.bottom + 6) + 'px';
-    menu.style.right = (window.innerWidth - r.right) + 'px';
-    $('overlay').appendChild(menu);
-    menu.addEventListener('click', ev => {
-      const a = ev.target.closest('button') && ev.target.closest('button').dataset.a;
-      closeMenu();
-      if (a === 'info') App.components.infopanel.open(chat.id);
-      if (a === 'mute') {
-        App.store.toggleMute(chat.id).then(() => {
-          open(chat.id);
-          App.components.chatlist.render(App.store.state.filter);
-        });
-      }
-    });
-  }
+    const isSaved = chat.id.startsWith('c_saved_');
+    const isGroup = chat.type === 'group' && !isSaved;
+    const isChannel = chat.type === 'channel';
+    const isDm = chat.type === 'dm';
 
-  function renderMessages(chat) {
-    const inner = $('msgsInner');
-    const en = isEn();
-    if (!inner) return;
-    inner.innerHTML = '<div class="datebubble">' + (en ? 'Today' : 'Сегодня') + '</div>';
-    for (const m of App.store.getMessages(chat.id)) {
-      const b = App.components.bubbles.render(chat, m);
-      wireBubble(b, chat, m);
-      inner.appendChild(b);
+    let delButtonsHtml = '';
+    if (isDm) {
+      delButtonsHtml =
+        '<hr><button data-a="del_me" class="danger">' + icon('close') + (en ? 'Delete chat for me' : 'Удалить чат у себя') + '</button>' +
+        '<button data-a="del_all" class="danger">' + icon('close') + (en ? 'Delete chat for both' : 'Удалить чат у обоих') + '</button>';
+    } else if (isGroup) {
+      delButtonsHtml =
+        '<hr><button data-a="del_group" class="danger">' + icon('close') + (en ? 'Delete group' : 'Удалить группу') + '</button>';
+    } else if (isChannel) {
+      delButtonsHtml =
+        '<hr><button data-a="del_channel" class="danger">' + icon('close') + (en ? 'Delete channel' : 'Удалить канал') + '</button>';
     }
-    scrollBottom();
-  }
-
-  function appendMessage(chat, m) {
-    const inner = $('msgsInner');
-    if (!inner || App.store.state.activeId !== chat.id) return;
-    const mid = m.mid || m.id;
-    if (mid && inner.querySelector('.msg[data-mid="' + mid + '"]')) return;
-    const b = App.components.bubbles.render(chat, m);
-    wireBubble(b, chat, m);
-    inner.appendChild(b);
-    App.components.bubbles.animateTicks(b);
-    scrollBottom();
-  }
-
-  function wireBubble(bubbleEl, chat, m) {
-    bubbleEl.addEventListener('contextmenu', e => {
-      e.preventDefault();
-      msgMenu(e, chat, m);
-    });
-    let touchTimer = null;
-    bubbleEl.addEventListener('touchstart', e => {
-      const t = e.touches && e.touches.item(0);
-      if (!t) return;
-      touchTimer = setTimeout(() => {
-        if (navigator.vibrate) navigator.vibrate(25);
-        msgMenu({ clientX: t.clientX, clientY: t.clientY }, chat, m);
-      }, 450);
-    }, { passive: true });
-    bubbleEl.addEventListener('touchend', () => clearTimeout(touchTimer));
-    bubbleEl.addEventListener('touchmove', () => clearTimeout(touchTimer));
-  }
-
-  function msgMenu(e, chat, m) {
-    closeMenu();
-    const en = isEn();
-    const canCopy = m.kind === 'text' && m.text;
-    const own = m.from === (App.me && App.me.username) || m.out;
-    const isChanAdmin = chat.type === 'channel' && chat.canPost;
-    const canDeleteForAll = own || isChanAdmin;
 
     const menu = App.utils.el(
-      '<div class="ctxmenu">' +
-        '<button data-a="reply">' + icon('back') + (en ? 'Reply' : 'Ответить') + '</button>' +
+      '<div class="ctxmenu" style="z-index:9999;">' +
+        '<button data-a="info">' + icon('search') + (en ? 'Info & Members' : (isChannel ? 'Инфо о канале' : (isGroup ? 'Инфо и участники' : 'Профиль и медиа'))) + '</button>' +
+        '<button data-a="mute">' + icon('mute') + (chat.muted ? (en ? 'Unmute' : 'Включить звук') : (en ? 'Mute' : 'Без звука')) + '</button>' +
+        delButtonsHtml +
+      '</div>');
+
+    const host = $('overlay') || document.body;
+    const r = e.currentTarget.getBoundingClientRect();
+    menu.style.position = 'fixed';
+    menu.style.top = (r.bottom + 6) + 'px';
+    menu.style.right = Math.max(10, window.innerWidth - r.right) + 'px';
+    host.appendChild(menu);
+
+    menu.addEventListener('click', async ev => {
+ev.stopPropagation();
+const btn = ev.target.closest('button');
+const a = btn && btn.dataset.a;
+closeMenu();
+if (!a) return;
+if (a === 'info') {
+if (App.components.infopanel && App.components.infopanel.open) App.components.infopanel.open(chat.id);
+}
+if (a === 'mute') {
+App.store.toggleMute(chat.id).then(() => {
+open(chat.id);
+App.components.chatlist.render(App.store.state.filter);
+});
+}
+if (a === 'del_me' || a === 'del_all' || a === 'del_group' || a === 'del_channel') {
+const confirmText = a === 'del_group'
+? (en ? 'Delete this group for everyone?' : 'Удалить эту группу навсегда?')
+: (a === 'del_channel'
+? (en ? 'Delete this channel for everyone?' : 'Удалить этот канал навсегда?')
+: (a === 'del_all'
+? (en ? 'Delete chat for both users?' : 'Удалить переписку у обоих?')
+: (en ? 'Delete chat for yourself?' : 'Удалить чат у себя?')));
+if (!confirm(confirmText)) return;
+const scope = a === 'del_me' ? 'me' : 'all';
+closeChatPaneAnimated();
+animateRemoveChatRow(chat.id, async () => {
+try {
+if (App.store && App.store.state && Array.isArray(App.store.state.chats)) {
+App.store.state.chats = App.store.state.chats.filter(c => c.id !== chat.id);
+}
+App.components.chatlist.render(App.store.state.filter);
+await App.api.deleteChat(chat.id, scope);
+App.utils.toast(a === 'del_group' ? 'Группа удалена' : (a === 'del_channel' ? 'Канал удалён' : 'Чат удалён'));
+} catch (err) {
+App.utils.toast(err.message || 'Ошибка удаления');
+}
+});
+}
+});
+}
+function renderMessages(chat) {
+const inner = $('msgsInner');
+const en = isEn();
+if (!inner) return;
+inner.innerHTML = '' + (en ? 'Today' : 'Сегодня') + '';
+for (const m of App.store.getMessages(chat.id)) {
+const b = App.components.bubbles.render(chat, m);
+wireBubble(b, chat, m);
+inner.appendChild(b);
+}
+scrollBottom();
+}
+function appendMessage(chat, m) {
+const inner = $('msgsInner');
+if (!inner || App.store.state.activeId !== chat.id) return;
+const mid = m.mid || m.id;
+if (mid && inner.querySelector('.msg[data-mid="' + mid + '"]')) return;
+const b = App.components.bubbles.render(chat, m);
+wireBubble(b, chat, m);
+inner.appendChild(b);
+App.components.bubbles.animateTicks(b);
+scrollBottom();
+}
+function wireBubble(bubbleEl, chat, m) {
+bubbleEl.addEventListener('contextmenu', e => {
+e.preventDefault();
+e.stopPropagation();
+msgMenu(e, chat, m);
+});
+let touchTimer = null;
+bubbleEl.addEventListener('touchstart', e => {
+const t = e.touches && e.touches.item(0);
+if (!t) return;
+touchTimer = setTimeout(() => {
+if (navigator.vibrate) navigator.vibrate(25);
+msgMenu({ clientX: t.clientX, clientY: t.clientY }, chat, m);
+}, 450);
+}, { passive: true });
+bubbleEl.addEventListener('touchend', () => clearTimeout(touchTimer));
+bubbleEl.addEventListener('touchmove', () => clearTimeout(touchTimer));
+}
+function msgMenu(e, chat, m) {
+closeMenu();
+const en = isEn();
+const canCopy = m.kind === 'text' && m.text;
+const own = m.from === (App.me && App.me.username) || m.out;
+const isChanAdmin = chat.type === 'channel' && chat.canPost;
+const canDeleteForAll = own || isChanAdmin;
+const menu = App.utils.el(
+'' +
+'' + icon('back') + (en ? 'Reply' : 'Ответить') + '' +
 '' + icon('send') + (en ? 'Forward' : 'Переслать') + '' +
 (canCopy ? '' + icon('check') + (en ? 'Copy text' : 'Копировать') + '' : '') +
 '' + icon('close') + (en ? 'Delete for me' : 'Удалить у себя') + '' +
 (canDeleteForAll ? '' + icon('close') + (en ? 'Delete for everyone' : 'Удалить у всех') + '' : '') +
 '');
+const host = $('overlay') || document.body;
+menu.style.position = 'fixed';
 menu.style.left = Math.min(e.clientX, window.innerWidth - 215) + 'px';
 menu.style.top = Math.min(e.clientY, window.innerHeight - 250) + 'px';
-$('overlay').appendChild(menu);
+host.appendChild(menu);
 menu.addEventListener('click', async ev => {
+ev.stopPropagation();
 const btn = ev.target.closest('button');
 closeMenu();
 if (!btn) return;
@@ -368,10 +464,10 @@ function closeMenu() {
 App.utils.$$('.ctxmenu').forEach(x => x.remove());
 }
 document.addEventListener('click', e => {
-if (!e.target.closest('.ctxmenu')) closeMenu();
+if (!e.target.closest('.ctxmenu') && !e.target.closest('#hMore')) closeMenu();
 });
 return {
 open, renderMessages, appendMessage, showTyping,
-closeMenu, scrollBottom, toggleSearch, stopPoll
+closeMenu, scrollBottom, toggleSearch, stopPoll, animateRemoveChatRow
 };
 })();
