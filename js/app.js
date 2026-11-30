@@ -1,4 +1,4 @@
-/* ================= js/app.js — Clean Instant Boot & Auth ================= */
+/* ================= js/app.js — Safe DOM Wiring + Instant Chat Boot ================= */
 'use strict';
 window.App = window.App || {};
 
@@ -13,13 +13,13 @@ window.App = window.App || {};
 
   App.applyLang = function () {
     const en = localStorage.getItem('looma_lang') === 'en';
-    const sb = $('searchBox');
+    const sb = $('searchBox') || $('searchInput') || document.querySelector('#sidebar input');
     if (sb) sb.placeholder = en ? 'Search by @username or phone' : 'Поиск по @username или телефону';
-    const wt = $('welcomeText');
+    const wt = $('welcomeText') || document.querySelector('#welcome p');
     if (wt) wt.textContent = en ? 'Select a chat to start messaging in Looma' : 'Выберите чат, чтобы начать общение в Looma';
     const tabs = { all: en ? 'All' : 'Все', dm: en ? 'Direct' : 'Личные', group: en ? 'Groups' : 'Группы', channel: en ? 'Channels' : 'Каналы' };
-    document.querySelectorAll('#ftabs .ftab').forEach(b => {
-      if (tabs[b.dataset.f]) b.textContent = tabs[b.dataset.f];
+    document.querySelectorAll('#ftabs .ftab, .ftab').forEach(b => {
+      if (b.dataset && tabs[b.dataset.f]) b.textContent = tabs[b.dataset.f];
     });
   };
 
@@ -32,36 +32,54 @@ window.App = window.App || {};
   let globalPoll = null;
 
   function wireShell() {
-    $('bMenu').innerHTML = icon('menu');
-    $('bNew').innerHTML = icon('edit');
-    $('sIcon').innerHTML = icon('search');
-    const ball = $('welcome') && $('welcome').querySelector('.ball');
-    if (ball) ball.innerHTML = icon('logo', 'lg');
+    const menuBtn = $('bMenu') || $('menuBtn') || $('drawerBtn') || document.querySelector('#shead .iconbtn, #sidehead .iconbtn, .side-top .iconbtn');
+    if (menuBtn) {
+      if (!menuBtn.innerHTML.trim()) menuBtn.innerHTML = icon('menu');
+      menuBtn.onclick = () => App.components.drawer && App.components.drawer.open();
+    }
 
-    $('bMenu').addEventListener('click', App.components.drawer.open);
-    $('bNew').addEventListener('click', App.components.newchat.open);
-    $('searchBox').addEventListener('input', e => App.components.chatlist.render(e.target.value));
-    $('ftabs').addEventListener('click', e => {
-      const b = e.target.closest('.ftab');
-      if (!b) return;
-      document.querySelectorAll('#ftabs .ftab').forEach(x => x.classList.remove('on'));
-      b.classList.add('on');
-      App.store.state.tab = b.dataset.f;
-      App.components.chatlist.render(App.store.state.filter);
-    });
+    const newBtn = $('bNew') || $('newBtn') || $('fabNew') || document.querySelector('#fab, .fab');
+    if (newBtn) {
+      if (!newBtn.innerHTML.trim()) newBtn.innerHTML = icon('edit');
+      newBtn.onclick = () => App.components.newchat && App.components.newchat.open();
+    }
+
+    const sIco = $('sIcon') || $('searchIcon');
+    if (sIco && !sIco.innerHTML.trim()) sIco.innerHTML = icon('search');
+
+    const ball = $('welcome') && $('welcome').querySelector('.ball');
+    if (ball && !ball.innerHTML.trim()) ball.innerHTML = icon('logo', 'lg');
+
+    const sBox = $('searchBox') || $('searchInput') || document.querySelector('#sidebar input');
+    if (sBox) {
+      sBox.oninput = e => App.components.chatlist && App.components.chatlist.render(e.target.value);
+    }
+
+    const ftabs = $('ftabs') || document.querySelector('.ftabs');
+    if (ftabs) {
+      ftabs.onclick = e => {
+        const b = e.target.closest('.ftab');
+        if (!b) return;
+        ftabs.querySelectorAll('.ftab').forEach(x => x.classList.remove('on'));
+        b.classList.add('on');
+        App.store.state.tab = b.dataset.f;
+        App.components.chatlist.render(App.store.state.filter);
+      };
+    }
+
     App.applyLang();
   }
 
   async function bootApp() {
     if (!booted) {
       booted = true;
-      wireShell();
+      try { wireShell(); } catch (e) { console.warn('wireShell:', e); }
     }
     try {
       await App.store.init();
       App.components.chatlist.render();
     } catch (e) {
-      App.utils.toast('Не удалось загрузить чаты: ' + (e.message || ''));
+      App.utils.toast('Ошибка загрузки чатов: ' + (e.message || ''));
     }
 
     if (globalPoll) clearInterval(globalPoll);
@@ -81,7 +99,7 @@ window.App = window.App || {};
 
   async function start() {
     if (!App.api.token) {
-      App.auth.show();
+      if (App.auth) App.auth.show();
       return;
     }
     try {
@@ -90,7 +108,7 @@ window.App = window.App || {};
       await bootApp();
     } catch (e) {
       App.api.setToken(null);
-      App.auth.show('Войдите в аккаунт Looma');
+      if (App.auth) App.auth.show('Войдите в аккаунт Looma');
     }
   }
 
