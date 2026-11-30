@@ -1,4 +1,3 @@
-/* ================= components/chatlist.js — Built-in Global Search + Smart Group/Channel Delete + Smooth Exit ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -101,7 +100,7 @@ App.components.chatlist = (() => {
     }
 
     const menu = App.utils.el(
-      '<div class="ctxmenu" style="position:fixed;z-index:99999;pointer-events:auto;display:flex;flex-direction:column;">' +
+      '<div class="ctxmenu open" style="position:fixed !important;z-index:99999 !important;display:flex !important;flex-direction:column !important;opacity:1 !important;visibility:visible !important;pointer-events:auto !important;">' +
         '<button data-a="pin">' + icon('pin') + (chat.pinned ? (en ? 'Unpin' : 'Открепить') : (en ? 'Pin to top' : 'Закрепить')) + '</button>' +
         '<button data-a="mute">' + icon('mute') + (chat.muted ? (en ? 'Unmute' : 'Включить звук') : (en ? 'Mute' : 'Без звука')) + '</button>' +
         '<button data-a="read">' + icon('check-double') + (en ? 'Mark as read' : 'Прочитано') + '</button>' +
@@ -221,16 +220,16 @@ App.components.chatlist = (() => {
           try {
             const d = await App.api.createChat({ type: 'dm', username: u.username });
             const inp = $('search') || $('searchBox') || document.querySelector('#sidebar input');
-            if (inp) inp.value = '';
-            globalUsers = [];
-            globalRooms = [];
-            await App.store.loadChats();
-            render('');
-            App.components.chatview.open(d.chat.id);
-          } catch (err) {
-            App.utils.toast(err.message);
-          }
-        });
+if (inp) inp.value = '';
+globalUsers = [];
+globalRooms = [];
+await App.store.loadChats();
+render('');
+App.components.chatview.open(d.chat.id);
+} catch (err) {
+App.utils.toast(err.message);
+}
+});
 list.appendChild(uRow);
 });
 }
@@ -267,14 +266,14 @@ if (!chats.length && (!q || (!globalUsers.length && !globalRooms.length))) {
 if (q) {
 list.innerHTML =
 '' +
-'🔍' +
+'' + icon('search') + '' +
 '' + (en ? 'Nothing found' : 'Ничего не найдено') + '' +
 '' + (en ? 'Enter at least 3 letters of @username or 4 digits of phone' : 'Введите минимум 3 буквы ника/имени или 4 цифры телефона') + '' +
 '';
 } else {
 list.innerHTML =
 '' +
-'💬' +
+'' + icon('edit') + '' +
 '' + (en ? 'No chats yet' : 'Пока нет чатов') + '' +
 '' +
 (en ? 'Search people by @username or phone above, or create a group/channel' : 'Найдите друзей по @username или телефону в поиске сверху либо создайте группу или канал') +
