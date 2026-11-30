@@ -1,4 +1,4 @@
-/* ================= utils/format.js — Proper Cyrillic Initials & Saved Star ================= */
+/* ================= utils/format.js — Initials + Saved Star + Voice Waveform Seed ================= */
 'use strict';
 window.App = window.App || {};
 App.utils = App.utils || {};
@@ -34,6 +34,21 @@ App.utils = App.utils || {};
     return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
   }
 
+  function seeded(seed) {
+    let h = 2166136261 >>> 0;
+    const str = String(seed || 'looma');
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return () => {
+      h += 0x6D2B79F5;
+      let t = Math.imul(h ^ (h >>> 15), 1 | h);
+      t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
   function avatar(obj, sizeClass) {
     const sz = sizeClass || 'a44';
     const ini = initials(obj && (obj.name || obj.title));
@@ -44,5 +59,5 @@ App.utils = App.utils || {};
     return '<div class="avatar ' + ((obj && obj.grad) || 'g2') + ' ' + sz + '" style="' + style + '">' + esc(ini) + '</div>';
   }
 
-  Object.assign(App.utils, { esc, initials, fmtSize, fmtDur, avatar });
+  Object.assign(App.utils, { esc, initials, fmtSize, fmtDur, seeded, avatar });
 })();
