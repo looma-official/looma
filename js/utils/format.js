@@ -1,40 +1,48 @@
-/* ================= utils/format.js — time & text formatting ================= */
+/* ================= utils/format.js — Proper Cyrillic Initials & Saved Star ================= */
 'use strict';
 window.App = window.App || {};
 App.utils = App.utils || {};
 
-const _pad = n => String(n).padStart(2, '0');
+(() => {
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, m => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[m]));
 
-/** current time as "HH:MM" */
-App.utils.nowTime = () => {
-  const d = new Date();
-  return _pad(d.getHours()) + ':' + _pad(d.getMinutes());
-};
+  function initials(name) {
+    const s = String(name || '').trim();
+    if (!s) return 'L';
+    if (s === 'Избранное' || s === 'Saved Messages' || s === '★') return '★';
+    const parts = s.split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) {
+      const a = Array.from(parts.slice(0, 1).join('')).slice(0, 1).join('');
+      const b = Array.from(parts.slice(1, 2).join('')).slice(0, 1).join('');
+      return (a + b).toUpperCase();
+    }
+    return Array.from(s).slice(0, 2).join('').toUpperCase();
+  }
 
-/**
- * Format seconds as m:ss for voice durations / recorder timer.
- */
-App.utils.fmtDur = s => Math.floor(s / 60) + ':' + _pad(Math.floor(s % 60));
+  function fmtSize(b) {
+    if (!b) return '0 Б';
+    const u = ['Б', 'КБ', 'МБ', 'ГБ'];
+    let i = 0;
+    while (b >= 1024 && i < u.length - 1) { b /= 1024; i++; }
+    return (i ? b.toFixed(1) : b) + ' ' + u[i];
+  }
 
-/**
- * Compact count formatting: 1200 -> "1.2K", 45000 -> "45K".
- */
-App.utils.compact = n => {
-  if (n >= 1e6) return (n / 1e6).toFixed(1).replace('.0', '') + 'M';
-  if (n >= 1e3) return (n / 1e3).toFixed(1).replace('.0', '') + 'K';
-  return String(n);
-};
+  function fmtDur(s) {
+    s = Math.max(0, Math.round(s || 0));
+    return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  }
 
-/** human file size: 1536 -> "1.5 KB" */
-App.utils.fmtSize = b => {
-  if (b >= 1048576) return (b / 1048576).toFixed(1) + ' MB';
-  if (b >= 1024) return Math.round(b / 1024) + ' KB';
-  return b + ' B';
-};
+  function avatar(obj, sizeClass) {
+    const sz = sizeClass || 'a44';
+    const ini = initials(obj && (obj.name || obj.title));
+    const col = (obj && obj.color) || '#6c5ce7';
+    const style = (obj && obj.avatar)
+      ? 'background-image:url(' + obj.avatar + ');background-size:cover;background-position:center;color:transparent;'
+      : 'background:' + esc(col) + ';';
+    return '<div class="avatar ' + ((obj && obj.grad) || 'g2') + ' ' + sz + '" style="' + style + '">' + esc(ini) + '</div>';
+  }
 
-/** deterministic pseudo-random from a string seed (for waveforms etc.) */
-App.utils.seeded = str => {
-  let h = 2166136261;
-  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
-  return () => { h = Math.imul(h ^ (h >>> 13), 16777619); return ((h >>> 0) % 1000) / 1000; };
-};
+  Object.assign(App.utils, { esc, initials, fmtSize, fmtDur, avatar });
+})();
