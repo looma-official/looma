@@ -1,4 +1,4 @@
-/* ================= js/components/auth.js — Dual Alias (App.auth + App.components.auth) + Auto @ & +7 ================= */
+/* ================= js/components/auth.js — Auto +7 on 7/8/9 & Auto @username ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -52,9 +52,9 @@ App.auth = App.components.auth = (() => {
             if (!v.startsWith('@')) uInp.value = '@' + v.replace(/^@+/, '');
           } else {
             const first = v.charAt(0);
-            if ((first === '8' || first === '9') && !v.includes('@')) {
+            if ((first === '7' || first === '8' || first === '9') && !v.includes('@')) {
               const digits = v.split('').filter(ch => ch >= '0' && ch <= '9').join('');
-              if (digits.startsWith('8')) uInp.value = '+7' + digits.slice(1);
+              if (digits.startsWith('7') || digits.startsWith('8')) uInp.value = '+7' + digits.slice(1);
               else if (digits.startsWith('9')) uInp.value = '+7' + digits;
             } else if (((first >= 'a' && first <= 'z') || (first >= 'A' && first <= 'Z')) && !v.includes('@')) {
               uInp.value = '@' + v;
@@ -71,8 +71,7 @@ App.auth = App.components.auth = (() => {
           let v = pInp.value;
           if (!v) return;
           const digits = v.split('').filter(ch => ch >= '0' && ch <= '9').join('');
-          if (digits.startsWith('8')) pInp.value = '+7' + digits.slice(1);
-          else if (digits.startsWith('7')) pInp.value = '+' + digits;
+          if (digits.startsWith('8') || digits.startsWith('7')) pInp.value = '+7' + digits.slice(1);
           else if (digits.startsWith('9')) pInp.value = '+7' + digits;
         });
       }
