@@ -1,4 +1,4 @@
-/* ================= components/chatlist.js — Left Panel + Smart Telegram Search ================= */
+/* ================= components/chatlist.js — Built-in Global Search + Smart Group/Channel Delete + Smooth Exit ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -8,6 +8,7 @@ App.components.chatlist = (() => {
   let globalUsers = [];
   let globalRooms = [];
   let searchTimer = null;
+  let searchBound = false;
 
   function isEn() { return localStorage.getItem('looma_lang') === 'en'; }
 
@@ -23,8 +24,10 @@ App.components.chatlist = (() => {
     let s = esc(lm.kind === 'text' ? lm.text : kindLabel(lm));
     if (lm.from === (App.me && App.me.username) && chat.type !== 'channel')
       s = '<span class="ticks">✓✓</span> ' + s;
-    if (chat.type === 'group' && lm.from !== (App.me && App.me.username) && lm.sender)
-      s = '<b>' + esc(lm.sender.split(' ')[0]) + ':</b> ' + s;
+    if (chat.type === 'group' && lm.from !== (App.me && App.me.username) && lm.sender) {
+      const firstWord = String(lm.sender).split(' ').slice(0, 1).join('');
+      s = '<b>' + esc(firstWord) + ':</b> ' + s;
+    }
     return '<span class="snippet">' + s + '</span>';
   }
 
@@ -55,41 +58,131 @@ App.components.chatlist = (() => {
     );
   }
 
-  function rowMenu(e, chat) {
+  function animateRowOut(rowEl, cb) {
+    if (!rowEl) { if (cb) cb(); return; }
+    const h = rowEl.offsetHeight || 68;
+    rowEl.style.height = h + 'px';
+    rowEl.style.overflow = 'hidden';
+    rowEl.style.transition = 'opacity 0.3s ease, transform 0.32s cubic-bezier(0.2,0.8,0.2,1), height 0.34s ease, margin 0.34s ease, padding 0.34s ease';
+    requestAnimationFrame(() => {
+      rowEl.style.opacity = '0';
+      rowEl.style.transform = 'translateX(-28px) scale(0.95)';
+      rowEl.style.height = '0px';
+      rowEl.style.marginTop = '0px';
+      rowEl.style.marginBottom = '0px';
+      rowEl.style.paddingTop = '0px';
+      rowEl.style.paddingBottom = '0px';
+    });
+    setTimeout(() => {
+      rowEl.remove();
+      if (cb) cb();
+    }, 350);
+  }
+
+  function rowMenu(e, chat, rowEl) {
     e.preventDefault();
+    e.stopPropagation();
     App.components.chatview.closeMenu();
     const en = isEn();
-    const canDel = !chat.id.startsWith('c_saved_');
+    const isSaved = chat.id.startsWith('c_saved_');
+    const isGroup = chat.type === 'group' && !isSaved;
+    const isChannel = chat.type === 'channel';
+    const isDm = chat.type === 'dm';
+
+    let delHtml = '';
+    if (isDm) {
+      delHtml =
+        '<hr><button data-a="del_me" class="danger">' + icon('close') + (en ? 'Delete for me' : 'Удалить чат у себя') + '</button>' +
+        '<button data-a="del_all" class="danger">' + icon('close') + (en ? 'Delete for both' : 'Удалить чат у обоих') + '</button>';
+    } else if (isGroup) {
+      delHtml = '<hr><button data-a="del_group" class="danger">' + icon('close') + (en ? 'Delete group' : 'Удалить группу') + '</button>';
+    } else if (isChannel) {
+      delHtml = '<hr><button data-a="del_channel" class="danger">' + icon('close') + (en ? 'Delete channel' : 'Удалить канал') + '</button>';
+    }
+
     const menu = App.utils.el(
-      '<div class="ctxmenu">' +
+      '<div class="ctxmenu" style="position:fixed;z-index:99999;pointer-events:auto;display:flex;flex-direction:column;">' +
         '<button data-a="pin">' + icon('pin') + (chat.pinned ? (en ? 'Unpin' : 'Открепить') : (en ? 'Pin to top' : 'Закрепить')) + '</button>' +
         '<button data-a="mute">' + icon('mute') + (chat.muted ? (en ? 'Unmute' : 'Включить звук') : (en ? 'Mute' : 'Без звука')) + '</button>' +
         '<button data-a="read">' + icon('check-double') + (en ? 'Mark as read' : 'Прочитано') + '</button>' +
-        (canDel ? '<hr><button data-a="delchat" class="danger">' + icon('close') + (en ? 'Delete for both' : 'Удалить чат у обоих') + '</button>' : '') +
+        delHtml +
       '</div>');
-    menu.style.left = Math.min(e.clientX, window.innerWidth - 210) + 'px';
-    menu.style.top = Math.min(e.clientY, window.innerHeight - 210) + 'px';
-    $('overlay').appendChild(menu);
+    menu.style.left = Math.min(e.clientX, window.innerWidth - 215) + 'px';
+    menu.style.top = Math.min(e.clientY, window.innerHeight - 230) + 'px';
+    document.body.appendChild(menu);
+
     menu.addEventListener('click', async ev => {
+      ev.stopPropagation();
       const a = ev.target.closest('button') && ev.target.closest('button').dataset.a;
       App.components.chatview.closeMenu();
       const done = () => render(App.store.state.filter);
       if (a === 'pin') App.store.togglePin(chat.id).then(done);
       else if (a === 'mute') App.store.toggleMute(chat.id).then(done);
       else if (a === 'read') App.store.clearUnread(chat.id).then(done);
-      else if (a === 'delchat') {
-        if (!confirm(en ? 'Delete this chat for you and your peer?' : 'Удалить этот чат у себя и у собеседника?')) return;
-        await App.api.deleteChat(chat.id, 'all');
-        await App.store.loadChats();
-        if (App.store.state.activeId === chat.id) App.components.settings.close();
-        done();
-      } else done();
+      else if (a === 'del_me' || a === 'del_all' || a === 'del_group' || a === 'del_channel') {
+        const msg = a === 'del_group'
+          ? (en ? 'Delete this group?' : 'Удалить эту группу?')
+          : (a === 'del_channel'
+            ? (en ? 'Delete this channel?' : 'Удалить этот канал?')
+            : (a === 'del_all'
+              ? (en ? 'Delete chat for both?' : 'Удалить этот чат у обоих?')
+              : (en ? 'Delete chat for yourself?' : 'Удалить этот чат у себя?')));
+        if (!confirm(msg)) return;
+        const scope = a === 'del_me' ? 'me' : 'all';
+
+        if (App.store.state.activeId === chat.id && App.components.settings && App.components.settings.close) {
+          App.components.settings.close();
+        }
+        animateRowOut(rowEl, async () => {
+          try {
+            if (Array.isArray(App.store.state.chats)) {
+              App.store.state.chats = App.store.state.chats.filter(c => c.id !== chat.id);
+            }
+            done();
+            await App.api.deleteChat(chat.id, scope);
+            App.utils.toast(a === 'del_group' ? 'Группа удалена' : (a === 'del_channel' ? 'Канал удалён' : 'Чат удалён'));
+          } catch (err) {
+            App.utils.toast(err.message || 'Ошибка удаления');
+          }
+        });
+      }
+    });
+  }
+
+  function triggerGlobalSearch(val) {
+    clearTimeout(searchTimer);
+    const trimmed = String(val || '').trim();
+    if (!trimmed) {
+      globalUsers = [];
+      globalRooms = [];
+      return;
+    }
+    searchTimer = setTimeout(async () => {
+      try {
+        const res = await App.api.userSearch(trimmed);
+        globalUsers = (res && res.users) || [];
+        globalRooms = (res && res.rooms) || [];
+        render(App.store.state.filter);
+      } catch (err) {}
+    }, 180);
+  }
+
+  function ensureSearchWired() {
+    if (searchBound) return;
+    const inp = $('search') || $('searchBox') || document.querySelector('#sidebar input');
+    if (!inp) return;
+    searchBound = true;
+    inp.addEventListener('input', e => {
+      const val = e.target.value;
+      render(val);
+      triggerGlobalSearch(val);
     });
   }
 
   function render(filter) {
+    ensureSearchWired();
     App.store.state.filter = filter == null ? App.store.state.filter : filter;
-    const raw = App.store.state.filter.trim();
+    const raw = String(App.store.state.filter || '').trim();
     const q = raw.toLowerCase();
     const cleanQ = q.replace(/^@+/, '');
     const en = isEn();
@@ -127,7 +220,8 @@ App.components.chatlist = (() => {
         uRow.addEventListener('click', async () => {
           try {
             const d = await App.api.createChat({ type: 'dm', username: u.username });
-            $('search').value = '';
+            const inp = $('search') || $('searchBox') || document.querySelector('#sidebar input');
+            if (inp) inp.value = '';
             globalUsers = [];
             globalRooms = [];
             await App.store.loadChats();
@@ -137,93 +231,69 @@ App.components.chatlist = (() => {
             App.utils.toast(err.message);
           }
         });
-        list.appendChild(uRow);
-      });
-    }
-
-    if (q && globalRooms.length) {
-      list.appendChild(App.utils.el('<div class="pin-sep">' + (en ? 'Channels & Groups' : 'Каналы и группы') + '</div>'));
-      globalRooms.forEach(r => {
-        const rRow = App.utils.el(
-          '<div class="chat">' +
-            avaHtml(r, 'a50') +
-            '<div class="info"><div class="top"><span class="name">' + esc(r.name) + '</span></div>' +
-            '<div class="bottom"><span class="snippet" style="color:var(--accent)">' +
-              (r.type === 'channel' ? (en ? 'Channel • Join' : 'Канал • Подписаться') : (en ? 'Group • Join' : 'Группа • Вступить')) +
-            '</span></div></div>' +
-          '</div>'
-        );
-        rRow.addEventListener('click', async () => {
-          try {
-            const d = await App.api.joinChat(r.id);
-            $('search').value = '';
-            globalUsers = [];
-            globalRooms = [];
-            await App.store.loadChats();
-            render('');
-            App.components.chatview.open(d.chat.id);
-          } catch (err) {
-            App.utils.toast(err.message);
-          }
-        });
-        list.appendChild(rRow);
-      });
-    }
-
-    if (!chats.length && (!q || (!globalUsers.length && !globalRooms.length))) {
-      if (q) {
-        list.innerHTML =
-          '<div style="padding:48px 20px;text-align:center;color:var(--grey);">' +
-            '<div style="font-size:34px;margin-bottom:10px;opacity:0.8;">🔍</div>' +
-            '<div style="font-weight:700;font-size:15px;color:var(--text);margin-bottom:4px;">' + (en ? 'Nothing found' : 'Ничего не найдено') + '</div>' +
-            '<div style="font-size:12.5px;line-height:1.4;">' + (en ? 'Enter at least 3 letters of @username or 4 digits of phone' : 'Введите минимум 3 буквы ника/имени или 4 цифры телефона') + '</div>' +
-          '</div>';
-      } else {
-        list.innerHTML =
-          '<div style="padding:52px 22px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:10px;">' +
-            '<div style="width:60px;height:60px;border-radius:20px;background:linear-gradient(135deg,rgba(124,77,255,0.2),rgba(0,229,255,0.2));display:flex;align-items:center;justify-content:center;font-size:28px;margin-bottom:4px;">💬</div>' +
-            '<div style="font-weight:700;font-size:16px;color:var(--text);">' + (en ? 'No chats yet' : 'Пока нет чатов') + '</div>' +
-            '<div style="font-size:13px;color:var(--grey);line-height:1.45;max-width:240px;">' +
-              (en ? 'Search people by @username or phone above, or create a group/channel' : 'Найдите друзей по @username или телефону в поиске сверху либо создайте группу или канал') +
-            '</div>' +
-            '<button type="button" id="emptyCreateBtn" style="margin-top:8px;padding:10px 18px;border-radius:12px;border:none;background:var(--accent,#7c4dff);color:#fff;font-weight:700;font-size:13px;cursor:pointer;box-shadow:0 6px 18px rgba(124,77,255,0.3);">' +
-              (en ? '+ Create Group or Channel' : '+ Создать группу или канал') +
-            '</button>' +
-          '</div>';
-        const btn = $('emptyCreateBtn');
-        if (btn) btn.addEventListener('click', () => App.components.newchat.open());
-      }
-    }
-  }
-
-  function mountRow(chat) {
-    const row = App.utils.el(rowHtml(chat));
-    row.addEventListener('click', () => App.components.chatview.open(chat.id));
-    row.addEventListener('contextmenu', e => rowMenu(e, chat));
-    return row;
-  }
-
-  function bindSearch() {
-$('search').addEventListener('input', e => {
-const val = e.target.value;
-render(val);
-clearTimeout(searchTimer);
-const trimmed = val.trim();
-if (!trimmed) {
-globalUsers = [];
-globalRooms = [];
-render('');
-return;
-}
-searchTimer = setTimeout(async () => {
-try {
-const res = await App.api.userSearch(trimmed);
-globalUsers = res.users || [];
-globalRooms = res.rooms || [];
-render(val);
-} catch (err) {}
-}, 220);
+list.appendChild(uRow);
 });
 }
+if (q && globalRooms.length) {
+list.appendChild(App.utils.el('' + (en ? 'Channels & Groups' : 'Каналы и группы') + ''));
+globalRooms.forEach(r => {
+const rRow = App.utils.el(
+'' +
+avaHtml(r, 'a50') +
+'' + esc(r.name) + '' +
+'' +
+(r.type === 'channel' ? (en ? 'Channel • Join' : 'Канал • Подписаться') : (en ? 'Group • Join' : 'Группа • Вступить')) +
+'' +
+''
+);
+rRow.addEventListener('click', async () => {
+try {
+const d = await App.api.joinChat(r.id);
+const inp = $('search') || $('searchBox') || document.querySelector('#sidebar input');
+if (inp) inp.value = '';
+globalUsers = [];
+globalRooms = [];
+await App.store.loadChats();
+render('');
+App.components.chatview.open(d.chat.id);
+} catch (err) {
+App.utils.toast(err.message);
+}
+});
+list.appendChild(rRow);
+});
+}
+if (!chats.length && (!q || (!globalUsers.length && !globalRooms.length))) {
+if (q) {
+list.innerHTML =
+'' +
+'🔍' +
+'' + (en ? 'Nothing found' : 'Ничего не найдено') + '' +
+'' + (en ? 'Enter at least 3 letters of @username or 4 digits of phone' : 'Введите минимум 3 буквы ника/имени или 4 цифры телефона') + '' +
+'';
+} else {
+list.innerHTML =
+'' +
+'💬' +
+'' + (en ? 'No chats yet' : 'Пока нет чатов') + '' +
+'' +
+(en ? 'Search people by @username or phone above, or create a group/channel' : 'Найдите друзей по @username или телефону в поиске сверху либо создайте группу или канал') +
+'' +
+'' +
+(en ? '+ Create Group or Channel' : '+ Создать группу или канал') +
+'' +
+'';
+const btn = $('emptyCreateBtn');
+if (btn) btn.addEventListener('click', () => App.components.newchat.open());
+}
+}
+}
+function mountRow(chat) {
+const row = App.utils.el(rowHtml(chat));
+row.addEventListener('click', () => App.components.chatview.open(chat.id));
+row.addEventListener('contextmenu', e => rowMenu(e, chat, row));
+return row;
+}
+function bindSearch() { ensureSearchWired(); }
 return { render, bindSearch };
 })();
