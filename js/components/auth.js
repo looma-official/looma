@@ -1,169 +1,120 @@
-/* ================= js/components/auth.js — Phone + Email Bound Account & Mobile Safe ================= */
 'use strict';
 window.App = window.App || {};
 
 App.auth = (() => {
-  const $ = id => document.getElementById(id);
-  let mode = 'signup';
-  let avatarData = null;
+  const { $, icon } = App.utils;
 
-  function hideSplash() {
-    const sp = $('loomaSplash');
-    if (sp) sp.classList.add('hide');
-  }
-
-  function compressAuthAva(file, cb) {
-    const reader = new FileReader();
-    reader.onload = e => {
-      const img = new Image();
-      img.onload = () => {
-        const canvas = document.createElement('canvas');
-        const scale = Math.min(1, 120 / Math.max(img.width, img.height));
-        canvas.width = Math.round(img.width * scale);
-        canvas.height = Math.round(img.height * scale);
-        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-        cb(canvas.toDataURL('image/jpeg', 0.65));
-      };
-      img.src = e.target.result;
-    };
-    reader.readAsDataURL(file);
-  }
-
-  function ensureOverlay() {
+  function show(notice) {
     let ov = $('authOverlay');
-    if (ov) return ov;
-    ov = document.createElement('div');
-    ov.id = 'authOverlay';
-    ov.style.cssText = 'position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 20%, #1a1e2e 0%, #0d0f17 100%);padding:16px;overflow-y:auto;';
-    ov.innerHTML = `
-      <div style="width:100%;max-width:400px;background:#161926;border:1px solid rgba(255,255,255,.08);border-radius:24px;padding:28px 24px;box-shadow:0 24px 64px rgba(0,0,0,.6);text-align:center;color:#fff;font-family:inherit;margin:auto;">
-        <div id="authAvPick" title="Выбрать аватарку" style="width:70px;height:70px;margin:0 auto 12px;border-radius:22px;background:linear-gradient(135deg,#00e676,#448aff);display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:800;cursor:pointer;overflow:hidden;box-shadow:0 8px 24px rgba(68,138,255,.3);">L</div>
-        <input id="authAvFile" type="file" accept="image/*" style="display:none">
-        <h2 id="authTitle" style="margin:0 0 6px;font-size:21px;font-weight:700;">Регистрация в Looma</h2>
-        <p id="authSub" style="margin:0 0 16px;font-size:12.5px;color:rgba(255,255,255,.55);">Нажмите на логотип выше, чтобы выбрать аватарку</p>
-        <div style="display:grid;grid-template-columns:1fr 1fr;background:#0f111a;padding:4px;border-radius:12px;margin-bottom:14px;">
-          <button id="tabSignup" type="button" style="border:none;border-radius:9px;padding:9px;font-weight:600;cursor:pointer;background:#6c47ff;color:#fff;">Регистрация</button>
-          <button id="tabLogin" type="button" style="border:none;border-radius:9px;padding:9px;font-weight:600;cursor:pointer;background:transparent;color:rgba(255,255,255,.6);">Вход</button>
-        </div>
-        <form id="authForm" style="display:flex;flex-direction:column;gap:10px;">
-          <input id="authName" type="text" placeholder="Ваше имя (например, Иван)" autocomplete="name" style="width:100%;box-sizing:border-box;background:#0f111a;border:1px solid rgba(255,255,255,.1);border-radius:12px;padding:12px 14px;color:#fff;font-size:15px;outline:none;">
-          <input id="authUser" type="text" autocapitalize="none" autocorrect="off" placeholder="@username (ставится автоматически)" style="width:100%;box-sizing:border-box;background:#0f111a;border:1px solid rgba(255,255,255,.1);border-radius:12px;padding:12px 14px;color:#fff;font-size:15px;outline:none;">
-          <input id="authPhone" type="tel" placeholder="+79991234567 (телефон)" autocomplete="tel" style="width:100%;box-sizing:border-box;background:#0f111a;border:1px solid rgba(255,255,255,.1);border-radius:12px;padding:12px 14px;color:#fff;font-size:15px;outline:none;">
-          <input id="authEmail" type="email" autocapitalize="none" placeholder="Электронная почта (name@mail.ru)" autocomplete="email" style="width:100%;box-sizing:border-box;background:#0f111a;border:1px solid rgba(255,255,255,.1);border-radius:12px;padding:12px 14px;color:#fff;font-size:15px;outline:none;">
-          <input id="authPass" type="password" placeholder="Пароль (от 4 символов)" style="width:100%;box-sizing:border-box;background:#0f111a;border:1px solid rgba(255,255,255,.1);border-radius:12px;padding:12px 14px;color:#fff;font-size:15px;outline:none;">
-          <div id="authErr" style="min-height:18px;font-size:13px;color:#ff5252;"></div>
-          <button id="authSubmit" type="submit" style="border:none;border-radius:14px;padding:14px;font-size:15px;font-weight:700;color:#fff;cursor:pointer;background:linear-gradient(90deg,#6c47ff,#00d2ff);box-shadow:0 8px 20px rgba(108,71,255,.35);">Создать аккаунт</button>
-        </form>
-      </div>
-    `;
-    document.body.appendChild(ov);
-
-    $('authUser').addEventListener('input', e => {
-      const val = e.target.value.trim();
-      if (!val) return;
-      if (mode === 'signup') {
-        const clean = val.replace(/^@+/, '');
-        e.target.value = clean ? '@' + clean : '';
-      }
-    });
-
-    $('authPhone').addEventListener('input', e => {
-      const val = e.target.value.trim();
-      if (!val) return;
-      const first = val.charAt(0);
-      if (first >= '0' && first <= '9') e.target.value = '+' + val;
-    });
-
-    $('authAvPick').onclick = () => $('authAvFile').click();
-    $('authAvFile').onchange = e => {
-      const f = e.target.files && e.target.files.item(0);
-      if (!f) return;
-      compressAuthAva(f, url => {
-        avatarData = url;
-        $('authAvPick').innerHTML = `<img src="${avatarData}" style="width:100%;height:100%;object-fit:cover;">`;
-      });
-    };
-
-    $('tabSignup').onclick = () => setMode('signup');
-    $('tabLogin').onclick = () => setMode('login');
-
-    $('authForm').onsubmit = async e => {
-      e.preventDefault();
-      const errEl = $('authErr');
-      const btn = $('authSubmit');
-      errEl.textContent = '';
-      btn.disabled = true;
-      const oldTxt = btn.textContent;
-      btn.textContent = 'Подключение...';
-
-      try {
-        if (mode === 'signup') {
-          await App.api.signup({
-            name: $('authName').value.trim(),
-            username: $('authUser').value.trim(),
-            phone: $('authPhone').value.trim(),
-            email: $('authEmail').value.trim(),
-            password: $('authPass').value.trim(),
-            avatar: avatarData
-          });
-        } else {
-          await App.api.login($('authUser').value.trim(), $('authPass').value.trim());
-        }
-        hide();
-        await App.boot();
-      } catch (err) {
-        errEl.textContent = (err && err.message) ? err.message : 'Ошибка подключения к серверу';
-      } finally {
-        btn.disabled = false;
-        btn.textContent = oldTxt;
-      }
-    };
-
-    return ov;
-  }
-
-  function setMode(m) {
-    mode = m;
-    $('authErr').textContent = '';
-    if (m === 'signup') {
-      $('authTitle').textContent = 'Регистрация в Looma';
-      $('authSub').style.display = 'block';
-      $('authName').style.display = 'block';
-      $('authPhone').style.display = 'block';
-      $('authEmail').style.display = 'block';
-      $('authUser').placeholder = '@username (ставится автоматически)';
-      $('authSubmit').textContent = 'Создать аккаунт';
-      $('tabSignup').style.background = '#6c47ff';
-      $('tabSignup').style.color = '#fff';
-      $('tabLogin').style.background = 'transparent';
-      $('tabLogin').style.color = 'rgba(255,255,255,.6)';
-    } else {
-      $('authTitle').textContent = 'Вход в Looma';
-      $('authSub').style.display = 'none';
-      $('authName').style.display = 'none';
-      $('authPhone').style.display = 'none';
-      $('authEmail').style.display = 'none';
-      $('authUser').placeholder = 'Телефон (+7...), почта или @username';
-      $('authSubmit').textContent = 'Войти';
-      $('tabLogin').style.background = '#6c47ff';
-      $('tabLogin').style.color = '#fff';
-      $('tabSignup').style.background = 'transparent';
-      $('tabSignup').style.color = 'rgba(255,255,255,.6)';
+    if (!ov) {
+      ov = document.createElement('div');
+      ov.id = 'authOverlay';
+      ov.style.cssText = 'position:fixed;inset:0;z-index:9999;background:radial-gradient(circle at 50% 20%,#1b1f38 0%,#0b0d17 100%);display:flex;align-items:center;justify-content:center;padding:16px;overflow-y:auto;';
+      document.body.appendChild(ov);
     }
-  }
-
-  function show(msg) {
-    hideSplash();
-    const ov = ensureOverlay();
     ov.style.display = 'flex';
-    if (msg && $('authErr')) $('authErr').textContent = msg;
+    let mode = 'login';
+
+    function render() {
+      const isReg = mode === 'signup';
+      ov.innerHTML =
+        '<div style="width:100%;max-width:390px;background:#151828;border:1px solid rgba(255,255,255,0.09);border-radius:22px;padding:24px 20px;box-shadow:0 24px 60px rgba(0,0,0,0.6);color:#fff;box-sizing:border-box;">' +
+          '<div style="display:flex;flex-direction:column;align-items:center;text-align:center;margin-bottom:18px;">' +
+            '<div style="width:64px;height:64px;border-radius:50%;background:linear-gradient(135deg,#00e5ff,#6c47ff,#ff4fd8);display:flex;align-items:center;justify-content:center;box-shadow:0 10px 28px rgba(108,71,255,0.4);margin-bottom:12px;">' + icon('logo', 'lg') + '</div>' +
+            '<h2 style="margin:0;font-size:22px;font-weight:800;">Looma</h2>' +
+            '<p style="margin:4px 0 0;font-size:13px;color:#8e95a5;">' + (isReg ? 'Создание нового аккаунта' : 'Вход в ваш аккаунт') + '</p>' +
+          '</div>' +
+          (notice ? '<div id="authErr" style="background:rgba(239,68,68,0.16);border:1px solid rgba(239,68,68,0.45);color:#fca5a5;padding:9px 12px;border-radius:11px;font-size:12.5px;margin-bottom:12px;text-align:center;">' + notice + '</div>' : '<div id="authErr" style="display:none;background:rgba(239,68,68,0.16);border:1px solid rgba(239,68,68,0.45);color:#fca5a5;padding:9px 12px;border-radius:11px;font-size:12.5px;margin-bottom:12px;text-align:center;"></div>') +
+          '<form id="authForm" style="display:flex;flex-direction:column;gap:10px;">' +
+            (isReg ? '<input id="aName" placeholder="Ваше имя (например: Сергей)" autocomplete="name" style="padding:12px 14px;border-radius:12px;border:1px solid rgba(255,255,255,0.1);background:rgba(255,255,255,0.05);color:#fff;font-size:14px;outline:none;">' : '') +
+            '<input id="aUser" placeholder="' + (isReg ? '@username (например: @sergey)' : '+7..., @username или почта') + '" autocomplete="username" style="padding:12px 14px;border-radius:12px;border:1px solid rgba(255,255,255,0.1);background:rgba(255,255,255,0.05);color:#fff;font-size:14px;outline:none;">' +
+            (isReg ? '<input id="aPhone" type="tel" placeholder="+7 (999) 000-00-00" autocomplete="tel" style="padding:12px 14px;border-radius:12px;border:1px solid rgba(255,255,255,0.1);background:rgba(255,255,255,0.05);color:#fff;font-size:14px;outline:none;">' : '') +
+            (isReg ? '<input id="aEmail" type="email" placeholder="Почта (необязательно)" autocomplete="email" style="padding:12px 14px;border-radius:12px;border:1px solid rgba(255,255,255,0.1);background:rgba(255,255,255,0.05);color:#fff;font-size:14px;outline:none;">' : '') +
+            '<input id="aPass" type="password" placeholder="Пароль (от 4 символов)" autocomplete="current-password" style="padding:12px 14px;border-radius:12px;border:1px solid rgba(255,255,255,0.1);background:rgba(255,255,255,0.05);color:#fff;font-size:14px;outline:none;">' +
+            '<button id="aSubmit" type="submit" style="margin-top:4px;padding:13px;border-radius:12px;border:none;background:linear-gradient(135deg,#6c5ce7,#3b82f6);color:#fff;font-size:15px;font-weight:700;cursor:pointer;">' + (isReg ? 'Зарегистрироваться' : 'Войти в Looma') + '</button>' +
+          '</form>' +
+          '<div style="text-align:center;margin-top:14px;">' +
+            '<button id="aSwitch" type="button" style="background:none;border:none;color:#60a5fa;font-size:13px;font-weight:600;cursor:pointer;">' + (isReg ? 'Уже есть аккаунт? Войти' : 'Нет аккаунта? Зарегистрироваться') + '</button>' +
+          '</div>' +
+        '</div>';
+
+      const uInp = $('aUser');
+      const pInp = $('aPhone');
+
+      /* Автоматическая подстановка @ и +7 при вводе */
+      if (uInp) {
+        uInp.addEventListener('input', () => {
+          let v = uInp.value;
+          if (!v) return;
+          if (isReg) {
+            v = v.replace(/\s+/g, '');
+            if (!v.startsWith('@')) uInp.value = '@' + v.replace(/^@+/, '');
+          } else {
+            const first = v.charAt(0);
+            if ((first === '8' || first === '9') && !v.includes('@')) {
+              const digits = v.split('').filter(ch => ch >= '0' && ch <= '9').join('');
+              if (digits.startsWith('8')) uInp.value = '+7' + digits.slice(1);
+              else if (digits.startsWith('9')) uInp.value = '+7' + digits;
+            } else if (((first >= 'a' && first <= 'z') || (first >= 'A' && first <= 'Z')) && !v.includes('@')) {
+              uInp.value = '@' + v;
+            }
+          }
+        });
+      }
+
+      if (pInp) {
+        pInp.addEventListener('focus', () => {
+          if (!pInp.value) pInp.value = '+7';
+        });
+        pInp.addEventListener('input', () => {
+          let v = pInp.value;
+          if (!v) return;
+          const digits = v.split('').filter(ch => ch >= '0' && ch <= '9').join('');
+          if (digits.startsWith('8')) pInp.value = '+7' + digits.slice(1);
+          else if (digits.startsWith('7')) pInp.value = '+' + digits;
+          else if (digits.startsWith('9')) pInp.value = '+7' + digits;
+        });
+      }
+
+      $('aSwitch').onclick = () => {
+        notice = '';
+        mode = isReg ? 'login' : 'signup';
+        render();
+      };
+
+      $('authForm').onsubmit = async e => {
+        e.preventDefault();
+        const errBox = $('authErr');
+        const btn = $('aSubmit');
+        errBox.style.display = 'none';
+        btn.disabled = true;
+        btn.textContent = isReg ? 'Создаём аккаунт…' : 'Входим…';
+        try {
+          let res;
+          if (isReg) {
+            res = await App.api.signup({
+              name: $('aName').value,
+              username: $('aUser').value,
+              phone: $('aPhone').value,
+              email: $('aEmail').value,
+              password: $('aPass').value
+            });
+          } else {
+            res = await App.api.login($('aUser').value, $('aPass').value);
+          }
+          ov.style.display = 'none';
+          if (App.onAuthed) App.onAuthed(res.user);
+        } catch (err) {
+          errBox.textContent = err.message || 'Ошибка входа';
+          errBox.style.display = 'block';
+          btn.disabled = false;
+          btn.textContent = isReg ? 'Зарегистрироваться' : 'Войти в Looma';
+        }
+      };
+    }
+
+    render();
   }
 
-  function hide() {
-    hideSplash();
-    const ov = $('authOverlay');
-    if (ov) ov.style.display = 'none';
-  }
-
-  return { show, hide, setMode };
+  return { show };
 })();
