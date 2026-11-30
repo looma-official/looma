@@ -1,3 +1,4 @@
+/* ================= components/settings.js — Complete Clean Version ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -71,7 +72,6 @@ App.components.settings = (() => {
   try { savedTheme = localStorage.getItem(THEME_KEY) || 'dark'; } catch (e) {}
   applyThemeMode(savedTheme !== 'light');
 
-  /* Универсальное сжатие фото для всех телефонов (Android / iPhone) через ObjectURL */
   function compressAva(file, cb, onErr) {
     const url = URL.createObjectURL(file);
     const img = new Image();
@@ -163,13 +163,13 @@ App.components.settings = (() => {
     const backBtn = mk('button', 'iconbtn');
     backBtn.innerHTML = icon('back');
     backBtn.onclick = () => { isEditingProfile = false; close(); };
-const h2 = mk('h2');
-h2.textContent = en ? 'Looma Settings' : 'Настройки Looma';
-shead.append(backBtn, h2);
+    const h2 = mk('h2');
+    h2.textContent = en ? 'Looma Settings' : 'Настройки Looma';
+    shead.append(backBtn, h2);
+
 const sbody = mk('div', 'sbody');
 const profCard = mk('div', 'lm-card lm-card-pad');
 const profTop = mk('div', '', 'display:flex;align-items:center;gap:14px;');
-/* Контейнер аватарки с прозрачным input поверх — 100% открытие галереи на Android и iPhone */
 const avaWrap = mk('div', '', 'position:relative;width:60px;height:60px;border-radius:50%;flex-shrink:0;overflow:hidden;cursor:pointer;');
 const avaBox = mk('div', 'avatar g2 a60', 'width:100%;height:100%;' + (realAva
 ? 'background-image:url(' + realAva + ');background-size:cover;background-position:center;color:transparent;'
@@ -195,7 +195,7 @@ App.utils.toast(err.message || 'Ошибка загрузки аватарки')
 }
 open();
 }, () => {
-App.utils.toast(en ? 'Unsupported image format' : 'Не удалось обработать это фото (попробуйте JPG или PNG)');
+App.utils.toast(en ? 'Unsupported image format' : 'Не удалось обработать фото');
 });
 };
 avaWrap.append(avaBox, avaInp);
@@ -232,7 +232,7 @@ const formBox = mk('div', '', 'display:flex;flex-direction:column;gap:10px;margi
 const inpStyle = 'padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:rgba(128,128,128,0.1);color:inherit;font-size:14px;';
 const inName = mk('input', '', inpStyle); inName.value = realName; inName.placeholder = en ? 'Your name' : 'Ваше имя';
 const inUser = mk('input', '', inpStyle); inUser.value = realUser; inUser.placeholder = '@username';
-const inEmail = mk('input', '', inpStyle); inEmail.type = 'email'; inEmail.value = realEmail; inEmail.placeholder = en ? 'Email (for login)' : 'Почта (email для входа)';
+const inEmail = mk('input', '', inpStyle); inEmail.type = 'email'; inEmail.value = realEmail; inEmail.placeholder = en ? 'Email' : 'Почта (email)';
 const inBio = mk('input', '', inpStyle); inBio.value = realBio; inBio.placeholder = en ? 'Bio' : 'О себе';
 const btnRow = mk('div', '', 'display:flex;gap:8px;justify-content:flex-end;');
 const cancelB = mk('button', '', 'padding:8px 14px;border-radius:10px;border:1px solid var(--border);background:transparent;color:var(--grey);cursor:pointer;font-weight:600;');
@@ -328,3 +328,28 @@ sbody.append(profCard, secLbl, mainCard, accCard, accActionsCard);
 root.append(shead, sbody);
 p.append(root);
 }
+function close() {
+const p = $('chatpane');
+if (!p) return;
+const finish = () => {
+const en = getLang() === 'en';
+p.innerHTML = '';
+const wel = mk('div', '', 'display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;width:100%;gap:16px;text-align:center;padding:24px;box-sizing:border-box;');
+wel.id = 'welcome';
+const ball = mk('div', 'ball', 'width:92px;height:92px;border-radius:50%;background:linear-gradient(135deg,#00e5ff,#6c47ff,#ff4fd8);display:flex;align-items:center;justify-content:center;box-shadow:0 16px 40px rgba(108,71,255,0.35);color:#fff;');
+ball.innerHTML = icon('logo', 'lg');
+const txt = mk('p', '', 'font-size:15px;font-weight:500;color:var(--grey,#8e95a5);margin:0;');
+txt.id = 'welcomeText';
+txt.textContent = en ? 'Select a chat to start messaging in Looma' : 'Выберите чат, чтобы начать общение в Looma';
+wel.append(ball, txt);
+p.append(wel);
+};
+if (App.animations && App.animations.slideClosePane) {
+App.animations.slideClosePane(finish);
+} else {
+p.classList.remove('open');
+finish();
+}
+}
+return { open, close };
+})();
