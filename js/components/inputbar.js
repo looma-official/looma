@@ -1,4 +1,4 @@
-/* ================= components/inputbar.js — Fixed Emoji/Sticker Grid (.at(0)) + Mobile Voice ================= */
+/* ================= components/inputbar.js — Clean Temp-to-Real Bubble Sync + Mobile Voice ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -191,7 +191,7 @@ App.components.inputbar = (() => {
     App.store.setReplyTo(null);
     hideReplyBar();
 
-    const tempMid = 'temp_' + Date.now();
+    const tempMid = 'temp_' + Date.now() + '_' + Math.floor(Math.random() * 999);
     const optimistic = Object.assign({}, payload, {
       id: tempMid,
       mid: tempMid,
@@ -206,29 +206,36 @@ App.components.inputbar = (() => {
     try {
       const saved = await App.store.sendMessage(chat.id, payload);
       if (saved && saved.mid) {
+        if (payload.data && !saved.data) saved.data = payload.data;
+        const alreadyPolled = document.querySelector('#msgsInner .msg[data-mid="' + saved.mid + '"]');
+        const tempEl = document.querySelector('#msgsInner .msg[data-mid="' + tempMid + '"]');
+        if (alreadyPolled && tempEl) {
+          tempEl.remove();
+        } else if (tempEl) {
+          tempEl.dataset.mid = saved.mid;
+        }
         optimistic.id = saved.id;
         optimistic.mid = saved.mid;
-        const tempEl = document.querySelector('.msg[data-mid="' + tempMid + '"]');
-        if (tempEl) tempEl.dataset.mid = saved.mid;
       }
       App.components.chatlist.render(App.store.state.filter);
     } catch (e) {
-      App.utils.toast('Ошибка отправки: ' + e.message);
+      const tempEl = document.querySelector('#msgsInner .msg[data-mid="' + tempMid + '"]');
+      if (tempEl) tempEl.remove();
+      App.utils.toast('Ошибка отправки: ' + (e.message || 'проверьте сеть'));
     }
   }
 
   function buildEmojiPicker() {
-    const tabs = document.querySelector('#emojipick .etabs');
-    const grid = document.querySelector('#emojipick .egrid');
-    const packs = (App.data && App.data.stickerPacks) || [];
-    if (!tabs || !grid || !packs.length) return;
-
-    packs.forEach((pack, i) => {
-      const t = document.createElement('button');
-      t.type = 'button';
-      t.textContent = (pack.emojis && pack.emojis.at(0)) || '😀';
-      t.title = pack.name || '';
-      if (i === 0) t.classList.add('on');
+const tabs = document.querySelector('#emojipick .etabs');
+const grid = document.querySelector('#emojipick .egrid');
+const packs = (App.data && App.data.stickerPacks) || [];
+if (!tabs || !grid || !packs.length) return;
+packs.forEach((pack, i) => {
+const t = document.createElement('button');
+t.type = 'button';
+t.textContent = (pack.emojis && pack.emojis.at(0)) || '😀';
+t.title = pack.name || '';
+if (i === 0) t.classList.add('on');
 t.addEventListener('click', e => {
 e.stopPropagation();
 tabs.querySelectorAll('button').forEach(x => x.classList.remove('on'));
