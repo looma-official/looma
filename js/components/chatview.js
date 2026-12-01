@@ -1,4 +1,4 @@
-/* ================= components/chatview.js — Clean Horizontal Menus + Real Dates ================= */
+/* ================= components/chatview.js — Reference-Style Crisp Horizontal Menus ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -34,12 +34,57 @@ App.components.chatview = (() => {
       : (d.getDate() + ' ' + monthsRu[d.getMonth()]);
   }
 
-  function createPopupMenu(itemsHtml) {
+  function createPopupMenu(items) {
     closeMenu();
     menuOpenedAt = Date.now();
+    const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+    const bg = isLight ? 'rgba(255, 255, 255, 0.98)' : 'rgba(22, 25, 38, 0.97)';
+    const fg = isLight ? '#111827' : '#f3f4f6';
+    const brd = isLight ? 'rgba(0, 0, 0, 0.1)' : 'rgba(255, 255, 255, 0.1)';
+
     const wrap = document.createElement('div');
     wrap.className = 'lm-popup-menu';
-    wrap.innerHTML = itemsHtml;
+    wrap.style.cssText =
+      'position:fixed !important;z-index:999999 !important;min-width:225px !important;max-width:280px !important;' +
+      'background:' + bg + ' !important;backdrop-filter:blur(18px) !important;-webkit-backdrop-filter:blur(18px) !important;' +
+      'color:' + fg + ' !important;border:1px solid ' + brd + ' !important;border-radius:16px !important;' +
+      'padding:6px !important;box-shadow:0 20px 48px rgba(0,0,0,0.55) !important;' +
+      'display:flex !important;flex-direction:column !important;gap:2px !important;' +
+      'opacity:1 !important;visibility:visible !important;pointer-events:auto !important;box-sizing:border-box !important;';
+
+    items.forEach(item => {
+      if (item.sep) {
+        const hr = document.createElement('div');
+        hr.style.cssText = 'height:1px !important;background:' + brd + ' !important;margin:4px 8px !important;flex-shrink:0 !important;';
+        wrap.appendChild(hr);
+        return;
+      }
+      const btn = document.createElement('div');
+      btn.setAttribute('role', 'button');
+      btn.dataset.a = item.a;
+      const isDanger = !!item.danger;
+      const badgeBg = isDanger ? 'rgba(239, 68, 68, 0.16)' : (item.bg || 'rgba(124, 77, 255, 0.16)');
+      const badgeColor = isDanger ? '#f87171' : (item.color || 'var(--accent, #8b5cf6)');
+
+      btn.style.cssText =
+        'display:flex !important;flex-direction:row !important;align-items:center !important;justify-content:flex-start !important;' +
+        'gap:11px !important;width:100% !important;padding:7px 10px !important;margin:0 !important;' +
+        'border-radius:11px !important;background:transparent !important;color:' + (isDanger ? '#f87171' : fg) + ' !important;' +
+        'font-size:13.5px !important;font-weight:600 !important;line-height:1.2 !important;' +
+        'white-space:nowrap !important;cursor:pointer !important;box-sizing:border-box !important;user-select:none !important;' +
+        'transition:background 0.15s ease !important;';
+
+      btn.innerHTML =
+        '<span style="width:28px;height:28px;border-radius:8px;background:' + badgeBg + ';color:' + badgeColor + ';display:flex;align-items:center;justify-content:center;flex-shrink:0;">' +
+          icon(item.icon, 'sm') +
+        '</span>' +
+        '<span style="flex:1;overflow:hidden;text-overflow:ellipsis;">' + esc(item.label) + '</span>';
+
+      btn.onmouseenter = () => { btn.style.background = isDanger ? 'rgba(239,68,68,0.12)' : (isLight ? 'rgba(0,0,0,0.05)' : 'rgba(255,255,255,0.07)'); };
+      btn.onmouseleave = () => { btn.style.background = 'transparent'; };
+      wrap.appendChild(btn);
+    });
+
     return wrap;
   }
 
@@ -164,101 +209,91 @@ App.components.chatview = (() => {
     }
     if ($('rsClose')) $('rsClose').addEventListener('click', () => App.components.inputbar.clearReply());
 
-    renderMessages(chat);
-    App.components.inputbar.mount($('inputbar'), chat);
-    App.store.clearUnread(chat.id);
-    chat.unread = 0;
-    App.components.chatlist.render(App.store.state.filter);
-
-    startPoll(chat);
-    App.store.loadMessages(chat.id).then(() => {
-      if (App.store.state.activeId === chat.id) renderMessages(chat);
-    }).catch(() => {});
-  }
-
-  function startPoll(chat) {
-    stopPoll();
-    const tick = async () => {
-      if (App.store.state.activeId !== chat.id) { stopPoll(); return; }
-      try {
-        const d = await App.api.messages(chat.id, 0);
-        const serverMsgs = (d && d.messages) || [];
-        const inner = $('msgsInner');
-        if (!inner) return;
-
-        const validIds = new Set(serverMsgs.map(m => m.mid || m.id).filter(Boolean));
-        let changed = false;
-        inner.querySelectorAll('.msg[data-mid]').forEach(el => {
-          const domMid = el.dataset.mid;
-          if (domMid && !domMid.startsWith('temp_') && !validIds.has(domMid)) {
-            removeBubbleAnimated(el);
-            const list = App.store.getMessages(chat.id);
-            const idx = list.findIndex(x => (x.mid || x.id) === domMid);
-            if (idx >= 0) list.splice(idx, 1);
-            changed = true;
-          }
-        });
-
-        App.store.mergeMessages(chat.id, serverMsgs);
-        for (const m of serverMsgs) {
-          const mid = m.mid || m.id;
-          if (mid && !inner.querySelector('.msg[data-mid="' + mid + '"]')) {
-            appendMessage(chat, m);
-            changed = true;
-          }
-        }
-
-        if (changed) {
-          App.store.clearUnread(chat.id);
-          chat.unread = 0;
-          App.components.chatlist.render(App.store.state.filter);
-        }
-
-        const ty = await App.api.getTyping(chat.id);
-        renderTyping(chat, (ty && ty.typing) || []);
-      } catch (e) {}
-    };
-    pollTimer = setInterval(tick, 1500);
-  }
-
-  function renderTyping(chat, typing) {
-    const s = $('cstatus');
-    const en = isEn();
-    if (!s || App.store.state.activeId !== chat.id) return;
-    if (typing.length) {
-      const names = typing.map(t => (t.name || '').split(' ').slice(0, 1).join(''));
-      s.textContent = en ? (names + ' is typing...') : (names + ' печатает...');
-      s.classList.add('typing');
-    } else {
-      s.textContent = chat.status || chat.subtitle || '';
-      s.classList.remove('typing');
-    }
-  }
-
-  function headerMenu(e, chat) {
-    const en = isEn();
-    const isSaved = chat.id.startsWith('c_saved_');
-    const isGroup = chat.type === 'group' && !isSaved;
-    const isChannel = chat.type === 'channel';
-    const isDm = chat.type === 'dm';
-
-    let delButtonsHtml = '';
-    if (isDm) {
-      delButtonsHtml =
-'' + icon('close') + '' + (en ? 'Delete chat for me' : 'Удалить чат у себя') + '' +
-'' + icon('close') + '' + (en ? 'Delete chat for both' : 'Удалить чат у обоих') + '';
-} else if (isGroup) {
-delButtonsHtml =
-'' + icon('close') + '' + (en ? 'Delete group' : 'Удалить группу') + '';
-} else if (isChannel) {
-delButtonsHtml =
-'' + icon('close') + '' + (en ? 'Delete channel' : 'Удалить канал') + '';
+renderMessages(chat);
+App.components.inputbar.mount($('inputbar'), chat);
+App.store.clearUnread(chat.id);
+chat.unread = 0;
+App.components.chatlist.render(App.store.state.filter);
+startPoll(chat);
+App.store.loadMessages(chat.id).then(() => {
+if (App.store.state.activeId === chat.id) renderMessages(chat);
+}).catch(() => {});
 }
-const menu = createPopupMenu(
-'' + icon('search') + '' + (en ? 'Info & Members' : (isChannel ? 'Инфо о канале' : (isGroup ? 'Инфо и участники' : 'Профиль и медиа'))) + '' +
-'' + icon('mute') + '' + (chat.muted ? (en ? 'Unmute' : 'Включить звук') : (en ? 'Mute' : 'Без звука')) + '' +
-delButtonsHtml
-);
+function startPoll(chat) {
+stopPoll();
+const tick = async () => {
+if (App.store.state.activeId !== chat.id) { stopPoll(); return; }
+try {
+const d = await App.api.messages(chat.id, 0);
+const serverMsgs = (d && d.messages) || [];
+const inner = $('msgsInner');
+if (!inner) return;
+const validIds = new Set(serverMsgs.map(m => m.mid || m.id).filter(Boolean));
+let changed = false;
+inner.querySelectorAll('.msg[data-mid]').forEach(el => {
+const domMid = el.dataset.mid;
+if (domMid && !domMid.startsWith('temp_') && !validIds.has(domMid)) {
+removeBubbleAnimated(el);
+const list = App.store.getMessages(chat.id);
+const idx = list.findIndex(x => (x.mid || x.id) === domMid);
+if (idx >= 0) list.splice(idx, 1);
+changed = true;
+}
+});
+App.store.mergeMessages(chat.id, serverMsgs);
+for (const m of serverMsgs) {
+const mid = m.mid || m.id;
+if (mid && !inner.querySelector('.msg[data-mid="' + mid + '"]')) {
+appendMessage(chat, m);
+changed = true;
+}
+}
+if (changed) {
+App.store.clearUnread(chat.id);
+chat.unread = 0;
+App.components.chatlist.render(App.store.state.filter);
+}
+const ty = await App.api.getTyping(chat.id);
+renderTyping(chat, (ty && ty.typing) || []);
+} catch (e) {}
+};
+pollTimer = setInterval(tick, 1500);
+}
+function renderTyping(chat, typing) {
+const s = $('cstatus');
+const en = isEn();
+if (!s || App.store.state.activeId !== chat.id) return;
+if (typing.length) {
+const names = typing.map(t => (t.name || '').split(' ').slice(0, 1).join(''));
+s.textContent = en ? (names + ' is typing...') : (names + ' печатает...');
+s.classList.add('typing');
+} else {
+s.textContent = chat.status || chat.subtitle || '';
+s.classList.remove('typing');
+}
+}
+function headerMenu(e, chat) {
+const en = isEn();
+const isSaved = chat.id.startsWith('c_saved_');
+const isGroup = chat.type === 'group' && !isSaved;
+const isChannel = chat.type === 'channel';
+const isDm = chat.type === 'dm';
+const items = [
+{ a: 'info', icon: 'search', bg: 'rgba(59,130,246,0.18)', color: '#60a5fa', label: en ? 'Info & Members' : (isChannel ? 'Инфо о канале' : (isGroup ? 'Инфо и участники' : 'Профиль и медиа')) },
+{ a: 'mute', icon: 'mute', bg: 'rgba(245,158,11,0.18)', color: '#fbbf24', label: chat.muted ? (en ? 'Unmute' : 'Включить звук') : (en ? 'Mute' : 'Без звука') }
+];
+if (isDm) {
+items.push({ sep: true });
+items.push({ a: 'del_me', icon: 'close', danger: true, label: en ? 'Delete chat for me' : 'Удалить чат у себя' });
+items.push({ a: 'del_all', icon: 'close', danger: true, label: en ? 'Delete chat for both' : 'Удалить чат у обоих' });
+} else if (isGroup) {
+items.push({ sep: true });
+items.push({ a: 'del_group', icon: 'close', danger: true, label: en ? 'Delete group' : 'Удалить группу' });
+} else if (isChannel) {
+items.push({ sep: true });
+items.push({ a: 'del_channel', icon: 'close', danger: true, label: en ? 'Delete channel' : 'Удалить канал' });
+}
+const menu = createPopupMenu(items);
 const btnEl = e.currentTarget || $('hMore');
 const r = btnEl ? btnEl.getBoundingClientRect() : { bottom: 56, right: window.innerWidth - 16 };
 menu.style.top = (r.bottom + 8) + 'px';
@@ -266,7 +301,7 @@ menu.style.right = Math.max(12, window.innerWidth - r.right) + 'px';
 document.body.appendChild(menu);
 menu.addEventListener('click', async ev => {
 ev.stopPropagation();
-const btn = ev.target.closest('button');
+const btn = ev.target.closest('[data-a]');
 const a = btn && btn.dataset.a;
 closeMenu();
 if (!a) return;
@@ -369,19 +404,25 @@ const canCopy = m.kind === 'text' && m.text;
 const own = m.from === (App.me && App.me.username) || m.out;
 const isChanAdmin = chat.type === 'channel' && chat.canPost;
 const canDeleteForAll = own || isChanAdmin;
-const menu = createPopupMenu(
-'' + icon('back') + '' + (en ? 'Reply' : 'Ответить') + '' +
-'' + icon('send') + '' + (en ? 'Forward' : 'Переслать') + '' +
-(canCopy ? '' + icon('check') + '' + (en ? 'Copy text' : 'Копировать') + '' : '') +
-'' + icon('close') + '' + (en ? 'Delete for me' : 'Удалить у себя') + '' +
-(canDeleteForAll ? '' + icon('close') + '' + (en ? 'Delete for everyone' : 'Удалить у всех') + '' : '')
-);
-menu.style.left = Math.min(e.clientX, window.innerWidth - 225) + 'px';
-menu.style.top = Math.min(e.clientY, window.innerHeight - 255) + 'px';
+const items = [
+{ a: 'reply', icon: 'back', bg: 'rgba(59,130,246,0.18)', color: '#60a5fa', label: en ? 'Reply' : 'Ответить' },
+{ a: 'forward', icon: 'send', bg: 'rgba(139,92,246,0.18)', color: '#a78bfa', label: en ? 'Forward' : 'Переслать' }
+];
+if (canCopy) {
+items.push({ a: 'copy', icon: 'check', bg: 'rgba(16,185,129,0.18)', color: '#34d399', label: en ? 'Copy text' : 'Копировать' });
+}
+items.push({ sep: true });
+items.push({ a: 'del_me', icon: 'close', danger: true, label: en ? 'Delete for me' : 'Удалить у себя' });
+if (canDeleteForAll) {
+items.push({ a: 'del_all', icon: 'close', danger: true, label: en ? 'Delete for everyone' : 'Удалить у всех' });
+}
+const menu = createPopupMenu(items);
+menu.style.left = Math.min(e.clientX, window.innerWidth - 235) + 'px';
+menu.style.top = Math.min(e.clientY, window.innerHeight - 265) + 'px';
 document.body.appendChild(menu);
 menu.addEventListener('click', async ev => {
 ev.stopPropagation();
-const btn = ev.target.closest('button');
+const btn = ev.target.closest('[data-a]');
 closeMenu();
 if (!btn) return;
 const a = btn.dataset.a;
