@@ -34,37 +34,38 @@
     @keyframes loomaPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
 
     .iconbtn svg { width: 20px; height: 20px; display: block; pointer-events: none; }
-    #welcome .ball svg { width: 42px; height: 42px; }
+    #newChatBtn { display: flex !important; align-items: center !important; justify-content: center !important; color: #ffffff !important; }
+    #newChatBtn svg { width: 20px !important; height: 20px !important; stroke: #ffffff !important; }
+    #welcome .ball { display: flex !important; align-items: center !important; justify-content: center !important; color: #ffffff !important; }
+    #welcome .ball svg { width: 44px !important; height: 44px !important; stroke: #ffffff !important; }
 
-    /* 1. Лупа строго внутри строки поиска слева + белый карандаш в синей кнопке */
+    /* Поиск */
     #searchwrap { position: relative !important; display: flex !important; align-items: center !important; flex: 1 !important; }
     #sIcon { position: absolute !important; left: 12px !important; top: 50% !important; transform: translateY(-50%) !important; display: flex !important; pointer-events: none !important; color: var(--grey, #8e95a5) !important; z-index: 2 !important; }
     #sIcon svg { width: 16px !important; height: 16px !important; }
     #searchwrap #search { padding-left: 36px !important; width: 100% !important; }
-    #newChatBtn { display: flex !important; align-items: center !important; justify-content: center !important; color: #ffffff !important; }
-    #newChatBtn svg { width: 20px !important; height: 20px !important; stroke: #ffffff !important; }
 
-    /* 2. Строгое компактное меню в 1 строку (иконка слева + текст справа) */
-    .lm-popup-menu, .ctxmenu {
-      position: fixed !important; z-index: 999999 !important; width: auto !important; min-width: 205px !important; max-width: 265px !important;
+    /* Строгое компактное меню в 1 строку (иконка слева + текст справа) */
+    html body .lm-popup-menu, html body .ctxmenu {
+      position: fixed !important; z-index: 999999 !important; width: auto !important; min-width: 210px !important; max-width: 270px !important;
       height: auto !important; background: rgba(24, 28, 44, 0.97) !important; backdrop-filter: blur(16px) !important; -webkit-backdrop-filter: blur(16px) !important;
       color: #f3f4f6 !important; border: 1px solid rgba(255, 255, 255, 0.13) !important; border-radius: 14px !important; padding: 6px !important;
       box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55) !important; display: flex !important; flex-direction: column !important; gap: 2px !important;
       opacity: 1 !important; visibility: visible !important; pointer-events: auto !important;
     }
-    [data-theme="light"] .lm-popup-menu, [data-theme="light"] .ctxmenu { background: rgba(255, 255, 255, 0.98) !important; color: #111827 !important; }
-    .lm-popup-menu button, .ctxmenu button {
+    html[data-theme="light"] body .lm-popup-menu, html[data-theme="light"] body .ctxmenu { background: rgba(255, 255, 255, 0.98) !important; color: #111827 !important; }
+    html body .lm-popup-menu button, html body .ctxmenu button {
       display: flex !important; flex-direction: row !important; align-items: center !important; justify-content: flex-start !important; gap: 10px !important;
       width: 100% !important; height: 36px !important; min-height: 36px !important; padding: 0 12px !important; margin: 0 !important;
       border: none !important; border-radius: 9px !important; background: transparent !important; color: inherit !important;
       font-size: 13.5px !important; font-weight: 500 !important; line-height: 1 !important; white-space: nowrap !important; cursor: pointer !important;
     }
-    .lm-popup-menu button:hover, .ctxmenu button:hover { background: rgba(255, 255, 255, 0.09) !important; }
-    .lm-popup-menu button.danger, .ctxmenu button.danger { color: #f87171 !important; }
-    .lm-popup-menu button svg, .ctxmenu button svg { width: 17px !important; height: 17px !important; min-width: 17px !important; flex-shrink: 0 !important; display: block !important; }
-    .lm-popup-menu hr, .ctxmenu hr { border: none !important; border-top: 1px solid rgba(255, 255, 255, 0.1) !important; margin: 4px 6px !important; height: 0 !important; }
+    html body .lm-popup-menu button:hover, html body .ctxmenu button:hover { background: rgba(255, 255, 255, 0.09) !important; }
+    html body .lm-popup-menu button.danger, html body .ctxmenu button.danger { color: #f87171 !important; }
+    html body .lm-popup-menu button svg, html body .ctxmenu button svg { width: 17px !important; height: 17px !important; min-width: 17px !important; flex-shrink: 0 !important; display: block !important; color: inherit !important; }
+    html body .lm-popup-menu hr, html body .ctxmenu hr { border: none !important; border-top: 1px solid rgba(255, 255, 255, 0.1) !important; margin: 4px 6px !important; height: 0 !important; }
 
-    /* 3. Карточки в списке чатов и в «НАЙДЕННЫЕ ЛЮДИ» */
+    /* Карточки в списке чатов и в «НАЙДЕННЫЕ ЛЮДИ» */
     .chat { border: 1px solid rgba(255, 255, 255, 0.1) !important; border-radius: 14px !important; margin: 4px 8px !important; display: flex !important; flex-direction: row !important; align-items: center !important; gap: 12px !important; padding: 10px 12px !important; }
     .chat:hover, .chat.active { border-color: var(--accent, #7c4dff) !important; }
     .chat .info { display: flex !important; flex-direction: column !important; justify-content: center !important; gap: 2px !important; flex: 1 !important; min-width: 0 !important; }
@@ -109,9 +110,7 @@
     <symbol id="icon-attach" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></symbol>
     <symbol id="icon-emoji" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></symbol>
     <symbol id="icon-mic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></symbol>
-    <symbol id="icon-send" viewBox="0 0 24 24" fill="currentColor"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></symbol>
-    <symbol id="icon-pin" viewBox="0 0 24 24" fill="currentColor"><path d="M16 12V4h1V2H7v2h1v8l-2 2v2h5.2v6h1.6v-6H18v-2l-2-2z"/></symbol>
- <div id="app">
+<div id="app">
     <aside id="sidebar">
       <div id="searchbar">
         <button id="menuBtn" class="iconbtn" title="Меню Looma"></button>
@@ -135,7 +134,7 @@
   <div id="overlay"></div>
   <div id="modalback"></div>
 
-   <script>
+  <script>
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.getRegistrations().then(regs => regs.forEach(r => r.unregister()));
     }
@@ -157,7 +156,6 @@
         'js/data/stickers.js',
         'js/store.js',
         'js/components/auth.js',
-        'js/drawer.js',
         'js/components/newchat.js',
         'js/components/chatlist.js',
         'js/components/bubbles.js',
@@ -178,4 +176,3 @@
   </script>
 </body>
 </html>
-
