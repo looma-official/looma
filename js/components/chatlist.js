@@ -8,6 +8,7 @@ App.components.chatlist = (() => {
   let globalRooms = [];
   let searchTimer = null;
   let searchBound = false;
+  let lastRenderSig = '';
 
   function isEn() { return localStorage.getItem('looma_lang') === 'en'; }
 
@@ -74,6 +75,7 @@ App.components.chatlist = (() => {
     });
     setTimeout(() => {
       rowEl.remove();
+      lastRenderSig = '';
       if (cb) cb();
     }, 350);
   }
@@ -81,7 +83,6 @@ App.components.chatlist = (() => {
   function rowMenu(e, chat, rowEl) {
     e.preventDefault();
     e.stopPropagation();
-    App.components.chatview.closeMenu();
     const en = isEn();
     const isSaved = chat.id.startsWith('c_saved_');
     const isGroup = chat.type === 'group' && !isSaved;
@@ -91,21 +92,20 @@ App.components.chatlist = (() => {
     let delHtml = '';
     if (isDm) {
       delHtml =
-        '<hr><button data-a="del_me" class="danger">' + icon('close') + (en ? 'Delete for me' : 'Удалить чат у себя') + '</button>' +
-        '<button data-a="del_all" class="danger">' + icon('close') + (en ? 'Delete for both' : 'Удалить чат у обоих') + '</button>';
+        '<hr><button data-a="del_me" class="danger">' + icon('close') + '<span>' + (en ? 'Delete for me' : 'Удалить чат у себя') + '</span></button>' +
+        '<button data-a="del_all" class="danger">' + icon('close') + '<span>' + (en ? 'Delete for both' : 'Удалить чат у обоих') + '</span></button>';
     } else if (isGroup) {
-      delHtml = '<hr><button data-a="del_group" class="danger">' + icon('close') + (en ? 'Delete group' : 'Удалить группу') + '</button>';
+      delHtml = '<hr><button data-a="del_group" class="danger">' + icon('close') + '<span>' + (en ? 'Delete group' : 'Удалить группу') + '</span></button>';
     } else if (isChannel) {
-      delHtml = '<hr><button data-a="del_channel" class="danger">' + icon('close') + (en ? 'Delete channel' : 'Удалить канал') + '</button>';
+      delHtml = '<hr><button data-a="del_channel" class="danger">' + icon('close') + '<span>' + (en ? 'Delete channel' : 'Удалить канал') + '</span></button>';
     }
 
-    const menu = App.utils.el(
-      '<div class="ctxmenu open" style="position:fixed !important;z-index:99999 !important;display:flex !important;flex-direction:column !important;opacity:1 !important;visibility:visible !important;pointer-events:auto !important;">' +
-        '<button data-a="pin">' + icon('pin') + (chat.pinned ? (en ? 'Unpin' : 'Открепить') : (en ? 'Pin to top' : 'Закрепить')) + '</button>' +
-        '<button data-a="mute">' + icon('mute') + (chat.muted ? (en ? 'Unmute' : 'Включить звук') : (en ? 'Mute' : 'Без звука')) + '</button>' +
-        '<button data-a="read">' + icon('check-double') + (en ? 'Mark as read' : 'Прочитано') + '</button>' +
-        delHtml +
-      '</div>');
+    const menu = App.components.chatview.createPopupMenu(
+      '<button data-a="pin">' + icon('pin') + '<span>' + (chat.pinned ? (en ? 'Unpin' : 'Открепить') : (en ? 'Pin to top' : 'Закрепить')) + '</span></button>' +
+      '<button data-a="mute">' + icon('mute') + '<span>' + (chat.muted ? (en ? 'Unmute' : 'Включить звук') : (en ? 'Mute' : 'Без звука')) + '</span></button>' +
+      '<button data-a="read">' + icon('check-double') + '<span>' + (en ? 'Mark as read' : 'Прочитано') + '</span></button>' +
+      delHtml
+    );
     menu.style.left = Math.min(e.clientX, window.innerWidth - 215) + 'px';
     menu.style.top = Math.min(e.clientY, window.innerHeight - 230) + 'px';
     document.body.appendChild(menu);
@@ -114,7 +114,7 @@ App.components.chatlist = (() => {
       ev.stopPropagation();
       const a = ev.target.closest('button') && ev.target.closest('button').dataset.a;
       App.components.chatview.closeMenu();
-      const done = () => render(App.store.state.filter);
+      const done = () => { lastRenderSig = ''; render(App.store.state.filter); };
       if (a === 'pin') App.store.togglePin(chat.id).then(done);
       else if (a === 'mute') App.store.toggleMute(chat.id).then(done);
       else if (a === 'read') App.store.clearUnread(chat.id).then(done);
@@ -161,6 +161,7 @@ App.components.chatlist = (() => {
         const res = await App.api.userSearch(trimmed);
         globalUsers = (res && res.users) || [];
         globalRooms = (res && res.rooms) || [];
+        lastRenderSig = '';
         render(App.store.state.filter);
       } catch (err) {}
     }, 180);
@@ -173,9 +174,21 @@ App.components.chatlist = (() => {
     searchBound = true;
     inp.addEventListener('input', e => {
       const val = e.target.value;
+      lastRenderSig = '';
       render(val);
       triggerGlobalSearch(val);
     });
+  }
+
+  function buildSignature(q, chats) {
+    const activeId = App.store.state.activeId || '';
+    const tab = App.store.state.tab || 'all';
+    const chatPart = chats.map(c => {
+      const lm = App.store.lastMessage(c);
+      return [c.id, c.name, c.avatar ? 1 : 0, c.pinned ? 1 : 0, c.muted ? 1 : 0, c.unread || 0, lm ? (lm.mid || lm.text) : '', lm ? lm.time : ''].join(':');
+    }).join('|');
+    const gPart = globalUsers.map(u => u.id).join(',') + ';' + globalRooms.map(r => r.id).join(',');
+    return [q, activeId, tab, chatPart, gPart].join('~');
   }
 
   function render(filter) {
@@ -187,7 +200,6 @@ App.components.chatlist = (() => {
     const en = isEn();
     const list = $('chatlist');
     if (!list) return;
-    list.innerHTML = '';
 
     const allMy = App.store.sortedChats();
     const chats = !q
@@ -199,6 +211,13 @@ App.components.chatlist = (() => {
             (c.subtitle || '').toLowerCase().includes(cleanQ) ||
             App.store.getMessages(c.id).some(m => (m.text || '').toLowerCase().includes(cleanQ)));
 
+    /* Если ничего в списке не поменялось — не трогаем DOM, чтобы экран не прыгал и не мигал! */
+    const sig = buildSignature(q, chats);
+    if (sig === lastRenderSig && list.children.length > 0) return;
+    lastRenderSig = sig;
+
+    list.innerHTML = '';
+
     const pinned = chats.filter(c => c.pinned), rest = chats.filter(c => !c.pinned);
     if (pinned.length) {
       list.appendChild(App.utils.el('<div class="pin-sep">' + (en ? 'Pinned' : 'Закреплённые') + '</div>'));
@@ -207,22 +226,23 @@ App.components.chatlist = (() => {
     rest.forEach(c => list.appendChild(mountRow(c)));
 
     if (q && globalUsers.length) {
-      list.appendChild(App.utils.el('<div class="pin-sep">' + (en ? 'People' : 'Найденные люди') + '</div>'));
-      globalUsers.forEach(u => {
-        const uRow = App.utils.el(
-          '<div class="chat">' +
-            avaHtml(u, 'a50') +
-            '<div class="info"><div class="top"><span class="name">' + esc(u.name) + '</span></div>' +
-            '<div class="bottom"><span class="snippet" style="color:var(--accent)">@' + esc(u.username) + '</span></div></div>' +
-          '</div>'
-        );
-        uRow.addEventListener('click', async () => {
-          try {
-            const d = await App.api.createChat({ type: 'dm', username: u.username });
-            const inp = $('search') || $('searchBox') || document.querySelector('#sidebar input');
+list.appendChild(App.utils.el('' + (en ? 'People' : 'Найденные люди') + ''));
+globalUsers.forEach(u => {
+const uRow = App.utils.el(
+'' +
+avaHtml(u, 'a50') +
+'' + esc(u.name) + '' +
+'@' + esc(u.username) + '' +
+''
+);
+uRow.addEventListener('click', async () => {
+try {
+const d = await App.api.createChat({ type: 'dm', username: u.username });
+const inp = $('search') || $('searchBox') || document.querySelector('#sidebar input');
 if (inp) inp.value = '';
 globalUsers = [];
 globalRooms = [];
+lastRenderSig = '';
 await App.store.loadChats();
 render('');
 App.components.chatview.open(d.chat.id);
@@ -252,6 +272,7 @@ const inp = $('search') || $('searchBox') || document.querySelector('#sidebar in
 if (inp) inp.value = '';
 globalUsers = [];
 globalRooms = [];
+lastRenderSig = '';
 await App.store.loadChats();
 render('');
 App.components.chatview.open(d.chat.id);
@@ -264,15 +285,23 @@ list.appendChild(rRow);
 }
 if (!chats.length && (!q || (!globalUsers.length && !globalRooms.length))) {
 if (q) {
-list.innerHTML =
-'' +
+const emptySearch = document.createElement('div');
+emptySearch.style.cssText =
+'display:flex !important;flex-direction:column !important;align-items:center !important;' +
+'justify-content:center !important;text-align:center !important;padding:44px 20px !important;' +
+'gap:10px !important;width:100% !important;box-sizing:border-box !important;';
+emptySearch.innerHTML =
 '' + icon('search') + '' +
 '' + (en ? 'Nothing found' : 'Ничего не найдено') + '' +
-'' + (en ? 'Enter at least 3 letters of @username or 4 digits of phone' : 'Введите минимум 3 буквы ника/имени или 4 цифры телефона') + '' +
-'';
+'' + (en ? 'Enter at least 3 letters of @username or 4 digits of phone' : 'Введите минимум 3 буквы ника/имени или 4 цифры телефона') + '';
+list.appendChild(emptySearch);
 } else {
-list.innerHTML =
-'' +
+const emptyHome = document.createElement('div');
+emptyHome.style.cssText =
+'display:flex !important;flex-direction:column !important;align-items:center !important;' +
+'justify-content:center !important;text-align:center !important;padding:48px 22px !important;' +
+'gap:10px !important;width:100% !important;box-sizing:border-box !important;';
+emptyHome.innerHTML =
 '' + icon('edit') + '' +
 '' + (en ? 'No chats yet' : 'Пока нет чатов') + '' +
 '' +
@@ -280,8 +309,8 @@ list.innerHTML =
 '' +
 '' +
 (en ? '+ Create Group or Channel' : '+ Создать группу или канал') +
-'' +
 '';
+list.appendChild(emptyHome);
 const btn = $('emptyCreateBtn');
 if (btn) btn.addEventListener('click', () => App.components.newchat.open());
 }
