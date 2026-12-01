@@ -1,9 +1,9 @@
-/* ================= js/app.js — Safe Store Loader + Instant Chat List ================= */
+/* ================= js/app.js — Built-in Drawer + Crisp Icons + Instant Chat Sync ================= */
 'use strict';
 window.App = window.App || {};
 
 (() => {
-  const { $, icon } = App.utils;
+  const { $, icon, initials } = App.utils;
 
   App.applyAccent = function (hex) {
     if (!hex) return;
@@ -13,14 +13,10 @@ window.App = window.App || {};
 
   App.applyLang = function () {
     const en = localStorage.getItem('looma_lang') === 'en';
-    const sb = $('searchBox') || $('searchInput') || document.querySelector('#sidebar input');
+    const sb = $('search') || $('searchBox') || document.querySelector('#sidebar input');
     if (sb) sb.placeholder = en ? 'Search by @username or phone' : 'Поиск по @username или телефону';
     const wt = $('welcomeText') || document.querySelector('#welcome p');
     if (wt) wt.textContent = en ? 'Select a chat to start messaging in Looma' : 'Выберите чат, чтобы начать общение в Looma';
-    const tabs = { all: en ? 'All' : 'Все', dm: en ? 'Direct' : 'Личные', group: en ? 'Groups' : 'Группы', channel: en ? 'Channels' : 'Каналы' };
-    document.querySelectorAll('#ftabs .ftab, .ftab').forEach(b => {
-      if (b.dataset && tabs[b.dataset.f]) b.textContent = tabs[b.dataset.f];
-    });
   };
 
   try {
@@ -31,40 +27,90 @@ window.App = window.App || {};
   let booted = false;
   let globalPoll = null;
 
+  function openBuiltInDrawer() {
+    if (App.components.drawer && typeof App.components.drawer.open === 'function') {
+      App.components.drawer.open();
+      return;
+    }
+    let back = document.getElementById('lmDrawerBack');
+    if (back) back.remove();
+
+    const en = localStorage.getItem('looma_lang') === 'en';
+    const me = App.me || {};
+    const name = me.name || 'Пользователь';
+    const uname = me.username ? ('@' + me.username) : '@user';
+    const avaStyle = me.avatar
+      ? 'background-image:url(' + me.avatar + ');background-size:cover;background-position:center;color:transparent;'
+      : 'background:linear-gradient(135deg,#10b981,#6c5ce7);color:#fff;';
+
+    back = document.createElement('div');
+    back.id = 'lmDrawerBack';
+    back.style.cssText = 'position:fixed;inset:0;z-index:99990;background:rgba(0,0,0,0.55);backdrop-filter:blur(4px);display:flex;';
+
+    const panel = document.createElement('div');
+    panel.style.cssText = 'width:280px;max-width:82vw;height:100%;background:var(--panel,#161926);border-right:1px solid rgba(255,255,255,0.08);padding:22px 16px;box-sizing:border-box;display:flex;flex-direction:column;gap:16px;color:var(--text,#fff);transform:translateX(-100%);transition:transform 0.24s cubic-bezier(0.2,0.8,0.2,1);';
+
+    panel.innerHTML =
+      '<div style="display:flex;align-items:center;gap:12px;padding-bottom:14px;border-bottom:1px solid rgba(255,255,255,0.08);">' +
+        '<div class="avatar a50" style="width:52px;height:52px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px;flex-shrink:0;' + avaStyle + '">' + initials(name) + '</div>' +
+        '<div style="min-width:0;flex:1;">' +
+          '<div style="font-weight:700;font-size:15.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + name + '</div>' +
+          '<div style="font-size:13px;color:var(--accent,#6c5ce7);font-weight:600;">' + uname + '</div>' +
+        '</div>' +
+      '</div>' +
+      '<div style="display:flex;flex-direction:column;gap:6px;">' +
+        '<button type="button" id="drNewGrp" style="display:flex;align-items:center;gap:12px;width:100%;padding:11px 12px;border:none;border-radius:11px;background:transparent;color:inherit;font-size:14px;font-weight:600;cursor:pointer;text-align:left;">' +
+          icon('edit') + '<span>' + (en ? 'New Group / Channel' : 'Создать группу / канал') + '</span>' +
+        '</button>' +
+        '<button type="button" id="drSaved" style="display:flex;align-items:center;gap:12px;width:100%;padding:11px 12px;border:none;border-radius:11px;background:transparent;color:inherit;font-size:14px;font-weight:600;cursor:pointer;text-align:left;">' +
+          icon('pin') + '<span>' + (en ? 'Saved Messages' : 'Избранное') + '</span>' +
+        '</button>' +
+        '<button type="button" id="drSettings" style="display:flex;align-items:center;gap:12px;width:100%;padding:11px 12px;border:none;border-radius:11px;background:transparent;color:inherit;font-size:14px;font-weight:600;cursor:pointer;text-align:left;">' +
+          icon('settings') + '<span>' + (en ? 'Settings' : 'Настройки') + '</span>' +
+        '</button>' +
+      '</div>';
+
+    back.appendChild(panel);
+    document.body.appendChild(back);
+    requestAnimationFrame(() => { panel.style.transform = 'translateX(0)'; });
+
+    const closeDr = () => {
+      panel.style.transform = 'translateX(-100%)';
+      setTimeout(() => back.remove(), 220);
+    };
+
+    back.onclick = e => { if (e.target === back) closeDr(); };
+    panel.querySelector('#drNewGrp').onclick = () => { closeDr(); App.components.newchat && App.components.newchat.open(); };
+    panel.querySelector('#drSaved').onclick = () => {
+      closeDr();
+      const savedId = 'c_saved_' + (App.me && App.me.id);
+      if (App.components.chatview) App.components.chatview.open(savedId);
+    };
+    panel.querySelector('#drSettings').onclick = () => { closeDr(); App.components.settings && App.components.settings.open(); };
+  }
+
   function wireShell() {
-    const menuBtn = $('bMenu') || $('menuBtn') || $('drawerBtn') || document.querySelector('#shead .iconbtn, #sidehead .iconbtn, .side-top .iconbtn');
+    const menuBtn = $('menuBtn') || $('bMenu');
     if (menuBtn) {
-      if (!menuBtn.innerHTML.trim()) menuBtn.innerHTML = icon('menu');
-      menuBtn.onclick = () => App.components.drawer && App.components.drawer.open();
+      menuBtn.innerHTML = icon('menu');
+      menuBtn.onclick = openBuiltInDrawer;
     }
 
-    const newBtn = $('bNew') || $('newBtn') || $('fabNew') || document.querySelector('#fab, .fab');
+    const newBtn = $('newChatBtn') || $('bNew');
     if (newBtn) {
-      if (!newBtn.innerHTML.trim()) newBtn.innerHTML = icon('edit');
+      newBtn.innerHTML = icon('edit');
       newBtn.onclick = () => App.components.newchat && App.components.newchat.open();
     }
 
-    const sIco = $('sIcon') || $('searchIcon');
-    if (sIco && !sIco.innerHTML.trim()) sIco.innerHTML = icon('search');
+    const sIco = $('sIcon');
+    if (sIco) sIco.innerHTML = icon('search');
 
     const ball = $('welcome') && $('welcome').querySelector('.ball');
-    if (ball && !ball.innerHTML.trim()) ball.innerHTML = icon('logo', 'lg');
+    if (ball) ball.innerHTML = icon('logo', 'lg');
 
-    const sBox = $('searchBox') || $('searchInput') || document.querySelector('#sidebar input');
+    const sBox = $('search') || $('searchBox') || document.querySelector('#sidebar input');
     if (sBox) {
       sBox.oninput = e => App.components.chatlist && App.components.chatlist.render(e.target.value);
-    }
-
-    const ftabs = $('ftabs') || document.querySelector('.ftabs');
-    if (ftabs) {
-      ftabs.onclick = e => {
-        const b = e.target.closest('.ftab');
-        if (!b) return;
-        ftabs.querySelectorAll('.ftab').forEach(x => x.classList.remove('on'));
-        b.classList.add('on');
-        App.store.state.tab = b.dataset.f;
-        App.components.chatlist.render(App.store.state.filter);
-      };
     }
 
     App.applyLang();
