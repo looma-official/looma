@@ -1,4 +1,3 @@
-/* ================= components/chatlist.js — Clean Two-Line Empty Card + Anti-Flicker + Smart Delete ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -15,9 +14,9 @@ App.components.chatlist = (() => {
 
   function avaHtml(item, cls) {
     if (item.avatar) {
-      return '<div class="avatar ' + cls + '" style="background-image:url(' + item.avatar + ');background-size:cover;background-position:center;color:transparent;">' + initials(item.name) + '</div>';
+      return '<div class="avatar ' + cls + '" style="flex-shrink:0;background-image:url(' + item.avatar + ');background-size:cover;background-position:center;color:transparent;">' + initials(item.name) + '</div>';
     }
-    return '<div class="avatar ' + cls + '" style="background:' + esc(item.color || '#6c47ff') + '">' + initials(item.name) + '</div>';
+    return '<div class="avatar ' + cls + '" style="flex-shrink:0;background:' + esc(item.color || '#6c47ff') + '">' + initials(item.name) + '</div>';
   }
 
   function snippetHtml(chat, lm) {
@@ -226,15 +225,17 @@ App.components.chatlist = (() => {
     rest.forEach(c => list.appendChild(mountRow(c)));
 
     if (q && globalUsers.length) {
-      list.appendChild(App.utils.el('<div class="pin-sep">' + (en ? 'People' : 'Найденные люди') + '</div>'));
+list.appendChild(App.utils.el('' + (en ? 'People' : 'Найденные люди') + ''));
 globalUsers.forEach(u => {
-const uRow = App.utils.el(
-'' +
+const uRow = document.createElement('div');
+uRow.className = 'chat';
+uRow.style.cssText = 'display:flex !important;flex-direction:row !important;align-items:center !important;gap:12px !important;padding:10px 12px !important;cursor:pointer;';
+uRow.innerHTML =
 avaHtml(u, 'a50') +
+'' +
 '' + esc(u.name) + '' +
 '@' + esc(u.username) + '' +
-''
-);
+'';
 uRow.addEventListener('click', async () => {
 try {
 const d = await App.api.createChat({ type: 'dm', username: u.username });
@@ -256,15 +257,17 @@ list.appendChild(uRow);
 if (q && globalRooms.length) {
 list.appendChild(App.utils.el('' + (en ? 'Channels & Groups' : 'Каналы и группы') + ''));
 globalRooms.forEach(r => {
-const rRow = App.utils.el(
-'' +
+const rRow = document.createElement('div');
+rRow.className = 'chat';
+rRow.style.cssText = 'display:flex !important;flex-direction:row !important;align-items:center !important;gap:12px !important;padding:10px 12px !important;cursor:pointer;';
+rRow.innerHTML =
 avaHtml(r, 'a50') +
+'' +
 '' + esc(r.name) + '' +
 '' +
 (r.type === 'channel' ? (en ? 'Channel • Join' : 'Канал • Подписаться') : (en ? 'Group • Join' : 'Группа • Вступить')) +
 '' +
-''
-);
+'';
 rRow.addEventListener('click', async () => {
 try {
 const d = await App.api.joinChat(r.id);
@@ -286,7 +289,7 @@ list.appendChild(rRow);
 if (!chats.length && (!q || (!globalUsers.length && !globalRooms.length))) {
 if (q) {
 const box = document.createElement('div');
-box.style.cssText = 'display:block !important;text-align:center !important;padding:44px 20px !important;width:100% !important;box-sizing:border-box !important;';
+box.style.cssText = 'display:flex !important;flex-direction:column !important;align-items:center !important;justify-content:center !important;text-align:center !important;padding:44px 20px !important;gap:8px !important;width:100% !important;box-sizing:border-box !important;';
 box.innerHTML =
 '' + icon('search') + '' +
 '' + (en ? 'Nothing found' : 'Ничего не найдено') + '' +
@@ -294,7 +297,7 @@ box.innerHTML =
 list.appendChild(box);
 } else {
 const box = document.createElement('div');
-box.style.cssText = 'display:block !important;text-align:center !important;padding:48px 22px !important;width:100% !important;box-sizing:border-box !important;';
+box.style.cssText = 'display:flex !important;flex-direction:column !important;align-items:center !important;justify-content:center !important;text-align:center !important;padding:48px 22px !important;gap:10px !important;width:100% !important;box-sizing:border-box !important;';
 box.innerHTML =
 '' + icon('edit') + '' +
 '' + (en ? 'No chats yet' : 'Пока нет чатов') + '' +
