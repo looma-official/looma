@@ -55,29 +55,11 @@
     [data-theme="dark"] #attachmenu button { color: #ffffff !important; }
     [data-theme="dark"] #attachmenu button:hover { background: rgba(255,255,255,0.08) !important; }
 
-    /* Карточки групп */
+    /* Карточки чатов */
     .chat { border: 1px solid rgba(255, 255, 255, 0.1) !important; border-radius: 14px !important; margin: 4px 8px !important; transition: border-color 0.2s ease, background 0.2s ease !important; }
     .chat:hover, .chat.active { border-color: var(--accent, #7c4dff) !important; }
 
-    /* Адаптив под телефон */
-    html { height: 100dvh !important; }
-    body { height: 100dvh !important; overflow: hidden !important; }
-    @media (max-width: 768px) {
-      #sidebar { width: 100% !important; max-width: 100% !important; }
-      #chatpane { position: fixed !important; inset: 0 !important; z-index: 50 !important; transform: translateX(100%); transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1); }
-      #chatpane.open { transform: translateX(0); }
-      #mobBackBtn { display: flex !important; }
-      #messages { padding: 12px 10px !important; }
-      .msg { max-width: 82% !important; }
-    }
-  </style>
-  <style id="looma-ui-fixes">
-    /* 1. Шапка чата и кнопка трёх точек */
-    #cheader { position: relative !important; z-index: 30 !important; }
-    #cheader .iconbtn, #hMore, #hSearch { position: relative !important; z-index: 40 !important; pointer-events: auto !important; cursor: pointer !important; }
-    #chatsearch:not(.open) { display: none !important; pointer-events: none !important; }
-
-    /* 2. Строгое компактное меню (иконка слева + текст справа в 1 строку) */
+    /* Строгое компактное меню в 1 строку */
     body > .lm-popup-menu, body > .ctxmenu {
       position: fixed !important;
       z-index: 999999 !important;
@@ -113,8 +95,8 @@
       justify-content: flex-start !important;
       gap: 10px !important;
       width: 100% !important;
-      height: 38px !important;
-      min-height: 38px !important;
+      height: 36px !important;
+      min-height: 36px !important;
       padding: 0 12px !important;
       margin: 0 !important;
       border: none !important;
@@ -149,23 +131,17 @@
       height: 0 !important;
     }
 
-    /* 3. Лупа строго внутри строки поиска слева */
-    #searchwrap { position: relative !important; display: flex !important; align-items: center !important; }
-    #sIcon { position: absolute !important; left: 12px !important; top: 50% !important; transform: translateY(-50%) !important; display: flex !important; pointer-events: none !important; color: var(--grey, #8e95a5) !important; }
-    #searchwrap input { padding-left: 36px !important; }
-
-    /* 4. Кнопка нового чата (карандаш) и шар логотипа */
-    #newChatBtn { display: flex !important; align-items: center !important; justify-content: center !important; color: #ffffff !important; }
-    #newChatBtn svg { width: 20px !important; height: 20px !important; stroke: #ffffff !important; }
-    #welcome .ball { display: flex !important; align-items: center !important; justify-content: center !important; color: #ffffff !important; }
-    #welcome .ball svg { width: 42px !important; height: 42px !important; stroke: #ffffff !important; }
-
-    /* 5. Карточка найденных людей и список чатов */
-    #chatlist { display: flex !important; flex-direction: column !important; align-items: stretch !important; }
-    #chatlist .chat { display: flex !important; flex-direction: row !important; align-items: center !important; gap: 12px !important; padding: 10px 12px !important; }
-    #chatlist .chat .info { display: flex !important; flex-direction: column !important; justify-content: center !important; gap: 3px !important; flex: 1 !important; min-width: 0 !important; }
-    #chatlist .chat .top, #chatlist .chat .bottom { display: flex !important; align-items: center !important; justify-content: space-between !important; width: 100% !important; }
-    #chatlist .chat .name { color: var(--text, #ffffff) !important; font-weight: 600 !important; font-size: 14.5px !important; }
+    /* Адаптив под телефон */
+    html { height: 100dvh !important; }
+    body { height: 100dvh !important; overflow: hidden !important; }
+    @media (max-width: 768px) {
+      #sidebar { width: 100% !important; max-width: 100% !important; }
+      #chatpane { position: fixed !important; inset: 0 !important; z-index: 50 !important; transform: translateX(100%); transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1); }
+      #chatpane.open { transform: translateX(0); }
+      #mobBackBtn { display: flex !important; }
+      #messages { padding: 12px 10px !important; }
+      .msg { max-width: 82% !important; }
+    }
   </style>
 </head>
 <body>
@@ -174,7 +150,18 @@
     <div class="looma-splash-text">Загрузка Looma...</div>
   </div>
 
-  <svg xmlns="http://w3.org" style="display:none" aria-hidden="true">
+  <!-- ВАЖНО: width="0" height="0" без display:none, чтобы все SVG-иконки отображались на 100%! -->
+  <svg xmlns="http://w3.org" width="0" height="0" style="position:absolute;width:0;height:0;overflow:hidden;" aria-hidden="true">
+    <symbol id="icon-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></symbol>
+    <symbol id="icon-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></symbol>
+    <symbol id="icon-back" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></symbol>
+    <symbol id="icon-more" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></symbol>
+    <symbol id="icon-attach" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></symbol>
+    <symbol id="icon-emoji" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></symbol>
+    <symbol id="icon-mic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></symbol>
+    <symbol id="icon-send" viewBox="0 0 24 24" fill="currentColor"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></symbol>
+    <symbol id="icon-pin" viewBox="0 0 24 24" fill="currentColor"><path d="M16 12V4h1V2H7v2h1v8l-2 2v2h5.2v6h1.6v-6H18v-2l-2-2z"/></symbol>
+    <symbol id="icon-mute" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></symbol>
  <div id="app">
     <aside id="sidebar">
       <div id="searchbar">
