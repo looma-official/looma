@@ -1,3 +1,4 @@
+/* ================= components/bubbles.js — Guaranteed Bubble Background + Instant Voice Playback ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -72,11 +73,18 @@ App.components.bubbles = (() => {
   function render(chat, m) {
     const d = document.createElement('div');
     const out = m.out || (m.from === (App.me && App.me.username));
-    d.className = 'msg ' + (out ? 'out' : 'in') + (m.kind === 'sticker' ? ' stickerbox' : '');
+    const isSticker = m.kind === 'sticker';
+    d.className = 'msg ' + (out ? 'out' : 'in') + (isSticker ? ' stickerbox' : '');
     d.dataset.mid = m.mid || m.id;
-    if (m.kind === 'sticker') {
+    d.style.webkitTouchCallout = 'none';
+
+    if (isSticker) {
       d.style.maxWidth = '250px';
       d.style.overflow = 'hidden';
+      d.style.background = 'transparent';
+    } else if (out) {
+      d.style.background = 'var(--accent, #6c5ce7)';
+      d.style.color = '#ffffff';
     }
 
     let head = '';
