@@ -80,7 +80,7 @@ App.components.chatlist = (() => {
     }, 350);
   }
 
-  function rowMenu(e, chat, rowEl) {
+ function rowMenu(e, chat, rowEl) {
     e.preventDefault();
     e.stopPropagation();
     const en = isEn();
@@ -89,30 +89,33 @@ App.components.chatlist = (() => {
     const isChannel = chat.type === 'channel';
     const isDm = chat.type === 'dm';
 
-    let delHtml = '';
+    const items = [
+      { a: 'pin', icon: 'pin', bg: 'rgba(139,92,246,0.18)', color: '#a78bfa', label: chat.pinned ? (en ? 'Unpin' : 'Открепить') : (en ? 'Pin to top' : 'Закрепить') },
+      { a: 'mute', icon: 'mute', bg: 'rgba(245,158,11,0.18)', color: '#fbbf24', label: chat.muted ? (en ? 'Unmute' : 'Включить звук') : (en ? 'Mute' : 'Без звука') },
+      { a: 'read', icon: 'check-double', bg: 'rgba(16,185,129,0.18)', color: '#34d399', label: en ? 'Mark as read' : 'Прочитано' }
+    ];
+
     if (isDm) {
-      delHtml =
-        '<hr><button type="button" data-a="del_me" class="danger">' + icon('close') + '<span>' + (en ? 'Delete for me' : 'Удалить чат у себя') + '</span></button>' +
-        '<button type="button" data-a="del_all" class="danger">' + icon('close') + '<span>' + (en ? 'Delete for both' : 'Удалить чат у обоих') + '</span></button>';
+      items.push({ sep: true });
+      items.push({ a: 'del_me', icon: 'close', danger: true, label: en ? 'Delete for me' : 'Удалить чат у себя' });
+      items.push({ a: 'del_all', icon: 'close', danger: true, label: en ? 'Delete for both' : 'Удалить чат у обоих' });
     } else if (isGroup) {
-      delHtml = '<hr><button type="button" data-a="del_group" class="danger">' + icon('close') + '<span>' + (en ? 'Delete group' : 'Удалить группу') + '</span></button>';
+      items.push({ sep: true });
+      items.push({ a: 'del_group', icon: 'close', danger: true, label: en ? 'Delete group' : 'Удалить группу' });
     } else if (isChannel) {
-      delHtml = '<hr><button type="button" data-a="del_channel" class="danger">' + icon('close') + '<span>' + (en ? 'Delete channel' : 'Удалить канал') + '</span></button>';
+      items.push({ sep: true });
+      items.push({ a: 'del_channel', icon: 'close', danger: true, label: en ? 'Delete channel' : 'Удалить канал' });
     }
 
-    const menu = App.components.chatview.createPopupMenu(
-      '<button type="button" data-a="pin">' + icon('pin') + '<span>' + (chat.pinned ? (en ? 'Unpin' : 'Открепить') : (en ? 'Pin to top' : 'Закрепить')) + '</span></button>' +
-      '<button type="button" data-a="mute">' + icon('mute') + '<span>' + (chat.muted ? (en ? 'Unmute' : 'Включить звук') : (en ? 'Mute' : 'Без звука')) + '</span></button>' +
-      '<button type="button" data-a="read">' + icon('check-double') + '<span>' + (en ? 'Mark as read' : 'Прочитано') + '</span></button>' +
-      delHtml
-    );
-    menu.style.left = Math.min(e.clientX, window.innerWidth - 215) + 'px';
-    menu.style.top = Math.min(e.clientY, window.innerHeight - 230) + 'px';
+    const menu = App.components.chatview.createPopupMenu(items);
+    menu.style.left = Math.min(e.clientX, window.innerWidth - 235) + 'px';
+    menu.style.top = Math.min(e.clientY, window.innerHeight - 250) + 'px';
     document.body.appendChild(menu);
 
     menu.addEventListener('click', async ev => {
       ev.stopPropagation();
-      const a = ev.target.closest('button') && ev.target.closest('button').dataset.a;
+      const btn = ev.target.closest('[data-a]');
+      const a = btn && btn.dataset.a;
       App.components.chatview.closeMenu();
       const done = () => { lastRenderSig = ''; render(App.store.state.filter); };
       if (a === 'pin') App.store.togglePin(chat.id).then(done);
@@ -147,7 +150,6 @@ App.components.chatlist = (() => {
       }
     });
   }
-
   function triggerGlobalSearch(val) {
     clearTimeout(searchTimer);
     const trimmed = String(val || '').trim();
