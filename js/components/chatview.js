@@ -1,4 +1,4 @@
-/* ================= components/chatview.js — Unblocked 3-Dots Button + Crisp Horizontal Menu Items ================= */
+/* ================= components/chatview.js — Clean Horizontal Menus + Real Dates ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -14,32 +14,6 @@ App.components.chatview = (() => {
 
   function stopPoll() {
     if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
-  }
-
-  function injectMenuCss() {
-    let st = document.getElementById('lm-menu-css');
-    if (!st) {
-      st = document.createElement('style');
-      st.id = 'lm-menu-css';
-      document.head.appendChild(st);
-    }
-    st.textContent = [
-      '#cheader { position: relative !important; z-index: 20 !important; }',
-      '#hMore, #hSearch { position: relative !important; z-index: 30 !important; pointer-events: auto !important; cursor: pointer !important; }',
-      '#chatsearch:not(.open) { pointer-events: none !important; }',
-      '.lm-popup-menu { position: fixed !important; z-index: 999999 !important; min-width: 210px !important; max-width: 270px !important; background: rgba(24, 28, 44, 0.96) !important; backdrop-filter: blur(16px) !important; -webkit-backdrop-filter: blur(16px) !important; color: #f3f4f6 !important; border: 1px solid rgba(255,255,255,0.12) !important; border-radius: 14px !important; padding: 6px !important; box-shadow: 0 18px 44px rgba(0,0,0,0.55) !important; display: flex !important; flex-direction: column !important; gap: 2px !important; opacity: 1 !important; visibility: visible !important; pointer-events: auto !important; box-sizing: border-box !important; }',
-      '[data-theme="light"] .lm-popup-menu { background: rgba(255, 255, 255, 0.97) !important; color: #111827 !important; border-color: rgba(0,0,0,0.12) !important; box-shadow: 0 14px 36px rgba(0,0,0,0.16) !important; }',
-      '.lm-popup-menu button { display: flex !important; flex-direction: row !important; align-items: center !important; justify-content: flex-start !important; gap: 10px !important; width: 100% !important; padding: 9px 12px !important; margin: 0 !important; border: none !important; border-radius: 9px !important; background: transparent !important; color: inherit !important; font-size: 13.5px !important; font-weight: 500 !important; line-height: 1.2 !important; white-space: nowrap !important; text-align: left !important; cursor: pointer !important; box-sizing: border-box !important; transition: background 0.14s ease !important; }',
-      '.lm-popup-menu button:hover { background: rgba(255,255,255,0.09) !important; }',
-      '[data-theme="light"] .lm-popup-menu button:hover { background: rgba(0,0,0,0.06) !important; }',
-      '.lm-popup-menu button.danger { color: #f87171 !important; }',
-      '[data-theme="light"] .lm-popup-menu button.danger { color: #dc2626 !important; }',
-      '.lm-popup-menu button.danger:hover { background: rgba(239,68,68,0.14) !important; }',
-      '.lm-popup-menu button svg { width: 17px !important; height: 17px !important; flex-shrink: 0 !important; display: block !important; }',
-      '.lm-popup-menu button span { flex: 1 !important; overflow: hidden !important; text-overflow: ellipsis !important; }',
-      '.lm-popup-menu hr { border: none !important; border-top: 1px solid rgba(255,255,255,0.1) !important; margin: 4px 6px !important; height: 0 !important; }',
-      '[data-theme="light"] .lm-popup-menu hr { border-top-color: rgba(0,0,0,0.09) !important; }'
-    ].join('\n');
   }
 
   function formatDateLabel(ts) {
@@ -61,7 +35,6 @@ App.components.chatview = (() => {
   }
 
   function createPopupMenu(itemsHtml) {
-    injectMenuCss();
     closeMenu();
     menuOpenedAt = Date.now();
     const wrap = document.createElement('div');
@@ -132,7 +105,6 @@ App.components.chatview = (() => {
   }
 
   function open(id) {
-    injectMenuCss();
     const chat = App.store.getChat(id);
     if (!chat) return;
     const en = isEn();
@@ -186,83 +158,93 @@ App.components.chatview = (() => {
     if ($('hMore')) {
       $('hMore').addEventListener('click', e => {
         e.preventDefault();
-e.stopPropagation();
-headerMenu(e, chat);
-});
-}
-if ($('rsClose')) $('rsClose').addEventListener('click', () => App.components.inputbar.clearReply());
-renderMessages(chat);
-App.components.inputbar.mount($('inputbar'), chat);
-App.store.clearUnread(chat.id);
-chat.unread = 0;
-App.components.chatlist.render(App.store.state.filter);
-startPoll(chat);
-App.store.loadMessages(chat.id).then(() => {
-if (App.store.state.activeId === chat.id) renderMessages(chat);
-}).catch(() => {});
-}
-function startPoll(chat) {
-stopPoll();
-const tick = async () => {
-if (App.store.state.activeId !== chat.id) { stopPoll(); return; }
-try {
-const d = await App.api.messages(chat.id, 0);
-const serverMsgs = (d && d.messages) || [];
-const inner = $('msgsInner');
-if (!inner) return;
-const validIds = new Set(serverMsgs.map(m => m.mid || m.id).filter(Boolean));
-let changed = false;
-inner.querySelectorAll('.msg[data-mid]').forEach(el => {
-const domMid = el.dataset.mid;
-if (domMid && !domMid.startsWith('temp_') && !validIds.has(domMid)) {
-removeBubbleAnimated(el);
-const list = App.store.getMessages(chat.id);
-const idx = list.findIndex(x => (x.mid || x.id) === domMid);
-if (idx >= 0) list.splice(idx, 1);
-changed = true;
-}
-});
-App.store.mergeMessages(chat.id, serverMsgs);
-for (const m of serverMsgs) {
-const mid = m.mid || m.id;
-if (mid && !inner.querySelector('.msg[data-mid="' + mid + '"]')) {
-appendMessage(chat, m);
-changed = true;
-}
-}
-if (changed) {
-App.store.clearUnread(chat.id);
-chat.unread = 0;
-App.components.chatlist.render(App.store.state.filter);
-}
-const ty = await App.api.getTyping(chat.id);
-renderTyping(chat, (ty && ty.typing) || []);
-} catch (e) {}
-};
-pollTimer = setInterval(tick, 1500);
-}
-function renderTyping(chat, typing) {
-const s = $('cstatus');
-const en = isEn();
-if (!s || App.store.state.activeId !== chat.id) return;
-if (typing.length) {
-const names = typing.map(t => (t.name || '').split(' ').slice(0, 1).join(''));
-s.textContent = en ? (names + ' is typing...') : (names + ' печатает...');
-s.classList.add('typing');
-} else {
-s.textContent = chat.status || chat.subtitle || '';
-s.classList.remove('typing');
-}
-}
-function headerMenu(e, chat) {
-const en = isEn();
-const isSaved = chat.id.startsWith('c_saved_');
-const isGroup = chat.type === 'group' && !isSaved;
-const isChannel = chat.type === 'channel';
-const isDm = chat.type === 'dm';
-let delButtonsHtml = '';
-if (isDm) {
-delButtonsHtml =
+        e.stopPropagation();
+        headerMenu(e, chat);
+      });
+    }
+    if ($('rsClose')) $('rsClose').addEventListener('click', () => App.components.inputbar.clearReply());
+
+    renderMessages(chat);
+    App.components.inputbar.mount($('inputbar'), chat);
+    App.store.clearUnread(chat.id);
+    chat.unread = 0;
+    App.components.chatlist.render(App.store.state.filter);
+
+    startPoll(chat);
+    App.store.loadMessages(chat.id).then(() => {
+      if (App.store.state.activeId === chat.id) renderMessages(chat);
+    }).catch(() => {});
+  }
+
+  function startPoll(chat) {
+    stopPoll();
+    const tick = async () => {
+      if (App.store.state.activeId !== chat.id) { stopPoll(); return; }
+      try {
+        const d = await App.api.messages(chat.id, 0);
+        const serverMsgs = (d && d.messages) || [];
+        const inner = $('msgsInner');
+        if (!inner) return;
+
+        const validIds = new Set(serverMsgs.map(m => m.mid || m.id).filter(Boolean));
+        let changed = false;
+        inner.querySelectorAll('.msg[data-mid]').forEach(el => {
+          const domMid = el.dataset.mid;
+          if (domMid && !domMid.startsWith('temp_') && !validIds.has(domMid)) {
+            removeBubbleAnimated(el);
+            const list = App.store.getMessages(chat.id);
+            const idx = list.findIndex(x => (x.mid || x.id) === domMid);
+            if (idx >= 0) list.splice(idx, 1);
+            changed = true;
+          }
+        });
+
+        App.store.mergeMessages(chat.id, serverMsgs);
+        for (const m of serverMsgs) {
+          const mid = m.mid || m.id;
+          if (mid && !inner.querySelector('.msg[data-mid="' + mid + '"]')) {
+            appendMessage(chat, m);
+            changed = true;
+          }
+        }
+
+        if (changed) {
+          App.store.clearUnread(chat.id);
+          chat.unread = 0;
+          App.components.chatlist.render(App.store.state.filter);
+        }
+
+        const ty = await App.api.getTyping(chat.id);
+        renderTyping(chat, (ty && ty.typing) || []);
+      } catch (e) {}
+    };
+    pollTimer = setInterval(tick, 1500);
+  }
+
+  function renderTyping(chat, typing) {
+    const s = $('cstatus');
+    const en = isEn();
+    if (!s || App.store.state.activeId !== chat.id) return;
+    if (typing.length) {
+      const names = typing.map(t => (t.name || '').split(' ').slice(0, 1).join(''));
+      s.textContent = en ? (names + ' is typing...') : (names + ' печатает...');
+      s.classList.add('typing');
+    } else {
+      s.textContent = chat.status || chat.subtitle || '';
+      s.classList.remove('typing');
+    }
+  }
+
+  function headerMenu(e, chat) {
+    const en = isEn();
+    const isSaved = chat.id.startsWith('c_saved_');
+    const isGroup = chat.type === 'group' && !isSaved;
+    const isChannel = chat.type === 'channel';
+    const isDm = chat.type === 'dm';
+
+    let delButtonsHtml = '';
+    if (isDm) {
+      delButtonsHtml =
 '' + icon('close') + '' + (en ? 'Delete chat for me' : 'Удалить чат у себя') + '' +
 '' + icon('close') + '' + (en ? 'Delete chat for both' : 'Удалить чат у обоих') + '';
 } else if (isGroup) {
