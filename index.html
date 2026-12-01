@@ -71,6 +71,103 @@
       .msg { max-width: 82% !important; }
     }
   </style>
+  <style id="looma-ui-fixes">
+    /* 1. Кнопка трёх точек в шапке чата — всегда кликабельна поверх всего */
+    #cheader { position: relative !important; z-index: 30 !important; }
+    #cheader .iconbtn, #hMore, #hSearch { position: relative !important; z-index: 40 !important; pointer-events: auto !important; cursor: pointer !important; }
+    #chatsearch:not(.open) { display: none !important; pointer-events: none !important; }
+
+    /* 2. Красивая строгая менюшка в 1 строку (иконка слева + текст справа) */
+    .lm-popup-menu, .ctxmenu {
+      position: fixed !important;
+      z-index: 999999 !important;
+      min-width: 215px !important;
+      max-width: 275px !important;
+      background: rgba(24, 28, 44, 0.97) !important;
+      backdrop-filter: blur(16px) !important;
+      -webkit-backdrop-filter: blur(16px) !important;
+      color: #f3f4f6 !important;
+      border: 1px solid rgba(255, 255, 255, 0.13) !important;
+      border-radius: 14px !important;
+      padding: 6px !important;
+      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55) !important;
+      display: flex !important;
+      flex-direction: column !important;
+      gap: 2px !important;
+      opacity: 1 !important;
+      visibility: visible !important;
+      pointer-events: auto !important;
+      box-sizing: border-box !important;
+    }
+    [data-theme="light"] .lm-popup-menu, [data-theme="light"] .ctxmenu {
+      background: rgba(255, 255, 255, 0.98) !important;
+      color: #111827 !important;
+      border-color: rgba(0, 0, 0, 0.12) !important;
+    }
+    .lm-popup-menu button, .ctxmenu button {
+      display: flex !important;
+      flex-direction: row !important;
+      align-items: center !important;
+      justify-content: flex-start !important;
+      gap: 10px !important;
+      width: 100% !important;
+      padding: 9px 12px !important;
+      margin: 0 !important;
+      border: none !important;
+      border-radius: 9px !important;
+      background: transparent !important;
+      color: inherit !important;
+      font-size: 13.5px !important;
+      font-weight: 500 !important;
+      line-height: 1.2 !important;
+      white-space: nowrap !important;
+      text-align: left !important;
+      cursor: pointer !important;
+      box-sizing: border-box !important;
+    }
+    .lm-popup-menu button:hover, .ctxmenu button:hover {
+      background: rgba(255, 255, 255, 0.09) !important;
+    }
+    .lm-popup-menu button.danger, .ctxmenu button.danger {
+      color: #f87171 !important;
+    }
+    .lm-popup-menu button svg, .ctxmenu button svg {
+      width: 17px !important;
+      height: 17px !important;
+      flex-shrink: 0 !important;
+      display: inline-block !important;
+    }
+    .lm-popup-menu hr, .ctxmenu hr {
+      border: none !important;
+      border-top: 1px solid rgba(255, 255, 255, 0.1) !important;
+      margin: 4px 6px !important;
+    }
+
+    /* 3. Карточка найденных людей и красивый блок «Ничего не найдено» в поиске */
+    #chatlist {
+      display: flex !important;
+      flex-direction: column !important;
+      align-items: stretch !important;
+    }
+    #chatlist .chat {
+      display: flex !important;
+      flex-direction: row !important;
+      align-items: center !important;
+      gap: 12px !important;
+      padding: 10px 12px !important;
+    }
+    #chatlist .chat .info {
+      display: flex !important;
+      flex-direction: column !important;
+      flex: 1 !important;
+      min-width: 0 !important;
+    }
+    #chatlist .chat .name {
+      color: var(--text, #ffffff) !important;
+      font-weight: 600 !important;
+      font-size: 14.5px !important;
+    }
+  </style>
 </head>
 <body>
   <div id="loomaSplash">
@@ -85,21 +182,7 @@
     <symbol id="icon-more" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></symbol>
     <symbol id="icon-attach" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></symbol>
     <symbol id="icon-emoji" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></symbol>
-    <symbol id="icon-mic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></symbol>
-    <symbol id="icon-send" viewBox="0 0 24 24" fill="currentColor"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></symbol>
-    <symbol id="icon-pin" viewBox="0 0 24 24" fill="currentColor"><path d="M16 12V4h1V2H7v2h1v8l-2 2v2h5.2v6h1.6v-6H18v-2l-2-2z"/></symbol>
-    <symbol id="icon-mute" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></symbol>
-    <symbol id="icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></symbol>
-    <symbol id="icon-check-double" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 6 7 17 2 12"/><polyline points="22 10 13.5 18.5 11 16"/></symbol>
-    <symbol id="icon-play" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></symbol>
-    <symbol id="icon-file" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></symbol>
-    <symbol id="icon-image" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></symbol>
-    <symbol id="icon-settings" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol>
-    <symbol id="icon-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></symbol>
-    <symbol id="icon-edit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></symbol>
-    <symbol id="icon-logo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M7 5v14h10"/></symbol>
-  </svg>
-  <div id="app">
+ <div id="app">
     <aside id="sidebar">
       <div id="searchbar">
         <button id="menuBtn" class="iconbtn" title="Меню Looma"></button>
