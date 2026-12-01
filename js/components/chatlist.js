@@ -1,3 +1,4 @@
+/* ================= components/chatlist.js — Clean Two-Line Empty Card + Anti-Flicker + Smart Delete ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -92,18 +93,18 @@ App.components.chatlist = (() => {
     let delHtml = '';
     if (isDm) {
       delHtml =
-        '<hr><button data-a="del_me" class="danger">' + icon('close') + '<span>' + (en ? 'Delete for me' : 'Удалить чат у себя') + '</span></button>' +
-        '<button data-a="del_all" class="danger">' + icon('close') + '<span>' + (en ? 'Delete for both' : 'Удалить чат у обоих') + '</span></button>';
+        '<hr><button type="button" data-a="del_me" class="danger">' + icon('close') + '<span>' + (en ? 'Delete for me' : 'Удалить чат у себя') + '</span></button>' +
+        '<button type="button" data-a="del_all" class="danger">' + icon('close') + '<span>' + (en ? 'Delete for both' : 'Удалить чат у обоих') + '</span></button>';
     } else if (isGroup) {
-      delHtml = '<hr><button data-a="del_group" class="danger">' + icon('close') + '<span>' + (en ? 'Delete group' : 'Удалить группу') + '</span></button>';
+      delHtml = '<hr><button type="button" data-a="del_group" class="danger">' + icon('close') + '<span>' + (en ? 'Delete group' : 'Удалить группу') + '</span></button>';
     } else if (isChannel) {
-      delHtml = '<hr><button data-a="del_channel" class="danger">' + icon('close') + '<span>' + (en ? 'Delete channel' : 'Удалить канал') + '</span></button>';
+      delHtml = '<hr><button type="button" data-a="del_channel" class="danger">' + icon('close') + '<span>' + (en ? 'Delete channel' : 'Удалить канал') + '</span></button>';
     }
 
     const menu = App.components.chatview.createPopupMenu(
-      '<button data-a="pin">' + icon('pin') + '<span>' + (chat.pinned ? (en ? 'Unpin' : 'Открепить') : (en ? 'Pin to top' : 'Закрепить')) + '</span></button>' +
-      '<button data-a="mute">' + icon('mute') + '<span>' + (chat.muted ? (en ? 'Unmute' : 'Включить звук') : (en ? 'Mute' : 'Без звука')) + '</span></button>' +
-      '<button data-a="read">' + icon('check-double') + '<span>' + (en ? 'Mark as read' : 'Прочитано') + '</span></button>' +
+      '<button type="button" data-a="pin">' + icon('pin') + '<span>' + (chat.pinned ? (en ? 'Unpin' : 'Открепить') : (en ? 'Pin to top' : 'Закрепить')) + '</span></button>' +
+      '<button type="button" data-a="mute">' + icon('mute') + '<span>' + (chat.muted ? (en ? 'Unmute' : 'Включить звук') : (en ? 'Mute' : 'Без звука')) + '</span></button>' +
+      '<button type="button" data-a="read">' + icon('check-double') + '<span>' + (en ? 'Mark as read' : 'Прочитано') + '</span></button>' +
       delHtml
     );
     menu.style.left = Math.min(e.clientX, window.innerWidth - 215) + 'px';
@@ -211,7 +212,6 @@ App.components.chatlist = (() => {
             (c.subtitle || '').toLowerCase().includes(cleanQ) ||
             App.store.getMessages(c.id).some(m => (m.text || '').toLowerCase().includes(cleanQ)));
 
-    /* Если ничего в списке не поменялось — не трогаем DOM, чтобы экран не прыгал и не мигал! */
     const sig = buildSignature(q, chats);
     if (sig === lastRenderSig && list.children.length > 0) return;
     lastRenderSig = sig;
@@ -226,7 +226,7 @@ App.components.chatlist = (() => {
     rest.forEach(c => list.appendChild(mountRow(c)));
 
     if (q && globalUsers.length) {
-list.appendChild(App.utils.el('' + (en ? 'People' : 'Найденные люди') + ''));
+      list.appendChild(App.utils.el('<div class="pin-sep">' + (en ? 'People' : 'Найденные люди') + '</div>'));
 globalUsers.forEach(u => {
 const uRow = App.utils.el(
 '' +
@@ -285,23 +285,17 @@ list.appendChild(rRow);
 }
 if (!chats.length && (!q || (!globalUsers.length && !globalRooms.length))) {
 if (q) {
-const emptySearch = document.createElement('div');
-emptySearch.style.cssText =
-'display:flex !important;flex-direction:column !important;align-items:center !important;' +
-'justify-content:center !important;text-align:center !important;padding:44px 20px !important;' +
-'gap:10px !important;width:100% !important;box-sizing:border-box !important;';
-emptySearch.innerHTML =
+const box = document.createElement('div');
+box.style.cssText = 'display:block !important;text-align:center !important;padding:44px 20px !important;width:100% !important;box-sizing:border-box !important;';
+box.innerHTML =
 '' + icon('search') + '' +
 '' + (en ? 'Nothing found' : 'Ничего не найдено') + '' +
 '' + (en ? 'Enter at least 3 letters of @username or 4 digits of phone' : 'Введите минимум 3 буквы ника/имени или 4 цифры телефона') + '';
-list.appendChild(emptySearch);
+list.appendChild(box);
 } else {
-const emptyHome = document.createElement('div');
-emptyHome.style.cssText =
-'display:flex !important;flex-direction:column !important;align-items:center !important;' +
-'justify-content:center !important;text-align:center !important;padding:48px 22px !important;' +
-'gap:10px !important;width:100% !important;box-sizing:border-box !important;';
-emptyHome.innerHTML =
+const box = document.createElement('div');
+box.style.cssText = 'display:block !important;text-align:center !important;padding:48px 22px !important;width:100% !important;box-sizing:border-box !important;';
+box.innerHTML =
 '' + icon('edit') + '' +
 '' + (en ? 'No chats yet' : 'Пока нет чатов') + '' +
 '' +
@@ -310,7 +304,7 @@ emptyHome.innerHTML =
 '' +
 (en ? '+ Create Group or Channel' : '+ Создать группу или канал') +
 '';
-list.appendChild(emptyHome);
+list.appendChild(box);
 const btn = $('emptyCreateBtn');
 if (btn) btn.addEventListener('click', () => App.components.newchat.open());
 }
