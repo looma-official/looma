@@ -1,4 +1,4 @@
-/* ================= components/settings.js — Complete Clean Version ================= */
+/* ================= components/settings.js — Visible "Edit Profile" Button + Mobile Avatar ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -161,15 +161,15 @@ App.components.settings = (() => {
 
     const shead = mk('div', 'shead');
     const backBtn = mk('button', 'iconbtn');
+    backBtn.type = 'button';
     backBtn.innerHTML = icon('back');
     backBtn.onclick = () => { isEditingProfile = false; close(); };
     const h2 = mk('h2');
-    h2.textContent = en ? 'Looma Settings' : 'Настройки Looma';
-    shead.append(backBtn, h2);
-
+h2.textContent = en ? 'Looma Settings' : 'Настройки Looma';
+shead.append(backBtn, h2);
 const sbody = mk('div', 'sbody');
 const profCard = mk('div', 'lm-card lm-card-pad');
-const profTop = mk('div', '', 'display:flex;align-items:center;gap:14px;');
+const profTop = mk('div', '', 'display:flex;align-items:center;gap:12px;width:100%;');
 const avaWrap = mk('div', '', 'position:relative;width:60px;height:60px;border-radius:50%;flex-shrink:0;overflow:hidden;cursor:pointer;');
 const avaBox = mk('div', 'avatar g2 a60', 'width:100%;height:100%;' + (realAva
 ? 'background-image:url(' + realAva + ');background-size:cover;background-position:center;color:transparent;'
@@ -217,8 +217,9 @@ const bEl = mk('div', 'lm-sub');
 bEl.textContent = realBio;
 infoCol.append(bEl);
 }
-const editBtn = mk('button', 'iconbtn');
-editBtn.innerHTML = icon('edit');
+const editBtn = mk('button', '', 'flex-shrink:0;display:inline-flex;align-items:center;gap:6px;padding:8px 13px;border-radius:10px;border:1px solid rgba(255,255,255,0.14);background:rgba(124,77,255,0.18);color:var(--text,#fff);font-size:12.5px;font-weight:700;cursor:pointer;white-space:nowrap;');
+editBtn.type = 'button';
+editBtn.innerHTML = icon('edit', 'sm') + '' + (en ? 'Edit' : 'Изменить') + '';
 editBtn.onclick = () => { isEditingProfile = true; open(); };
 profTop.append(infoCol, editBtn);
 profCard.append(profTop);
@@ -229,12 +230,12 @@ const t2 = mk('div', 'lm-sub'); t2.textContent = en ? 'Update name, tag, email o
 edTitle.append(t1, t2);
 profTop.append(edTitle);
 const formBox = mk('div', '', 'display:flex;flex-direction:column;gap:10px;margin-top:12px;');
-const inpStyle = 'padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:rgba(128,128,128,0.1);color:inherit;font-size:14px;';
+const inpStyle = 'padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:rgba(128,128,128,0.12);color:inherit;font-size:14px;width:100%;box-sizing:border-box;';
 const inName = mk('input', '', inpStyle); inName.value = realName; inName.placeholder = en ? 'Your name' : 'Ваше имя';
 const inUser = mk('input', '', inpStyle); inUser.value = realUser; inUser.placeholder = '@username';
 const inEmail = mk('input', '', inpStyle); inEmail.type = 'email'; inEmail.value = realEmail; inEmail.placeholder = en ? 'Email' : 'Почта (email)';
 const inBio = mk('input', '', inpStyle); inBio.value = realBio; inBio.placeholder = en ? 'Bio' : 'О себе';
-const btnRow = mk('div', '', 'display:flex;gap:8px;justify-content:flex-end;');
+const btnRow = mk('div', '', 'display:flex;gap:8px;justify-content:flex-end;margin-top:4px;');
 const cancelB = mk('button', '', 'padding:8px 14px;border-radius:10px;border:1px solid var(--border);background:transparent;color:var(--grey);cursor:pointer;font-weight:600;');
 cancelB.type = 'button'; cancelB.textContent = en ? 'Cancel' : 'Отмена';
 cancelB.onclick = () => { isEditingProfile = false; open(); };
