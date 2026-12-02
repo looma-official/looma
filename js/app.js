@@ -52,7 +52,7 @@ window.App = window.App || {};
       osc.frequency.setValueAtTime(660, now);
       osc.frequency.setValueAtTime(880, now + 0.08);
       gain.gain.setValueAtTime(0.001, now);
-      gain.gain.exponentialRampToValueAtTime(0.16, now + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.18, now + 0.02);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
       osc.connect(gain);
       gain.connect(audioCtx.destination);
@@ -69,11 +69,13 @@ window.App = window.App || {};
   try { readMap = JSON.parse(localStorage.getItem(READ_MAP_KEY) || '{}') || {}; } catch (e) { readMap = {}; }
   try { lastKnownMsgMap = JSON.parse(localStorage.getItem(LAST_MSG_KEY) || '{}') || {}; } catch (e) { lastKnownMsgMap = {}; }
   const seenMsgIds = new Set();
+  const unreadSetByChat = {};
   let firstSyncDone = false;
 
   App.markChatReadLocal = function (chatId) {
     if (!chatId) return;
     readMap[chatId] = Date.now();
+    delete unreadSetByChat[chatId];
     try { localStorage.setItem(READ_MAP_KEY, JSON.stringify(readMap)); } catch (e) {}
   };
 
@@ -159,6 +161,25 @@ window.App = window.App || {};
     }
   }
 
+  function makeDrawerBtn(icoName, bgCol, fgCol, text, delaySec, isLight) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.style.cssText = 'display:flex;flex-direction:row;align-items:center;gap:12px;width:100%;padding:10px 12px;border:none;border-radius:12px;background:transparent;color:inherit;font-size:14px;font-weight:600;cursor:pointer;text-align:left;opacity:0;transform:translateX(-14px);transition:transform 0.28s cubic-bezier(0.22,1,0.36,1) ' + delaySec + 's, opacity 0.25s ease ' + delaySec + 's, background 0.15s ease;';
+
+    const badge = document.createElement('span');
+    badge.style.cssText = 'width:34px;height:34px;border-radius:10px;background:' + bgCol + ';color:' + fgCol + ';display:flex;align-items:center;justify-content:center;flex-shrink:0;';
+    badge.innerHTML = icon(icoName, 'sm');
+
+    const lbl = document.createElement('span');
+    lbl.style.cssText = 'flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+    lbl.textContent = text;
+
+    btn.append(badge, lbl);
+    btn.onmouseenter = () => { btn.style.background = isLight ? 'rgba(0,0,0,0.05)' : 'rgba(255,255,255,0.07)'; };
+    btn.onmouseleave = () => { btn.style.background = 'transparent'; };
+    return btn;
+  }
+
   function openBuiltInDrawer() {
     let back = document.getElementById('lmDrawerBack');
     if (back) back.remove();
@@ -170,9 +191,6 @@ window.App = window.App || {};
     const me = App.me || {};
     const name = me.name || 'Пользователь';
     const uname = me.username ? ('@' + me.username) : '@user';
-    const avaStyle = me.avatar
-      ? 'background-image:url(' + me.avatar + ');background-size:cover;background-position:center;color:transparent;'
-      : 'background:linear-gradient(135deg,#10b981,#6c5ce7);color:#fff;';
 
     back = document.createElement('div');
     back.id = 'lmDrawerBack';
@@ -181,35 +199,40 @@ window.App = window.App || {};
     const panel = document.createElement('div');
     panel.style.cssText = 'width:285px;max-width:82vw;height:100%;background:' + bg + ';border-right:1px solid rgba(128,128,128,0.14);padding:22px 16px;box-sizing:border-box;display:flex;flex-direction:column;gap:16px;color:' + fg + ';transform:translateX(-100%);transition:transform 0.3s cubic-bezier(0.22,1,0.36,1);box-shadow:16px 0 44px rgba(0,0,0,0.45);';
 
-    panel.innerHTML =
-      '<div style="display:flex;align-items:center;gap:12px;padding-bottom:14px;border-bottom:1px solid rgba(128,128,128,0.14);">' +
-        '<div class="avatar a50" style="width:52px;height:52px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px;flex-shrink:0;' + avaStyle + '">' + initials(name) + '</div>' +
-        '<div style="min-width:0;flex:1;">' +
-          '<div style="font-weight:700;font-size:15.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + name + '</div>' +
-          '<div style="font-size:13px;color:var(--accent,#6c5ce7);font-weight:600;">' + uname + '</div>' +
-        '</div>' +
-      '</div>' +
-      '<div style="display:flex;flex-direction:column;gap:6px;">' +
-        '<button type="button" id="drNewGrp" class="lm-dr-btn" style="display:flex;align-items:center;gap:12px;width:100%;padding:10px 12px;border:none;border-radius:12px;background:transparent;color:inherit;font-size:14px;font-weight:600;cursor:pointer;text-align:left;opacity:0;transform:translateX(-14px);transition:transform 0.28s cubic-bezier(0.22,1,0.36,1) 0.05s, opacity 0.25s ease 0.05s, background 0.15s ease;">' +
-          '<span style="width:32px;height:32px;border-radius:9px;background:rgba(124,77,255,0.18);color:var(--accent,#8b5cf6);display:flex;align-items:center;justify-content:center;flex-shrink:0;">' + icon('edit', 'sm') + '</span>' +
-          '<span>' + (en ? 'New Group / Channel' : 'Создать группу / канал') + '</span>' +
-        '</button>' +
-'' +
-'' + icon('pin', 'sm') + '' +
-'' + (en ? 'Saved Messages' : 'Избранное') + '' +
-'' +
-'' +
-'' + icon('settings', 'sm') + '' +
-'' + (en ? 'Settings' : 'Настройки') + '' +
-'' +
-'';
+    const topProfile = document.createElement('div');
+    topProfile.style.cssText = 'display:flex;flex-direction:row;align-items:center;gap:12px;padding-bottom:14px;border-bottom:1px solid rgba(128,128,128,0.14);';
+
+    const ava = document.createElement('div');
+    ava.className = 'avatar a50';
+    ava.style.cssText = 'width:52px;height:52px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px;flex-shrink:0;' +
+      (me.avatar
+        ? ('background-image:url(' + me.avatar + ');background-size:cover;background-position:center;color:transparent;')
+: 'background:linear-gradient(135deg,#10b981,#6c5ce7);color:#fff;');
+ava.textContent = initials(name);
+const pTexts = document.createElement('div');
+pTexts.style.cssText = 'min-width:0;flex:1;display:flex;flex-direction:column;gap:2px;';
+const pName = document.createElement('div');
+pName.style.cssText = 'font-weight:700;font-size:15.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+pName.textContent = name;
+const pUname = document.createElement('div');
+pUname.style.cssText = 'font-size:13px;color:var(--accent,#6c5ce7);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+pUname.textContent = uname;
+pTexts.append(pName, pUname);
+topProfile.append(ava, pTexts);
+const menuList = document.createElement('div');
+menuList.style.cssText = 'display:flex;flex-direction:column;gap:6px;';
+const btnNewGrp = makeDrawerBtn('edit', 'rgba(124,77,255,0.18)', 'var(--accent,#8b5cf6)', en ? 'New Group / Channel' : 'Создать группу / канал', 0.05, isLight);
+const btnSaved = makeDrawerBtn('pin', 'rgba(59,130,246,0.18)', '#60a5fa', en ? 'Saved Messages' : 'Избранное', 0.1, isLight);
+const btnSettings = makeDrawerBtn('settings', 'rgba(16,185,129,0.18)', '#34d399', en ? 'Settings' : 'Настройки', 0.15, isLight);
+menuList.append(btnNewGrp, btnSaved, btnSettings);
+panel.append(topProfile, menuList);
 back.appendChild(panel);
 document.body.appendChild(back);
 requestAnimationFrame(() => {
 back.style.background = 'rgba(0,0,0,0.55)';
 back.style.backdropFilter = 'blur(5px)';
 panel.style.transform = 'translateX(0)';
-panel.querySelectorAll('.lm-dr-btn').forEach(b => {
+[btnNewGrp, btnSaved, btnSettings].forEach(b => {
 b.style.opacity = '1';
 b.style.transform = 'translateX(0)';
 });
@@ -221,17 +244,16 @@ panel.style.transform = 'translateX(-100%)';
 setTimeout(() => back.remove(), 280);
 };
 back.onclick = e => { if (e.target === back) closeDr(); };
-panel.querySelectorAll('.lm-dr-btn').forEach(b => {
-b.onmouseenter = () => { b.style.background = isLight ? 'rgba(0,0,0,0.05)' : 'rgba(255,255,255,0.07)'; };
-b.onmouseleave = () => { b.style.background = 'transparent'; };
-});
-panel.querySelector('#drNewGrp').onclick = () => { closeDr(); setTimeout(triggerNewChatModal, 120); };
-panel.querySelector('#drSaved').onclick = () => {
+btnNewGrp.onclick = () => { closeDr(); setTimeout(triggerNewChatModal, 120); };
+btnSaved.onclick = () => {
 closeDr();
 const savedId = 'c_saved_' + (App.me && App.me.id);
 if (App.components.chatview) App.components.chatview.open(savedId);
 };
-panel.querySelector('#drSettings').onclick = () => { closeDr(); App.components.settings && App.components.settings.open(); };
+btnSettings.onclick = () => {
+closeDr();
+if (App.components.settings && App.components.settings.open) App.components.settings.open();
+};
 }
 function wireShell() {
 const menuBtn = $('menuBtn') || $('bMenu');
@@ -290,8 +312,14 @@ if (isFromOther) {
 const lastReadLocal = Number(readMap[c.id] || 0);
 const prevKnownId = lastKnownMsgMap[c.id] || '';
 const isBrandNewMsg = prevKnownId !== msgKey && !seenMsgIds.has(msgKey);
-if (isBrandNewMsg || msgTs > lastReadLocal || (c.unread && c.unread > 0)) {
-c.unread = notifOn ? Math.max(c.unread || 0, 1) : 0;
+if (isBrandNewMsg) {
+unreadSetByChat[c.id] = unreadSetByChat[c.id] || new Set();
+unreadSetByChat[c.id].add(msgKey);
+}
+const trackedCount = unreadSetByChat[c.id] ? unreadSetByChat[c.id].size : 0;
+if (trackedCount > 0 || msgTs > lastReadLocal || (c.unread && c.unread > 0)) {
+const finalCount = Math.max(trackedCount, c.unread || 0, 1);
+c.unread = notifOn ? finalCount : 0;
 c.unreadCount = c.unread;
 } else {
 c.unread = 0;
@@ -331,7 +359,7 @@ if (!App.api.token) return;
 try {
 await syncChatsNow();
 } catch (e) {}
-}, 2200);
+}, 2000);
 }
 App.onAuthed = function (user) {
 App.me = user;
