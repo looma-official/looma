@@ -17,21 +17,81 @@
   <link rel="stylesheet" href="css/auth.css">
   <style>
     #loomaSplash {
-      position: fixed; inset: 0; z-index: 10000; background: #0d0f17;
-      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
-      transition: opacity 0.35s ease, visibility 0.35s ease;
+      position: fixed;
+      inset: 0;
+      z-index: 10000;
+      background: #0d0f17;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      transition: opacity 0.45s cubic-bezier(0.2, 0.8, 0.2, 1), transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0.45s ease;
     }
-    #loomaSplash.hide { opacity: 0; visibility: hidden; pointer-events: none; }
+    #loomaSplash.hide {
+      opacity: 0;
+      transform: scale(1.06);
+      visibility: hidden;
+      pointer-events: none;
+    }
     .looma-splash-logo {
-      width: 76px; height: 76px; border-radius: 24px;
+      width: 76px;
+      height: 76px;
+      border-radius: 24px;
       background: linear-gradient(135deg, #00c676, #448aff);
-      display: flex; align-items: center; justify-content: center;
-      font-size: 38px; font-weight: 800; color: #fff; font-family: system-ui, -apple-system, sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 38px;
+      font-weight: 800;
+      color: #fff;
+      font-family: system-ui, -apple-system, sans-serif;
       box-shadow: 0 12px 36px rgba(68, 138, 255, 0.35);
       animation: loomaPulse 1.4s ease-in-out infinite;
     }
-    .looma-splash-text { color: rgba(255, 255, 255, 0.7); font-size: 14px; font-family: system-ui, -apple-system, sans-serif; }
-    @keyframes loomaPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
+    .looma-splash-text {
+      color: rgba(255, 255, 255, 0.7);
+      font-size: 14px;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+    @keyframes loomaPulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.06); }
+    }
+    @keyframes lmAppReveal {
+      from { opacity: 0; transform: scale(0.985); }
+      to { opacity: 1; transform: scale(1); }
+    }
+    @keyframes lmPopScale {
+      from { opacity: 0; transform: scale(0.9) translateY(-6px); }
+      to { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    @keyframes lmModalIn {
+      from { opacity: 0; transform: scale(0.92) translateY(14px); }
+      to { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    @keyframes lmMsgIn {
+      from { opacity: 0; transform: translateY(12px) scale(0.97); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    @keyframes lmSlideDownBar {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes lmFloatBall {
+      0%, 100% { transform: translateY(0px) scale(1); }
+      50% { transform: translateY(-6px) scale(1.03); }
+    }
+
+    #app { animation: lmAppReveal 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+    .msg { animation: lmMsgIn 0.26s cubic-bezier(0.22, 1, 0.36, 1) both; }
+    .lm-popup-menu { animation: lmPopScale 0.2s cubic-bezier(0.22, 1, 0.36, 1) both; transform-origin: top right; }
+    #modalback.open > div { animation: lmModalIn 0.26s cubic-bezier(0.22, 1, 0.36, 1) both; }
+    #replybar.open { animation: lmSlideDownBar 0.22s cubic-bezier(0.22, 1, 0.36, 1) both; }
+    #attachmenu.open, #emojipick.open { animation: lmPopScale 0.22s cubic-bezier(0.22, 1, 0.36, 1) both; transform-origin: bottom right; }
+    #infopanel { transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease !important; }
+    .iconbtn, button, .frow { transition: transform 0.16s cubic-bezier(0.2, 0.8, 0.2, 1), background 0.18s ease, opacity 0.18s ease !important; }
+    .iconbtn:active, button:active { transform: scale(0.92) !important; }
 
     svg.icon, .iconbtn svg, #lmDrawerBack svg, #infopanel svg, .lm-popup-menu svg {
       width: 20px !important;
@@ -40,64 +100,105 @@
       flex-shrink: 0 !important;
       vertical-align: middle !important;
     }
-    #welcome .ball { display: flex !important; align-items: center !important; justify-content: center !important; color: #ffffff !important; }
+    #welcome .ball {
+      display: flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+      color: #ffffff !important;
+      animation: lmFloatBall 3.4s ease-in-out infinite;
+    }
     #welcome .ball svg { width: 44px !important; height: 44px !important; color: #ffffff !important; }
-    #newChatBtn { display: flex !important; align-items: center !important; justify-content: center !important; color: #ffffff !important; }
-    #newChatBtn svg { width: 20px !important; height: 20px !important; color: #ffffff !important; }
 
-    /* Поиск */
+    #newChatBtn, .fab {
+      display: flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+      background: var(--accent, #6c5ce7) !important;
+      color: #ffffff !important;
+      bottom: calc(26px + env(safe-area-inset-bottom, 0px)) !important;
+      right: 18px !important;
+      z-index: 35 !important;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.42) !important;
+    }
+    #newChatBtn:hover, .fab:hover { transform: translateY(-2px) scale(1.05) !important; }
+    #newChatBtn svg, .fab svg { width: 20px !important; height: 20px !important; color: #ffffff !important; }
+
     #searchwrap { position: relative !important; display: flex !important; align-items: center !important; flex: 1 !important; }
-    #sIcon { position: absolute !important; left: 12px !important; top: 50% !important; transform: translateY(-50%) !important; display: flex !important; pointer-events: none !important; color: var(--grey, #8e95a5) !important; z-index: 2 !important; }
+    #sIcon {
+      position: absolute !important;
+      left: 12px !important;
+      top: 50% !important;
+      transform: translateY(-50%) !important;
+      display: flex !important;
+      pointer-events: none !important;
+      color: var(--grey, #8e95a5) !important;
+      z-index: 2 !important;
+    }
     #sIcon svg { width: 16px !important; height: 16px !important; }
     #searchwrap #search { padding-left: 36px !important; width: 100% !important; }
 
-    /* Строгое компактное меню в 1 строку (иконка слева + текст справа) */
-    .lm-popup-menu {
-      position: fixed !important; z-index: 999999 !important; width: auto !important; min-width: 205px !important; max-width: 270px !important;
-      height: auto !important; background: rgba(24, 28, 44, 0.97) !important; backdrop-filter: blur(16px) !important; -webkit-backdrop-filter: blur(16px) !important;
-      color: #f3f4f6 !important; border: 1px solid rgba(255, 255, 255, 0.13) !important; border-radius: 14px !important; padding: 6px !important;
-      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55) !important; display: flex !important; flex-direction: column !important; gap: 2px !important;
-      opacity: 1 !important; visibility: visible !important; pointer-events: auto !important;
+    .chat {
+      border: 1px solid rgba(255, 255, 255, 0.1) !important;
+      border-radius: 14px !important;
+      margin: 4px 8px !important;
+      display: flex !important;
+      flex-direction: row !important;
+      align-items: center !important;
+      gap: 12px !important;
+      padding: 10px 12px !important;
+      transition: transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1), border-color 0.2s ease !important;
     }
-    html[data-theme="light"] .lm-popup-menu { background: rgba(255, 255, 255, 0.98) !important; color: #111827 !important; border-color: rgba(0,0,0,0.12) !important; }
-    .lm-popup-menu > button {
-      display: flex !important; flex-direction: row !important; align-items: center !important; justify-content: flex-start !important; gap: 10px !important;
-      width: 100% !important; height: 36px !important; min-height: 36px !important; padding: 0 12px !important; margin: 0 !important;
-      border: none !important; border-radius: 9px !important; background: transparent !important; color: inherit !important;
-      font-size: 13.5px !important; font-weight: 500 !important; line-height: 1 !important; white-space: nowrap !important; cursor: pointer !important;
-    }
-    .lm-popup-menu > button:hover { background: rgba(255, 255, 255, 0.09) !important; }
-    .lm-popup-menu > button.danger { color: #f87171 !important; }
-    .lm-popup-menu > button svg { width: 17px !important; height: 17px !important; min-width: 17px !important; flex-shrink: 0 !important; }
-    .lm-popup-menu > hr { border: none !important; border-top: 1px solid rgba(255, 255, 255, 0.1) !important; margin: 4px 6px !important; height: 0 !important; }
-
-    /* Карточки в списке чатов */
-    .chat { border: 1px solid rgba(255, 255, 255, 0.1) !important; border-radius: 14px !important; margin: 4px 8px !important; display: flex !important; flex-direction: row !important; align-items: center !important; gap: 12px !important; padding: 10px 12px !important; }
-    .chat:hover, .chat.active { border-color: var(--accent, #7c4dff) !important; }
+    .chat:hover { transform: translateX(2px); border-color: var(--accent, #7c4dff) !important; }
+    .chat.active { border-color: var(--accent, #7c4dff) !important; }
     .chat .info { display: flex !important; flex-direction: column !important; justify-content: center !important; gap: 2px !important; flex: 1 !important; min-width: 0 !important; }
     .chat .top, .chat .bottom { display: flex !important; align-items: center !important; justify-content: space-between !important; width: 100% !important; }
     .chat .name { color: var(--text, #ffffff) !important; font-weight: 600 !important; font-size: 14.5px !important; }
 
-    /* Темы */
     [data-theme="light"] #cheader, [data-theme="light"] #chatsearch { background: #ffffff !important; color: #111827 !important; }
     [data-theme="light"] #ctitle .name, [data-theme="light"] .chat .name { color: #111827 !important; font-weight: 700 !important; }
     [data-theme="light"] .chat { background: #ffffff !important; border: 1px solid #d1d5db !important; color: #111827 !important; }
-    [data-theme="light"] #inputbar, [data-theme="light"] #attachmenu, [data-theme="light"] #emojipick { background: #ffffff !important; color: #111827 !important; border-color: #d1d5db !important; }
+    [data-theme="light"] #inputbar, [data-theme="light"] #attachmenu, [data-theme="light"] #emojipick, [data-theme="light"] #replybar {
+      background: #ffffff !important;
+      color: #111827 !important;
+      border-color: #d1d5db !important;
+    }
     [data-theme="light"] #msgInput { background: #f1f5f9 !important; color: #111827 !important; }
 
-    [data-theme="dark"] #inputbar, [data-theme="dark"] #attachmenu, [data-theme="dark"] #emojipick { background: #161926 !important; color: #ffffff !important; border-color: rgba(255,255,255,0.08) !important; }
+    [data-theme="dark"] #inputbar, [data-theme="dark"] #attachmenu, [data-theme="dark"] #emojipick {
+      background: #161926 !important;
+      color: #ffffff !important;
+      border-color: rgba(255,255,255,0.08) !important;
+    }
+    [data-theme="dark"] #replybar {
+      background: #1c2033 !important;
+      color: #f3f4f6 !important;
+      border-top: 1px solid rgba(255,255,255,0.08) !important;
+      border-left: 3px solid var(--accent, #6c5ce7) !important;
+    }
+    [data-theme="dark"] #replybar .rsender { color: var(--accent, #8b5cf6) !important; font-weight: 700 !important; }
+    [data-theme="dark"] #replybar .rtext { color: rgba(255,255,255,0.75) !important; }
     [data-theme="dark"] #msgInput { background: #0f111a !important; color: #ffffff !important; }
     [data-theme="dark"] #attachmenu button { color: #ffffff !important; }
     [data-theme="dark"] #attachmenu button:hover { background: rgba(255,255,255,0.08) !important; }
 
-    html { height: 100dvh !important; }
-    body { height: 100dvh !important; overflow: hidden !important; }
+    html, body { height: 100%; height: 100dvh; margin: 0; padding: 0; overflow: hidden !important; }
+    #app { height: 100% !important; max-height: 100% !important; overflow: hidden !important; }
     @media (max-width: 768px) {
-      #sidebar { width: 100% !important; max-width: 100% !important; }
-      #chatpane { position: fixed !important; inset: 0 !important; z-index: 50 !important; transform: translateX(100%); transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1); }
+      #sidebar { width: 100% !important; max-width: 100% !important; height: 100% !important; }
+      #chatpane {
+        position: fixed !important;
+        inset: 0 !important;
+        height: 100% !important;
+        z-index: 50 !important;
+        transform: translateX(100%);
+        transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+        display: flex !important;
+        flex-direction: column !important;
+      }
       #chatpane.open { transform: translateX(0); }
       #mobBackBtn { display: flex !important; }
-      #messages { padding: 12px 10px !important; }
+      #messages { flex: 1 !important; min-height: 0 !important; padding: 12px 10px !important; overflow-y: auto !important; }
+      #inputbar { flex-shrink: 0 !important; padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px)) !important; }
       .msg { max-width: 82% !important; }
     }
   </style>
@@ -107,16 +208,7 @@
     <div class="looma-splash-logo">L</div>
     <div class="looma-splash-text">Загрузка Looma...</div>
   </div>
-
-  <svg xmlns="http://w3.org" width="0" height="0" style="position:fixed;left:-9999px;top:-9999px;" aria-hidden="true">
-    <symbol id="icon-menu" viewBox="0 0 24 24" fill="currentColor"><path d="M3 6h18v2H3V6zm0 5h18v2H3v-2zm0 5h18v2H3v-2z"/></symbol>
-    <symbol id="icon-search" viewBox="0 0 24 24" fill="currentColor"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></symbol>
-    <symbol id="icon-back" viewBox="0 0 24 24" fill="currentColor"><path d="M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z"/></symbol>
-    <symbol id="icon-more" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></symbol>
-    <symbol id="icon-attach" viewBox="0 0 24 24" fill="currentColor"><path d="M16.5 6v11.5c0 2.21-1.79 4-4 4s-4-1.79-4-4V5a2.5 2.5 0 0 1 5 0v10.5c0 .55-.45 1-1 1s-1-.45-1-1V6H10v9.5a2.5 2.5 0 0 0 5 0V5c0-2.21-1.79-4-4-4S7 2.79 7 5v12.5c0 3.04 2.46 5.5 5.5 5.5s5.5-2.46 5.5-5.5V6h-1.5z"/></symbol>
-    <symbol id="icon-emoji" viewBox="0 0 24 24" fill="currentColor"><path d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm3.5-9c.83 0 1.5-.67 1.5-1.5S16.33 8 15.5 8 14 8.67 14 9.5s.67 1.5 1.5 1.5zm-7 0c.83 0 1.5-.67 1.5-1.5S9.33 8 8.5 8 7 8.67 7 9.5 7.67 11 8.5 11zm3.5 6.5c2.33 0 4.31-1.46 5.11-3.5H6.89c.8 2.04 2.78 3.5 5.11 3.5z"/></symbol>
-    <symbol id="icon-mic" viewBox="0 0 24 24" fill="currentColor"><path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.91-3c-.49 0-.9.36-.98.85C16.52 14.2 14.47 16 12 16s-4.52-1.8-4.93-4.15a.998.998 0 0 0-.98-.85c-.61 0-1.09.54-1 1.14.49 3 2.89 5.35 5.91 5.78V20c0 .55.45 1 1 1s1-.45 1-1v-2.08c3.02-.43 5.42-2.78 5.91-5.78.1-.6-.39-1.14-1-1.14z"/></symbol>
-<div id="app">
+  <div id="app">
     <aside id="sidebar">
       <div id="searchbar">
         <button id="menuBtn" class="iconbtn" title="Меню Looma"></button>
@@ -151,7 +243,7 @@
     setTimeout(() => {
       const sp = document.getElementById('loomaSplash');
       if (sp) sp.classList.add('hide');
-    }, 900);
+    }, 850);
 
     (function () {
       const v = Date.now();
