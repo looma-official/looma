@@ -36,71 +36,46 @@ App.components.calls = (() => {
     return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
   }
 
-  function createSvg(size, strokeW, nodes) {
-    const ns = 'http://w3.org';
-    const px = (size || 20) + 'px';
-    const svg = document.createElementNS(ns, 'svg');
-    svg.setAttribute('width', String(size || 20));
-    svg.setAttribute('height', String(size || 20));
-    svg.setAttribute('viewBox', '0 0 24 24');
-    svg.setAttribute('fill', 'none');
-    svg.setAttribute('stroke', 'currentColor');
-    svg.setAttribute('stroke-width', String(strokeW || 2));
-    svg.setAttribute('stroke-linecap', 'round');
-    svg.setAttribute('stroke-linejoin', 'round');
-    svg.style.width = px;
-    svg.style.height = px;
-    svg.style.minWidth = px;
-    svg.style.minHeight = px;
-    svg.style.display = 'block';
-    svg.style.flexShrink = '0';
-    svg.style.pointerEvents = 'none';
-    for (let i = 0; i < nodes.length; i++) {
-      const tag = nodes[i][0];
-      const attrs = nodes[i][1];
-      const el = document.createElementNS(ns, tag);
-      const keys = Object.keys(attrs);
-      for (let j = 0; j < keys.length; j++) {
-        el.setAttribute(keys[j], String(attrs[keys[j]]));
-      }
-      svg.appendChild(el);
-    }
-    return svg;
+  function buildSvgHtml(size, strokeW, innerMarkup) {
+    const s = size || 20;
+    const w = strokeW || 2;
+    return '<s' + 'vg width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' + w + '" stroke-linecap="round" stroke-linejoin="round" style="display:block;width:' + s + 'px;height:' + s + 'px;flex-shrink:0;pointer-events:none;">' +
+      innerMarkup +
+      '</s' + 'vg>';
   }
 
-  function buildPhoneSvg(size) {
-    return createSvg(size || 20, 2, [
-      ['path', { d: 'M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z' }]
-    ]);
+  function phoneSvgHtml(size) {
+    return buildSvgHtml(size || 20, 2,
+      '<pa' + 'th d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></pa' + 'th>'
+    );
   }
 
-  function buildVideoSvg(size) {
-    return createSvg(size || 20, 2, [
-      ['polygon', { points: '23 7 16 12 23 17 23 7' }],
-      ['rect', { x: 1, y: 5, width: 15, height: 14, rx: 2, ry: 2 }]
-    ]);
+  function videoSvgHtml(size) {
+    return buildSvgHtml(size || 20, 2,
+      '<poly' + 'gon points="23 7 16 12 23 17 23 7"></poly' + 'gon>' +
+      '<re' + 'ct x="1" y="5" width="15" height="14" rx="2" ry="2"></re' + 'ct>'
+    );
   }
 
-  function buildCloseSvg(size) {
-    return createSvg(size || 24, 2.5, [
-      ['line', { x1: 18, y1: 6, x2: 6, y2: 18 }],
-      ['line', { x1: 6, y1: 6, x2: 18, y2: 18 }]
-    ]);
+  function closeSvgHtml(size) {
+    return buildSvgHtml(size || 26, 2.5,
+      '<li' + 'ne x1="18" y1="6" x2="6" y2="18"></li' + 'ne>' +
+      '<li' + 'ne x1="6" y1="6" x2="18" y2="18"></li' + 'ne>'
+    );
   }
 
-  function buildCheckSvg(size) {
-    return createSvg(size || 24, 2.5, [
-      ['polyline', { points: '20 6 9 17 4 12' }]
-    ]);
+  function checkSvgHtml(size) {
+    return buildSvgHtml(size || 26, 2.5,
+      '<poly' + 'line points="20 6 9 17 4 12"></poly' + 'line>'
+    );
   }
 
-  function setBtnGlyph(btn, iconName, svgBuilder) {
+  function setBtnGlyph(btn, iconName, fallbackHtml) {
     const raw = (typeof icon === 'function') ? icon(iconName) : '';
     if (raw && raw.includes('svg')) {
       btn.innerHTML = raw;
-    } else if (typeof svgBuilder === 'function') {
-      btn.innerHTML = '';
-      btn.appendChild(svgBuilder());
+    } else {
+      btn.innerHTML = fallbackHtml;
     }
   }
 
@@ -135,7 +110,7 @@ App.components.calls = (() => {
     btnAudio.dataset.chatId = chat.id;
     btnAudio.title = en ? 'Voice call' : 'Аудиозвонок';
     btnAudio.style.cssText = 'width:36px;height:36px;min-width:36px;display:flex;align-items:center;justify-content:center;flex-shrink:0;cursor:pointer;';
-    btnAudio.appendChild(buildPhoneSvg(20));
+    btnAudio.innerHTML = phoneSvgHtml(20);
     btnAudio.onclick = e => {
       e.stopPropagation();
       startCall(chat, false);
@@ -148,7 +123,7 @@ App.components.calls = (() => {
     btnVideo.dataset.chatId = chat.id;
     btnVideo.title = en ? 'Video call' : 'Видеозвонок';
     btnVideo.style.cssText = 'width:36px;height:36px;min-width:36px;display:flex;align-items:center;justify-content:center;flex-shrink:0;cursor:pointer;';
-    btnVideo.appendChild(buildVideoSvg(20));
+    btnVideo.innerHTML = videoSvgHtml(20);
     btnVideo.onclick = e => {
       e.stopPropagation();
       startCall(chat, true);
@@ -267,11 +242,11 @@ App.components.calls = (() => {
       '#lmCallOverlay { position:fixed;inset:0;z-index:999999;background:radial-gradient(circle at 50% 25%, #1e1b4b 0%, #0f121c 65%, #090b12 100%);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:44px 20px 42px;box-sizing:border-box;font-family:inherit; }',
       '#lmCallOverlay .c-ava { width:108px;height:108px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:36px;font-weight:800;animation:lmCallPulse 1.8s infinite;position:relative;z-index:2; }',
       '#lmCallOverlay .c-name { font-size:24px;font-weight:800;margin-top:18px;text-align:center;z-index:2; }',
-'#lmCallOverlay .c-state { font-size:14.5px;color:#a5b4fc;margin-top:6px;font-weight:600;z-index:2; }',
-'#lmCallOverlay .c-controls { display:flex;align-items:center;justify-content:center;gap:20px;z-index:3; }',
-'#lmCallOverlay .c-btn { width:62px;height:62px;border-radius:50%;border:none;display:flex;align-items:center;justify-content:center;cursor:pointer;color:#ffffff !important;line-height:1;transition:transform 0.15s ease, background 0.15s ease; }',
-'#lmCallOverlay .c-btn svg { width:26px !important;height:26px !important;stroke:#ffffff !important;color:#ffffff !important; }',
-'#lmCallOverlay .c-btn.glass.on svg { stroke:#111827 !important;color:#111827 !important; }',
+      '#lmCallOverlay .c-state { font-size:14.5px;color:#a5b4fc;margin-top:6px;font-weight:600;z-index:2; }',
+      '#lmCallOverlay .c-controls { display:flex;align-items:center;justify-content:center;gap:20px;z-index:3; }',
+      '#lmCallOverlay .c-btn { width:62px;height:62px;border-radius:50%;border:none;display:flex;align-items:center;justify-content:center;cursor:pointer;color:#ffffff !important;line-height:1;transition:transform 0.15s ease, background 0.15s ease; }',
+      '#lmCallOverlay .c-btn svg { width:26px !important;height:26px !important;stroke:#ffffff !important;color:#ffffff !important; }',
+      '#lmCallOverlay .c-btn.glass.on svg { stroke:#111827 !important;color:#111827 !important; }',
 '#lmCallOverlay .c-btn:hover { transform:scale(1.07); }',
 '#lmCallOverlay .c-btn.glass { background:rgba(255,255,255,0.16);backdrop-filter:blur(10px); }',
 '#lmCallOverlay .c-btn.glass.on { background:#ffffff;color:#111827 !important; }',
@@ -331,13 +306,13 @@ const btnDecline = document.createElement('button');
 btnDecline.type = 'button';
 btnDecline.className = 'c-btn decline';
 btnDecline.title = en ? 'Decline' : 'Отклонить';
-setBtnGlyph(btnDecline, 'close', () => buildCloseSvg(26));
+setBtnGlyph(btnDecline, 'close', closeSvgHtml(26));
 btnDecline.onclick = () => declineIncoming();
 const btnAccept = document.createElement('button');
 btnAccept.type = 'button';
 btnAccept.className = 'c-btn accept';
 btnAccept.title = en ? 'Accept' : 'Ответить';
-setBtnGlyph(btnAccept, 'check', () => buildCheckSvg(26));
+setBtnGlyph(btnAccept, 'check', checkSvgHtml(26));
 btnAccept.onclick = () => acceptIncoming();
 controls.append(btnDecline, btnAccept);
 } else {
@@ -353,7 +328,7 @@ const btnMute = document.createElement('button');
 btnMute.type = 'button';
 btnMute.className = 'c-btn glass' + (isMuted ? ' on' : '');
 btnMute.title = en ? 'Mute' : 'Микрофон';
-setBtnGlyph(btnMute, 'mic', () => buildPhoneSvg(24));
+setBtnGlyph(btnMute, 'mic', phoneSvgHtml(24));
 btnMute.onclick = () => {
 isMuted = !isMuted;
 btnMute.classList.toggle('on', isMuted);
@@ -368,7 +343,7 @@ const btnCam = document.createElement('button');
 btnCam.type = 'button';
 btnCam.className = 'c-btn glass' + (isCamOff ? ' on' : '');
 btnCam.title = en ? 'Camera' : 'Камера';
-btnCam.appendChild(buildVideoSvg(24));
+btnCam.innerHTML = videoSvgHtml(24);
 btnCam.onclick = () => {
 isCamOff = !isCamOff;
 btnCam.classList.toggle('on', isCamOff);
@@ -383,7 +358,7 @@ const btnEnd = document.createElement('button');
 btnEnd.type = 'button';
 btnEnd.className = 'c-btn decline';
 btnEnd.title = en ? 'End call' : 'Завершить';
-setBtnGlyph(btnEnd, 'close', () => buildCloseSvg(26));
+setBtnGlyph(btnEnd, 'close', closeSvgHtml(26));
 btnEnd.onclick = () => endCall(true);
 controls.appendChild(btnEnd);
 }
