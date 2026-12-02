@@ -10,9 +10,9 @@ App.components.calls = (() => {
 
   const ICE_CFG = {
     iceServers: [
-      { urls: 'stun:://google.com' },
-      { urls: 'stun:://google.com' },
-      { urls: 'stun:://google.com' }
+      { urls: 'stun:stun.l.google.com:19302' },
+      { urls: 'stun:stun1.l.google.com:19302' },
+      { urls: 'stun:stun2.l.google.com:19302' }
     ]
   };
 
@@ -36,45 +36,13 @@ App.components.calls = (() => {
     return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
   }
 
-  function makeSvgEl(viewBox, size, elems) {
-    const ns = 'http://w3.org';
-    const svg = document.createElementNS(ns, 'svg');
-    svg.setAttribute('width', String(size));
-    svg.setAttribute('height', String(size));
-    svg.setAttribute('viewBox', viewBox);
-    svg.setAttribute('fill', 'none');
-    svg.setAttribute('stroke', 'currentColor');
-    svg.setAttribute('stroke-width', '2.1');
-    svg.setAttribute('stroke-linecap', 'round');
-    svg.setAttribute('stroke-linejoin', 'round');
-    elems.forEach(item => {
-      const el = document.createElementNS(ns, item.tag);
-      Object.keys(item.attrs).forEach(k => el.setAttribute(k, String(item.attrs[k])));
-      svg.appendChild(el);
-    });
-    return svg;
-  }
-
-  function phoneSvg(size) {
-    return makeSvgEl('0 0 24 24', size || 20, [
-      { tag: 'path', attrs: { d: 'M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z' } }
-    ]);
-  }
-
-  function videoSvg(size) {
-    return makeSvgEl('0 0 24 24', size || 20, [
-      { tag: 'polygon', attrs: { points: '23 7 16 12 23 17 23 7' } },
-      { tag: 'rect', attrs: { x: 1, y: 5, width: 15, height: 14, rx: 2, ry: 2 } }
-    ]);
-  }
-
   function setBtnGlyph(btn, iconName, fallbackChar) {
     const raw = (typeof icon === 'function') ? icon(iconName) : '';
     if (raw && raw.includes('svg')) {
       btn.innerHTML = raw;
     } else {
       btn.textContent = fallbackChar;
-      btn.style.fontSize = '24px';
+      btn.style.fontSize = '22px';
       btn.style.fontWeight = '700';
     }
   }
@@ -109,7 +77,8 @@ App.components.calls = (() => {
     btnAudio.id = 'hAudioCall';
     btnAudio.dataset.chatId = chat.id;
     btnAudio.title = en ? 'Voice call' : 'Аудиозвонок';
-    btnAudio.appendChild(phoneSvg(20));
+    btnAudio.style.cssText = 'width:36px;height:36px;display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:18px;cursor:pointer;';
+    btnAudio.textContent = '📞';
     btnAudio.onclick = e => {
       e.stopPropagation();
       startCall(chat, false);
@@ -121,7 +90,8 @@ App.components.calls = (() => {
     btnVideo.id = 'hVideoCall';
     btnVideo.dataset.chatId = chat.id;
     btnVideo.title = en ? 'Video call' : 'Видеозвонок';
-    btnVideo.appendChild(videoSvg(20));
+    btnVideo.style.cssText = 'width:36px;height:36px;display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:18px;cursor:pointer;';
+    btnVideo.textContent = '📹';
     btnVideo.onclick = e => {
       e.stopPropagation();
       startCall(chat, true);
@@ -135,7 +105,7 @@ App.components.calls = (() => {
     }
   }
 
-  setInterval(injectHeaderButtons, 450);
+  setInterval(injectHeaderButtons, 400);
 
   /* ---------- Сигнальный слой через PocketBase looma_kv ---------- */
   async function getSignalDoc(callId) {
@@ -248,22 +218,25 @@ App.components.calls = (() => {
       '#lmCallOverlay .c-btn:hover { transform:scale(1.07); }',
       '#lmCallOverlay .c-btn.glass { background:rgba(255,255,255,0.16);backdrop-filter:blur(10px); }',
       '#lmCallOverlay .c-btn.glass.on { background:#ffffff;color:#111827 !important; }',
-'#lmCallOverlay .c-btn.accept { background:#10b981;box-shadow:0 8px 24px rgba(16,185,129,0.45); }',
-'#lmCallOverlay .c-btn.decline { background:#ef4444;box-shadow:0 8px 24px rgba(239,68,68,0.45); }',
-'#lmRemoteVideo { position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:1;display:none;background:#000; }',
-'#lmLocalVideo { position:absolute;right:18px;bottom:124px;width:112px;height:156px;border-radius:16px;object-fit:cover;z-index:3;display:none;border:2px solid rgba(255,255,255,0.25);box-shadow:0 12px 30px rgba(0,0,0,0.6);background:#111;transform:scaleX(-1); }'
-].join('\n');
-document.head.appendChild(st);
-}
-function renderCallOverlay(opts) {
-ensureStyles();
-const old = document.getElementById('lmCallOverlay');
-if (old) old.remove();
-const en = isEn();
-const ov = document.createElement('div');
-ov.id = 'lmCallOverlay';
-const remoteVid = document.createElement('video');
-remoteVid.id = 'lmRemoteVideo';
+      '#lmCallOverlay .c-btn.accept { background:#10b981;box-shadow:0 8px 24px rgba(16,185,129,0.45); }',
+      '#lmCallOverlay .c-btn.decline { background:#ef4444;box-shadow:0 8px 24px rgba(239,68,68,0.45); }',
+      '#lmRemoteVideo { position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:1;display:none;background:#000; }',
+      '#lmLocalVideo { position:absolute;right:18px;bottom:124px;width:112px;height:156px;border-radius:16px;object-fit:cover;z-index:3;display:none;border:2px solid rgba(255,255,255,0.25);box-shadow:0 12px 30px rgba(0,0,0,0.6);background:#111;transform:scaleX(-1); }'
+    ].join('\n');
+    document.head.appendChild(st);
+  }
+
+  function renderCallOverlay(opts) {
+    ensureStyles();
+    const old = document.getElementById('lmCallOverlay');
+    if (old) old.remove();
+
+    const en = isEn();
+    const ov = document.createElement('div');
+    ov.id = 'lmCallOverlay';
+
+    const remoteVid = document.createElement('video');
+    remoteVid.id = 'lmRemoteVideo';
 remoteVid.autoplay = true;
 remoteVid.playsInline = true;
 const remoteAud = document.createElement('audio');
