@@ -199,8 +199,8 @@ App.components.chatview = (() => {
       '</div>' +
       '<div id="chatsearch"><input id="csInput" placeholder="' + (en ? 'Search in conversation…' : 'Поиск по сообщениям…') + '">' +
       '<span class="count" id="csCount"></span>' +
-'' + icon('close') + '' +
-'' +
+      '<button class="iconbtn" id="csClose" title="' + (en ? 'Close' : 'Закрыть') + '">' + icon('close') + '</button></div>' +
+      '<div id="messages"><div id="msgsInner"></div></div>' +
 '' +
 '' +
 '' + icon('close') + '' +
