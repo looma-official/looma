@@ -1,4 +1,4 @@
-/* ================= components/chatview.js — Clean Syntax + Exact Avatar Sync + Multi-Select Forward ================= */
+/* ================= components/chatview.js — Full Clean File + Exact Avatar Sync + Multi-Select Forward ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -209,9 +209,9 @@ App.components.chatview = (() => {
       $('hMore').addEventListener('click', e => {
         e.preventDefault();
         e.stopPropagation();
-headerMenu(e, chat);
-});
-}
+        headerMenu(e, chat);
+      });
+    }
 if ($('rsClose')) $('rsClose').addEventListener('click', () => App.components.inputbar.clearReply());
 renderMessages(chat);
 App.components.inputbar.mount($('inputbar'), chat);
@@ -630,8 +630,7 @@ back.onclick = ev => { if (ev.target === back) closeModal(); };
 function showTyping(on, realStatus) {
 const s = $('cstatus');
 if (!s) return;
-if (on) { s.textContent = isEn() ? 'typing...' : 'печатает...'; s.classList.add('typing
-'); }
+if (on) { s.textContent = isEn() ? 'typing...' : 'печатает...'; s.classList.add('typing'); }
 else { s.textContent = realStatus || ''; s.classList.remove('typing'); }
 }
 function toggleSearch() {
