@@ -1,4 +1,4 @@
-/* ================= components/bubbles.js — Photo Frame + Overlay Timestamp + Fullscreen Lightbox ================= */
+/* ================= components/bubbles.js — Guaranteed Photo Frame + Overlay Time + Fullscreen Lightbox ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -104,11 +104,11 @@ App.components.bubbles = (() => {
   function bodyHtml(m) {
     switch (m.kind) {
       case 'image':
-        return '<div class="picwrap"><img class="pic" src="' + esc(m.src || m.data) + '" alt="photo" loading="lazy"></div>' +
-          (m.text ? '<div class="piccap"><span class="body">' + esc(m.text) + '</span></div>' : '');
+        return '<div class="picwrap" style="display:block;position:relative;overflow:hidden;border-radius:13px;line-height:0;background:rgba(0,0,0,0.2);"><img class="pic" src="' + esc(m.src || m.data) + '" alt="photo" loading="lazy" style="display:block;width:100%;max-width:300px;max-height:340px;object-fit:cover;border-radius:13px;margin:0;cursor:zoom-in;"></div>' +
+          (m.text ? '<div class="piccap" style="padding:7px 8px 2px;line-height:1.45;"><span class="body">' + esc(m.text) + '</span></div>' : '');
       case 'video':
-        return '<div class="picwrap"><video class="pic" src="' + esc(m.src || m.data) + '" controls playsinline></video></div>' +
-          (m.text ? '<div class="piccap"><span class="body">' + esc(m.text) + '</span></div>' : '');
+        return '<div class="picwrap" style="display:block;position:relative;overflow:hidden;border-radius:13px;line-height:0;background:rgba(0,0,0,0.2);"><video class="pic" src="' + esc(m.src || m.data) + '" controls playsinline style="display:block;width:100%;max-width:300px;max-height:340px;object-fit:cover;border-radius:13px;margin:0;"></video></div>' +
+          (m.text ? '<div class="piccap" style="padding:7px 8px 2px;line-height:1.45;"><span class="body">' + esc(m.text) + '</span></div>' : '');
       case 'file':
         return '<a class="file" href="' + esc(m.data || '#') + '" download="' + esc(m.fileName || 'file') + '"><div class="fic">' + icon('file') + '</div>' +
           '<div><div class="fname">' + esc(m.fileName || 'Файл') + '</div>' +
@@ -154,18 +154,32 @@ App.components.bubbles = (() => {
       d.style.color = '#ffffff';
     }
 
+    if (isMedia) {
+      d.style.padding = '5px';
+      d.style.borderRadius = '18px';
+      d.style.overflow = 'hidden';
+      d.style.boxSizing = 'border-box';
+    }
+
     let head = '';
     if (!out && (chat.type === 'group' || chat.type === 'channel') && m.sender)
       head = '<div class="sender" style="color:' + esc(m.color || '#00e5ff') + '">' +
         esc(m.sender) + '</div>';
 
     const topMeta = head + fwdHtml(m) + quoteHtml(m.replyTo);
-    const wrappedTop = (isMedia && topMeta) ? ('<div class="mediatop">' + topMeta + '</div>') : topMeta;
+    const wrappedTop = (isMedia && topMeta) ? ('<div class="mediatop" style="padding:4px 8px 6px;">' + topMeta + '</div>') : topMeta;
     const isOverlayTime = isMedia && !hasCaption;
 
     d.innerHTML = wrappedTop + bodyHtml(m) +
       (out ? ticksHtml(m, isOverlayTime ? 'picmeta' : '') : metaHtml(m, isOverlayTime ? 'picmeta' : '')) +
       '<div class="clear"></div>';
+
+    if (isOverlayTime) {
+      const metaEl = d.querySelector('.meta.picmeta');
+      if (metaEl) {
+        metaEl.style.cssText = 'position:absolute;right:12px;bottom:12px;margin:0;float:none;line-height:1.2;background:rgba(12,15,26,0.72);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);color:#ffffff;opacity:1;padding:3px 8px;border-radius:11px;border:1px solid rgba(255,255,255,0.18);box-shadow:0 2px 8px rgba(0,0,0,0.32);z-index:2;display:flex;align-items:center;gap:4px;font-size:11px;';
+      }
+    }
 
     const picEl = d.querySelector('img.pic');
     if (picEl) {
@@ -183,48 +197,47 @@ App.components.bubbles = (() => {
         if (target) {
           target.scrollIntoView({ behavior: 'smooth', block: 'center' });
           target.classList.add('hl');
-          setTimeout(() => target.classList.remove('hl'), 1400);
-        }
-      });
-    }
-
-    const play = d.querySelector('[data-play]');
-    if (play) {
-      let audioEl = null;
-      play.addEventListener('click', e => {
-        e.preventDefault();
-        e.stopPropagation();
-        if (!m.data) {
-          App.utils.toast('Аудио ещё загружается, нажмите через секунду');
-          return;
-        }
-        if (!audioEl) {
-          const srcUrl = buildAudioSrc(m.data);
-          audioEl = new Audio(srcUrl);
-          audioEl.volume = 1.0;
-          try {
-            const Ctx = window.AudioContext || window.webkitAudioContext;
-            if (Ctx) {
-              const ctx = new Ctx();
-              const src = ctx.createMediaElementSource(audioEl);
-              const gain = ctx.createGain();
-              gain.gain.value = 3.0;
-              src.connect(gain);
-              gain.connect(ctx.destination);
-            }
-          } catch (err) {}
-          audioEl.onended = () => {
-            play.classList.remove('on');
-            play.innerHTML = icon('play', 'sm');
-          };
-          audioEl.onerror = () => {
-            play.classList.remove('on');
-            play.innerHTML = icon('play', 'sm');
-            App.utils.toast('Ошибка воспроизведения');
-          };
-        }
-        const on = play.classList.toggle('on');
-        if (on) {
+setTimeout(() => target.classList.remove('hl'), 1400);
+}
+});
+}
+const play = d.querySelector('[data-play]');
+if (play) {
+let audioEl = null;
+play.addEventListener('click', e => {
+e.preventDefault();
+e.stopPropagation();
+if (!m.data) {
+App.utils.toast('Аудио ещё загружается, нажмите через секунду');
+return;
+}
+if (!audioEl) {
+const srcUrl = buildAudioSrc(m.data);
+audioEl = new Audio(srcUrl);
+audioEl.volume = 1.0;
+try {
+const Ctx = window.AudioContext || window.webkitAudioContext;
+if (Ctx) {
+const ctx = new Ctx();
+const src = ctx.createMediaElementSource(audioEl);
+const gain = ctx.createGain();
+gain.gain.value = 3.0;
+src.connect(gain);
+gain.connect(ctx.destination);
+}
+} catch (err) {}
+audioEl.onended = () => {
+play.classList.remove('on');
+play.innerHTML = icon('play', 'sm');
+};
+audioEl.onerror = () => {
+play.classList.remove('on');
+play.innerHTML = icon('play', 'sm');
+App.utils.toast('Ошибка воспроизведения');
+};
+}
+const on = play.classList.toggle('on');
+if (on) {
 play.innerHTML = icon('check', 'sm');
 audioEl.play().catch(() => {
 play.classList.remove('on');
