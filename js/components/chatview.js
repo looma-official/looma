@@ -1,15 +1,30 @@
-/* ================= components/chatview.js — Built-in Audio/Video Call Buttons + Forward Modal ================= */
+/* ================= components/chatview.js — Built-in Audio/Video Call Buttons + Cache-Bust Inputbar ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
 
-/* Автоподгрузка модуля звонков calls.js без правки index.html */
+/* Автоподгрузка свежих модулей calls.js и inputbar.js в обход кэша браузера */
 (() => {
+  const ver = Date.now();
   if (!App.components.calls && !document.getElementById('lmCallsLoader')) {
     const s = document.createElement('script');
     s.id = 'lmCallsLoader';
-    s.src = 'js/components/calls.js?v=' + Date.now();
+    s.src = 'js/components/calls.js?v=' + ver;
     document.head.appendChild(s);
+  }
+  if (!document.getElementById('lmInputbarFresh')) {
+    const s2 = document.createElement('script');
+    s2.id = 'lmInputbarFresh';
+    s2.src = 'js/components/inputbar.js?v=' + ver;
+    s2.onload = () => {
+      const aid = App.store && App.store.state && App.store.state.activeId;
+      const bar = document.getElementById('inputbar');
+      if (aid && bar && App.components.inputbar) {
+        const ch = App.store.getChat(aid);
+        if (ch) App.components.inputbar.mount(bar, ch);
+      }
+    };
+    document.head.appendChild(s2);
   }
 })();
 
@@ -193,14 +208,14 @@ App.components.chatview = (() => {
         '<div class="avatar a44" data-info style="' + avaStyle + '">' + App.utils.initials(chat.name) + '</div>' +
         '<div id="ctitle" data-info><div class="name">' + esc(chat.name) + '</div>' +
         '<div class="status" id="cstatus">' + esc(chat.status || chat.subtitle || '') + '</div></div>' +
-        callBtnsHtml +
-        '<button type="button" class="iconbtn" id="hSearch" title="' + (en ? 'Search in chat' : 'Поиск в чате') + '">' + icon('search') + '</button>' +
-        '<button type="button" class="iconbtn" id="hMore" title="' + (en ? 'Menu' : 'Меню') + '">' + icon('more') + '</button>' +
-      '</div>' +
-      '<div id="chatsearch"><input id="csInput" placeholder="' + (en ? 'Search in conversation…' : 'Поиск по сообщениям…') + '">' +
-      '<span class="count" id="csCount"></span>' +
-      '<button class="iconbtn" id="csClose" title="' + (en ? 'Close' : 'Закрыть') + '">' + icon('close') + '</button></div>' +
-      '<div id="messages"><div id="msgsInner"></div></div>' +
+callBtnsHtml +
+'' + icon('search') + '' +
+'' + icon('more') + '' +
+'' +
+'' +
+'' +
+'' + icon('close') + '' +
+'' +
 '' +
 '' +
 '' + icon('close') + '' +
