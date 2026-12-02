@@ -1,4 +1,4 @@
-/* ================= js/api.js — Fast Cache + Accurate Unread Timestamps + Unbreakable Filter Core ================= */
+/* ================= js/api.js — Fast Cache + Live LastMessage Recovery + Unbreakable Filter Core ================= */
 'use strict';
 window.App = window.App || {};
 
@@ -151,8 +151,37 @@ App.api = (() => {
       .sort((a, b) => (a._serverTs || a.ts || 0) - (b._serverTs || b.ts || 0));
   }
 
+  async function fetchRecentMessagesSummary(myId, myUsername) {
+    try {
+      const filterStr = encodeURIComponent("(k~'msg__' && k!~'chunk__')");
+      const res = await fetch(COL_URL + '?perPage=60&sort=-id&skipTotal=1&fields=k,v,created&filter=' + filterStr + '&_t=' + Date.now());
+      if (!res.ok) return {};
+      const json = await res.json();
+      const byChat = {};
+      for (const item of (json.items || [])) {
+        if (!item.k || !item.v || !item.v.trim().startsWith('{')) continue;
+        try {
+          const parsed = JSON.parse(item.v);
+          if (parsed.deleted || (parsed.hiddenFor && parsed.hiddenFor.includes(myId))) continue;
+          parsed._serverTs = item.created ? Date.parse(item.created) : (parsed.ts || 0);
+          const cid = parsed.chatId || item.k.split('__')[1];
+          if (!cid) continue;
+          const norm = normMsg(parsed, myId, myUsername);
+          byChat[cid] = byChat[cid] || [];
+          byChat[cid].push(norm);
+        } catch (e) {}
+      }
+      Object.keys(byChat).forEach(cid => {
+        byChat[cid].sort((a, b) => (a._serverTs || a.ts || 0) - (b._serverTs || b.ts || 0));
+      });
+      return byChat;
+    } catch (e) {
+      return {};
+    }
+  }
+
   async function pullCore(force) {
-    if (!force && _cache && Date.now() - _cacheTs < 1800) return _cache;
+    if (!force && _cache && Date.now() - _cacheTs < 1500) return _cache;
     if (_inFlight) return _inFlight;
     const run = (async () => {
       try {
@@ -234,56 +263,59 @@ App.api = (() => {
       });
       if (!res.ok) throw new Error('Ошибка сохранения: ' + res.status);
       const saved = await res.json();
-      obj._serverTs = saved.created ? Date.parse(saved.created) : Date.now();
-      _cache[docKey] = { recId: saved.id, data: obj };
-    }
-    return obj;
-  }
-
-  async function delDoc(docKey) {
-    const map = await pullCore(false);
-    const existing = map[docKey];
-    if (existing && existing.recId) {
-      await fetch(COL_URL + '/' + existing.recId, { method: 'DELETE' }).catch(() => {});
-      delete map[docKey];
-    }
-  }
-
-  async function getUsers() {
-    const map = await pullCore(false);
-    return Object.entries(map).filter(([k]) => k.startsWith('user__')).map(([, v]) => enrichUser(v.data));
-  }
-
-  async function getChats() {
-    const map = await pullCore(false);
-    return Object.entries(map).filter(([k]) => k.startsWith('chat__')).map(([, v]) => v.data);
-  }
-
-  function requireMe(users) {
-    if (!token) {
-      if (App.auth) App.auth.show('Войдите в аккаунт Looma');
-      throw new Error('Unauthorized');
-    }
-    const me = users.find(u => u.id === token);
-    if (!me) {
-      setToken(null);
-      if (App.auth) App.auth.show('Войдите в аккаунт Looma');
-      throw new Error('Unauthorized');
-    }
-    return enrichUser(me);
-  }
-
-  function formatChatForUser(chat, me, users, msgs) {
-    const meId = me.id;
-    const uState = (chat.userState && chat.userState[meId]) || {};
-const lastMsg = msgs.length ? msgs.slice(-1).pop() : (chat.lastMsgPreview || null);
-if (lastMsg && !lastMsg._serverTs) {
-lastMsg._serverTs = lastMsg.serverTs || lastMsg.ts || chat._serverTs || 0;
+obj._serverTs = saved.created ? Date.parse(saved.created) : Date.now();
+_cache[docKey] = { recId: saved.id, data: obj };
+}
+return obj;
+}
+async function delDoc(docKey) {
+const map = await pullCore(false);
+const existing = map[docKey];
+if (existing && existing.recId) {
+await fetch(COL_URL + '/' + existing.recId, { method: 'DELETE' }).catch(() => {});
+delete map[docKey];
+}
+}
+async function getUsers() {
+const map = await pullCore(false);
+return Object.entries(map).filter(([k]) => k.startsWith('user__')).map(([, v]) => enrichUser(v.data));
+}
+async function getChats() {
+const map = await pullCore(false);
+return Object.entries(map).filter(([k]) => k.startsWith('chat__')).map(([, v]) => v.data);
+}
+function requireMe(users) {
+if (!token) {
+if (App.auth) App.auth.show('Войдите в аккаунт Looma');
+throw new Error('Unauthorized');
+}
+const me = users.find(u => u.id === token);
+if (!me) {
+setToken(null);
+if (App.auth) App.auth.show('Войдите в аккаунт Looma');
+throw new Error('Unauthorized');
+}
+return enrichUser(me);
+}
+function formatChatForUser(chat, me, users, msgs) {
+const meId = me.id;
+const uState = (chat.userState && chat.userState[meId]) || {};
+const lastFromMsgs = msgs.length ? msgs[msgs.length - 1] : null;
+const prev = chat.lastMsgPreview || null;
+let lastMsg = lastFromMsgs || prev || null;
+if (lastFromMsgs && prev) {
+const t1 = lastFromMsgs._serverTs || lastFromMsgs.ts || 0;
+const t2 = prev._serverTs || prev.serverTs || prev.ts || 0;
+lastMsg = t1 >= t2 ? lastFromMsgs : prev;
+}
+if (lastMsg) {
+if (!lastMsg._serverTs) lastMsg._serverTs = lastMsg.serverTs || lastMsg.ts || chat._serverTs || 0;
+normMsg(lastMsg, meId, me.username);
 }
 const lastRead = uState.lastRead || 0;
-const unreadCount = msgs.length
-? msgs.filter(m => m.senderId !== meId && (m._serverTs || m.ts || 0) > lastRead).length
-: (lastMsg && lastMsg.senderId !== meId && (lastMsg._serverTs || lastMsg.serverTs || lastMsg.ts || 0) > lastRead ? 1 : 0);
+const unreadFromMsgs = msgs.filter(m => m.senderId !== meId && (m._serverTs || m.ts || 0) > lastRead).length;
+const unreadFromPrev = (lastMsg && lastMsg.senderId !== meId && (lastMsg._serverTs || lastMsg.serverTs || lastMsg.ts || 0) > lastRead) ? 1 : 0;
+const unreadCount = Math.max(unreadFromMsgs, unreadFromPrev);
 const isSaved = chat.id.startsWith('c_saved');
 let title = isSaved ? 'Избранное' : (chat.name || chat.title || 'Чат');
 let initials = isSaved ? '★' : title.slice(0, 2).toUpperCase();
@@ -517,8 +549,9 @@ membersCount: (c.members || []).length
 return { users: list, rooms: publicRooms };
 }
 if (method === 'GET' && path === '/chats') {
+const recentByChat = await fetchRecentMessagesSummary(me.id, me.username);
 const myChats = allChats.filter(c => (c.members || []).includes(me.id) && !(c.deletedFor && c.deletedFor.includes(me.id)));
-const formatted = myChats.map(c => formatChatForUser(c, me, users, []));
+const formatted = myChats.map(c => formatChatForUser(c, me, users, recentByChat[c.id] || []));
 formatted.sort((a, b) => {
 if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
 const ta = a.lastMessage ? (a.lastMessage._serverTs || a.lastMessage.ts) : 0;
@@ -664,6 +697,7 @@ id: mid,
 mid: mid,
 kind: msg.kind,
 text: msg.text,
+from: me.username,
 senderId: me.id,
 sender: msg.sender,
 ts: realStamp,
