@@ -1,34 +1,43 @@
-/* ================= css/chat.css — Looma Clean Edge-to-Edge Chat ================= */
+/* ================= css/chat.css — Looma Clean Edge-to-Edge Chat + Smooth UX ================= */
+@keyframes lmMsgPopIn {
+  0% { opacity: 0; transform: translateY(10px) scale(0.97); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
 #cheader{background:var(--panel);display:flex;align-items:center;gap:12px;padding:10px 16px;
   border-bottom:1px solid var(--border);flex-shrink:0}
-#cheader .avatar{cursor:pointer}
+#cheader .avatar{cursor:pointer;transition:transform 0.15s ease}
+#cheader .avatar:hover{transform:scale(1.05)}
 #ctitle{flex:1;min-width:0;cursor:pointer}
 #ctitle .name{font-weight:700;font-size:16px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #ctitle .status{font-size:13px;color:var(--accent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #ctitle .status.typing{font-style:italic}
-#cheader .iconbtn{color:var(--grey)}
+#cheader .iconbtn{color:var(--grey);transition:background 0.15s ease, color 0.15s ease}
+#cheader .iconbtn:hover{color:var(--text)}
 
 #chatsearch{display:none;align-items:center;gap:8px;background:var(--panel);padding:8px 16px;
   border-bottom:1px solid var(--border)}
 #chatsearch.open{display:flex}
 #chatsearch input{flex:1;border:1px solid var(--border);background:var(--bg);color:var(--text);border-radius:18px;padding:9px 16px;
-  font-size:14px;outline:none;font-family:inherit}
+  font-size:14px;outline:none;font-family:inherit;transition:border-color 0.18s ease}
+#chatsearch input:focus{border-color:var(--accent)}
 #chatsearch .count{font-size:12px;color:var(--grey);white-space:nowrap}
 
 /* Чистый градиент без сетки */
-#messages{flex:1;overflow-y:auto;padding:16px 18px;position:relative;
+#messages{flex:1;overflow-y:auto;padding:16px 18px;position:relative;scroll-behavior:smooth;
   background:radial-gradient(circle at 20% 15%, #191d2e 0%, #0f121c 65%, #0b0d14 100%) !important}
 [data-theme="light"] #messages{
   background:linear-gradient(160deg, #eef2ff 0%, #f8fafc 55%, #e2e8f0 100%) !important}
 
 /* Сообщения у краёв экрана, как в Telegram */
 #msgsInner{width:100%;max-width:100%;margin:0;display:flex;flex-direction:column;gap:8px}
-.datebubble{align-self:center;background:rgba(128,138,160,.2);color:var(--text);font-size:12px;font-weight:600;
-  padding:5px 14px;border-radius:14px;margin:8px 0;border:1px solid var(--border)}
+.datebubble{align-self:center;background:rgba(128,138,160,.2);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+  color:var(--text);font-size:12px;font-weight:600;padding:5px 14px;border-radius:14px;margin:8px 0;border:1px solid var(--border)}
 
-/* Пузыри с обводкой */
+/* Пузыри с обводкой и плавным появлением */
 .msg{max-width:65%;padding:9px 13px 7px;border-radius:16px;font-size:14.5px;line-height:1.45;
-  position:relative;box-shadow:0 4px 14px rgba(0,0,0,.12);word-wrap:break-word;overflow-wrap:anywhere}
+  position:relative;box-shadow:0 4px 14px rgba(0,0,0,.12);word-wrap:break-word;overflow-wrap:anywhere;
+  animation:lmMsgPopIn 0.2s cubic-bezier(0.2,0.8,0.2,1) both;transition:outline-color 0.2s ease, transform 0.15s ease}
 
 .msg.in{background:#1b2030;color:#f3f4f6;align-self:flex-start;border-top-left-radius:4px;
   border:1px solid rgba(255,255,255,.12)}
@@ -44,10 +53,11 @@
 .msg .meta{display:flex;justify-content:flex-end;align-items:center;gap:4px;font-size:11px;
   opacity:.75;margin-top:4px;float:right;margin-left:10px;user-select:none}
 .msg .clear{clear:both}
-.msg.hl{outline:2px solid var(--accent);outline-offset:2px}
+.msg.hl{outline:2.5px solid var(--accent);outline-offset:2px}
 
 .msg .quote{border-left:3px solid #00e5ff;background:rgba(0,0,0,.15);border-radius:6px;
-  padding:6px 10px;margin-bottom:6px;font-size:13px;cursor:pointer}
+  padding:6px 10px;margin-bottom:6px;font-size:13px;cursor:pointer;transition:background 0.15s ease}
+.msg .quote:hover{background:rgba(0,0,0,.26)}
 .msg .quote .qsender{font-weight:700;font-size:12.5px}
 .msg .quote .qtext{opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
@@ -55,16 +65,19 @@
 .ticks.sent{opacity:.8}
 .ticks.read{color:#00e5ff}
 
-.msg .pic{display:block;max-width:320px;width:100%;border-radius:10px;margin:0 0 6px;cursor:pointer}
+.msg .pic{display:block;max-width:320px;width:100%;border-radius:10px;margin:0 0 6px;cursor:zoom-in;transition:opacity 0.15s ease}
+.msg .pic:hover{opacity:0.94}
 .msg .file{display:flex;align-items:center;gap:10px;background:rgba(0,0,0,.14);
-  border-radius:10px;padding:10px 12px;margin-bottom:4px;min-width:220px;text-decoration:none;color:inherit}
+  border-radius:10px;padding:10px 12px;margin-bottom:4px;min-width:220px;text-decoration:none;color:inherit;transition:background 0.15s ease}
+.msg .file:hover{background:rgba(0,0,0,.24)}
 .msg .file .fic{width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.18);color:inherit;
   display:flex;align-items:center;justify-content:center;flex-shrink:0}
 .msg .file .fname{font-weight:600;font-size:13.5px;word-break:break-all}
 .msg .file .fsize{font-size:11.5px;opacity:.8}
 .msg .voice{display:flex;align-items:center;gap:10px;min-width:220px;padding:4px 0}
 .msg .voice .vplay{width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.2);color:inherit;
-  border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+  border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;transition:transform 0.15s ease, background 0.15s ease}
+.msg .voice .vplay:hover{transform:scale(1.06);background:rgba(255,255,255,.3)}
 .msg .voice .vwave{display:flex;align-items:center;gap:2px;height:26px;flex:1}
 .msg .voice .vwave i{width:3px;background:currentColor;border-radius:2px;opacity:.85}
 .msg .voice .vdur{font-size:12px;opacity:.85}
@@ -79,3 +92,8 @@
 .ctxmenu button.danger{color:var(--danger)}
 .ctxmenu button .ic{width:18px;height:18px;color:var(--grey)}
 .ctxmenu hr{border:none;border-top:1px solid var(--border);margin:4px 0}
+
+@media (max-width: 768px) {
+  .msg{max-width:82%}
+  .msg .pic{max-width:260px}
+}
