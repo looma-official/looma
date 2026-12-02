@@ -1,4 +1,4 @@
-/* ================= components/inputbar.js — Clean Temp-to-Real Bubble Sync + Mobile Voice ================= */
+/* ================= components/inputbar.js — Auto-Grow Textarea + Scroll-To-Bottom FAB + Clean Sync ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -11,10 +11,50 @@ App.components.inputbar = (() => {
 
   function isEn() { return localStorage.getItem('looma_lang') === 'en'; }
 
+  function setupScrollDownFab() {
+    const msgsBox = $('messages');
+    const pane = $('chatpane');
+    if (!msgsBox || !pane) return;
+
+    const oldFab = document.getElementById('lmScrollDownFab');
+    if (oldFab) oldFab.remove();
+
+    const fab = document.createElement('button');
+    fab.id = 'lmScrollDownFab';
+    fab.type = 'button';
+    fab.title = isEn() ? 'Scroll to bottom' : 'В конец чата';
+    fab.style.cssText = 'position:absolute;right:18px;bottom:74px;width:40px;height:40px;border-radius:50%;border:1px solid var(--border);background:var(--panel,#161926);color:var(--text,#fff);box-shadow:0 6px 20px rgba(0,0,0,0.38);display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:45;opacity:0;transform:translateY(12px) scale(0.85);pointer-events:none;transition:opacity 0.2s ease, transform 0.22s cubic-bezier(0.2,0.8,0.2,1);';
+    fab.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>';
+
+    fab.onclick = () => {
+      msgsBox.scrollTo({ top: msgsBox.scrollHeight, behavior: 'smooth' });
+    };
+
+    pane.appendChild(fab);
+
+    const checkScroll = () => {
+      const distFromBottom = msgsBox.scrollHeight - msgsBox.scrollTop - msgsBox.clientHeight;
+      const show = distFromBottom > 180;
+      fab.style.opacity = show ? '1' : '0';
+      fab.style.transform = show ? 'translateY(0) scale(1)' : 'translateY(12px) scale(0.85)';
+      fab.style.pointerEvents = show ? 'auto' : 'none';
+    };
+
+    msgsBox.addEventListener('scroll', checkScroll, { passive: true });
+  }
+
+  function autoResizeInput(el) {
+    if (!el) return;
+    el.style.height = 'auto';
+    const nextH = Math.min(el.scrollHeight, 124);
+    el.style.height = Math.max(40, nextH) + 'px';
+  }
+
   function mount(container, chat) {
     if (!container) return;
     currentChat = chat;
     const en = isEn();
+    setupScrollDownFab();
 
     if (chat.type === 'channel' && chat.canPost === false) {
       container.innerHTML = '<div style="width:100%;text-align:center;padding:12px;color:var(--grey);font-size:13.5px;font-weight:600;">' +
@@ -22,17 +62,19 @@ App.components.inputbar = (() => {
       return;
     }
 
+    container.style.alignItems = 'flex-end';
+
     container.innerHTML =
-      '<button class="iconbtn" id="bAttach" title="' + (en ? 'Attach' : 'Прикрепить') + '">' + icon('attach') + '</button>' +
-      '<div id="recorder" style="flex:1;min-width:0;align-items:center;gap:8px;overflow:hidden;">' +
+      '<button class="iconbtn" id="bAttach" title="' + (en ? 'Attach' : 'Прикрепить') + '" style="margin-bottom:2px;">' + icon('attach') + '</button>' +
+      '<div id="recorder" style="flex:1;min-width:0;align-items:center;gap:8px;overflow:hidden;min-height:40px;">' +
         '<span class="rdot" style="flex-shrink:0;"></span>' +
         '<span class="rtime" style="flex-shrink:0;font-weight:700;">0:00</span>' +
         '<div class="rwaves" style="flex:1;min-width:40px;overflow:hidden;">' + waves() + '</div>' +
       '</div>' +
-      '<input id="msgInput" placeholder="' + (en ? 'Write a message...' : 'Написать сообщение…') + '" autocomplete="off">' +
-      '<button class="iconbtn" id="bEmoji" title="Эмодзи">' + icon('emoji') + '</button>' +
-      '<button class="iconbtn" id="bMic" title="' + (en ? 'Voice message' : 'Голосовое сообщение') + '" style="flex-shrink:0;">' + icon('mic') + '</button>' +
-      '<button class="iconbtn" id="sendBtn" title="' + (en ? 'Send' : 'Отправить') + '" style="display:none;flex-shrink:0;">' + icon('send') + '</button>' +
+      '<textarea id="msgInput" rows="1" placeholder="' + (en ? 'Write a message...' : 'Написать сообщение…') + '" autocomplete="off" style="flex:1;min-width:0;height:40px;max-height:124px;resize:none;border:1px solid var(--border);background:var(--bg);color:var(--text);border-radius:20px;padding:9px 15px;font-size:14.5px;line-height:20px;font-family:inherit;outline:none;overflow-y:auto;box-sizing:border-box;transition:border-color 0.18s ease;"></textarea>' +
+      '<button class="iconbtn" id="bEmoji" title="Эмодзи" style="margin-bottom:2px;">' + icon('emoji') + '</button>' +
+      '<button class="iconbtn" id="bMic" title="' + (en ? 'Voice message' : 'Голосовое сообщение') + '" style="flex-shrink:0;margin-bottom:2px;">' + icon('mic') + '</button>' +
+      '<button class="iconbtn" id="sendBtn" title="' + (en ? 'Send' : 'Отправить') + '" style="display:none;flex-shrink:0;margin-bottom:2px;background:var(--accent,#6c5ce7);color:#fff;">' + icon('send') + '</button>' +
       '<div id="emojipick"><div class="etabs"></div><div class="egrid"></div></div>' +
       '<div id="attachmenu">' +
         '<button data-a="photo">' + icon('image') + (en ? 'Photo / Video' : 'Фото или видео') + '</button>' +
@@ -42,6 +84,13 @@ App.components.inputbar = (() => {
     buildEmojiPicker();
     const input = $('msgInput');
 
+    input.addEventListener('focus', () => {
+      input.style.borderColor = 'var(--accent, #6c5ce7)';
+    });
+    input.addEventListener('blur', () => {
+      input.style.borderColor = 'var(--border)';
+    });
+
     input.addEventListener('keydown', e => {
       const canEnter = App.store.state.settings ? App.store.state.settings.enterToSend !== false : true;
       if (e.key === 'Enter' && !e.shiftKey && canEnter) {
@@ -49,7 +98,9 @@ App.components.inputbar = (() => {
         sendText();
       }
     });
+
     input.addEventListener('input', () => {
+      autoResizeInput(input);
       const has = input.value.trim().length > 0;
       $('sendBtn').style.display = has ? 'flex' : 'none';
       $('bMic').style.display = has ? 'none' : 'flex';
@@ -59,6 +110,7 @@ App.components.inputbar = (() => {
         App.api.typing(currentChat.id).catch(() => {});
       }
     });
+
     $('sendBtn').addEventListener('click', sendText);
     $('bEmoji').addEventListener('click', e => {
       e.stopPropagation();
@@ -104,6 +156,7 @@ App.components.inputbar = (() => {
     const text = input.value.trim();
     if (!text || !currentChat) return;
     input.value = '';
+    input.style.height = '40px';
     $('sendBtn').style.display = 'none';
     $('bMic').style.display = 'flex';
     const p = basePayload('text');
@@ -148,84 +201,77 @@ App.components.inputbar = (() => {
 
     const closePv = () => { back.classList.remove('open'); back.innerHTML = ''; };
     $('pvClose').onclick = closePv;
-    $('pvCancel').onclick = closePv;
-    back.onclick = e => { if (e.target === back) closePv(); };
-
-    const doSend = () => {
-      const msgKind = isImg ? 'image' : (isVid ? 'video' : 'file');
-      const p = basePayload(msgKind);
-      p.data = dataUrl;
-      p.text = $('pvCaption').value.trim();
-      if (msgKind === 'file') { p.fileName = file.name; p.fileSize = file.size; }
-      closePv();
-      deliver(p);
-    };
-
-    $('pvSend').onclick = doSend;
-    $('pvCaption').addEventListener('keydown', e => { if (e.key === 'Enter') doSend(); });
-  }
-
-  function sendAttachment(kind) {
-    if (!currentChat) return;
-    const inp = document.createElement('input');
-    inp.type = 'file';
-    if (kind === 'photo') inp.accept = 'image/*,video/*';
-    inp.onchange = () => {
-      const f = inp.files && inp.files.item(0);
-      if (!f) return;
-      if (f.size > 4500000) {
-        App.utils.toast(isEn() ? 'File too large (max 4.5MB)' : 'Файл слишком большой (макс. 4.5 МБ)');
-        return;
-      }
-      const rd = new FileReader();
-      rd.onload = () => openPreviewModal(f, rd.result);
-      rd.onerror = () => App.utils.toast('Не удалось прочитать файл');
-      rd.readAsDataURL(f);
-    };
-    inp.click();
-  }
-
-  async function deliver(payload) {
-    const chat = currentChat;
-    if (!chat) return;
-    App.store.setReplyTo(null);
-    hideReplyBar();
-
-    const tempMid = 'temp_' + Date.now() + '_' + Math.floor(Math.random() * 999);
-    const optimistic = Object.assign({}, payload, {
-      id: tempMid,
-      mid: tempMid,
-      from: App.me && App.me.username,
-      sender: App.me && App.me.name,
-      out: true,
-      ts: Date.now(),
-      time: new Date().toTimeString().slice(0, 5)
-    });
-    App.components.chatview.appendMessage(chat, optimistic);
-
-    try {
-      const saved = await App.store.sendMessage(chat.id, payload);
-      if (saved && saved.mid) {
-        if (payload.data && !saved.data) saved.data = payload.data;
-        const alreadyPolled = document.querySelector('#msgsInner .msg[data-mid="' + saved.mid + '"]');
-        const tempEl = document.querySelector('#msgsInner .msg[data-mid="' + tempMid + '"]');
-        if (alreadyPolled && tempEl) {
-          tempEl.remove();
-        } else if (tempEl) {
-          tempEl.dataset.mid = saved.mid;
-        }
-        optimistic.id = saved.id;
-        optimistic.mid = saved.mid;
-      }
-      App.components.chatlist.render(App.store.state.filter);
-    } catch (e) {
-      const tempEl = document.querySelector('#msgsInner .msg[data-mid="' + tempMid + '"]');
-      if (tempEl) tempEl.remove();
-      App.utils.toast('Ошибка отправки: ' + (e.message || 'проверьте сеть'));
-    }
-  }
-
-  function buildEmojiPicker() {
+$('pvCancel').onclick = closePv;
+back.onclick = e => { if (e.target === back) closePv(); };
+const doSend = () => {
+const msgKind = isImg ? 'image' : (isVid ? 'video' : 'file');
+const p = basePayload(msgKind);
+p.data = dataUrl;
+p.text = $('pvCaption').value.trim();
+if (msgKind === 'file') { p.fileName = file.name; p.fileSize = file.size; }
+closePv();
+deliver(p);
+};
+$('pvSend').onclick = doSend;
+$('pvCaption').addEventListener('keydown', e => { if (e.key === 'Enter') doSend(); });
+}
+function sendAttachment(kind) {
+if (!currentChat) return;
+const inp = document.createElement('input');
+inp.type = 'file';
+if (kind === 'photo') inp.accept = 'image/,video/';
+inp.onchange = () => {
+const f = inp.files && inp.files.item(0);
+if (!f) return;
+if (f.size > 4500000) {
+App.utils.toast(isEn() ? 'File too large (max 4.5MB)' : 'Файл слишком большой (макс. 4.5 МБ)');
+return;
+}
+const rd = new FileReader();
+rd.onload = () => openPreviewModal(f, rd.result);
+rd.onerror = () => App.utils.toast('Не удалось прочитать файл');
+rd.readAsDataURL(f);
+};
+inp.click();
+}
+async function deliver(payload) {
+const chat = currentChat;
+if (!chat) return;
+App.store.setReplyTo(null);
+hideReplyBar();
+const tempMid = 'temp_' + Date.now() + '_' + Math.floor(Math.random() * 999);
+const optimistic = Object.assign({}, payload, {
+id: tempMid,
+mid: tempMid,
+from: App.me && App.me.username,
+sender: App.me && App.me.name,
+out: true,
+ts: Date.now(),
+time: new Date().toTimeString().slice(0, 5)
+});
+App.components.chatview.appendMessage(chat, optimistic);
+try {
+const saved = await App.store.sendMessage(chat.id, payload);
+if (saved && saved.mid) {
+if (payload.data && !saved.data) saved.data = payload.data;
+const alreadyPolled = document.querySelector('#msgsInner .msg[data-mid="' + saved.mid + '"]');
+const tempEl = document.querySelector('#msgsInner .msg[data-mid="' + tempMid + '"]');
+if (alreadyPolled && tempEl) {
+tempEl.remove();
+} else if (tempEl) {
+tempEl.dataset.mid = saved.mid;
+}
+optimistic.id = saved.id;
+optimistic.mid = saved.mid;
+}
+App.components.chatlist.render(App.store.state.filter);
+} catch (e) {
+const tempEl = document.querySelector('#msgsInner .msg[data-mid="' + tempMid + '"]');
+if (tempEl) tempEl.remove();
+App.utils.toast('Ошибка отправки: ' + (e.message || 'проверьте сеть'));
+}
+}
+function buildEmojiPicker() {
 const tabs = document.querySelector('#emojipick .etabs');
 const grid = document.querySelector('#emojipick .egrid');
 const packs = (App.data && App.data.stickerPacks) || [];
