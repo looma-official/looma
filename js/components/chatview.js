@@ -1,10 +1,10 @@
-/* ================= components/chatview.js — Full Div-Based Forward Card + Exact Avatar Sync ================= */
+/* ================= components/chatview.js — Standalone Forward Modal + Exact Avatar Sync ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
 
 App.components.chatview = (() => {
-  const { $, esc, icon, avatar } = App.utils;
+  const { $, esc, icon } = App.utils;
   let searchState = null;
   let pollTimer = null;
   let menuOpenedAt = 0;
@@ -75,10 +75,10 @@ App.components.chatview = (() => {
         'transition:background 0.15s ease !important;';
 
       btn.innerHTML =
-        '<span style="width:28px;height:28px;border-radius:8px;background:' + badgeBg + ';color:' + badgeColor + ';display:flex;align-items:center;justify-content:center;flex-shrink:0;">' +
+        '<div style="width:28px;height:28px;border-radius:8px;background:' + badgeBg + ';color:' + badgeColor + ';display:flex;align-items:center;justify-content:center;flex-shrink:0;">' +
           icon(item.icon, 'sm') +
-        '</span>' +
-        '<span style="flex:1;overflow:hidden;text-overflow:ellipsis;">' + esc(item.label) + '</span>';
+        '</div>' +
+        '<div style="flex:1;overflow:hidden;text-overflow:ellipsis;">' + esc(item.label) + '</div>';
 
       btn.onmouseenter = () => { btn.style.background = isDanger ? 'rgba(239,68,68,0.12)' : (isLight ? 'rgba(0,0,0,0.05)' : 'rgba(255,255,255,0.07)'); };
       btn.onmouseleave = () => { btn.style.background = 'transparent'; };
@@ -206,7 +206,7 @@ App.components.chatview = (() => {
       $('csInput').addEventListener('keydown', e => { if (e.key === 'Enter') nextMatch(1); });
     }
     if ($('hMore')) {
-      $('hMore').addEventListener('click', e => {
+$('hMore').addEventListener('click', e => {
 e.preventDefault();
 e.stopPropagation();
 headerMenu(e, chat);
@@ -484,8 +484,10 @@ function kindText(m) {
 return { image: '📷 Фото', video: '🎬 Видео', file: '📎 ' + (m.fileName || 'Файл'),
 voice: '🎤 Голосовое сообщение', sticker: m.text || 'Стикер' }[m.kind] || '';
 }
+/* Отдельное модальное окно пересылки прямо в body (без конфликтов со стилями #modalback) */
 function openForwardPicker(m) {
-const back = $('modalback');
+const old = document.getElementById('lmForwardOverlay');
+if (old) old.remove();
 const en = isEn();
 const isLight = document.documentElement.getAttribute('data-theme') === 'light';
 const bg = isLight ? '#ffffff' : '#161926';
@@ -493,38 +495,38 @@ const fg = isLight ? '#111827' : '#f3f4f6';
 const subFg = isLight ? '#6b7280' : '#8e95a5';
 const brd = isLight ? 'rgba(0,0,0,0.09)' : 'rgba(255,255,255,0.08)';
 const inpBg = isLight ? '#f1f5f9' : '#0f121c';
-back.innerHTML = '';
-back.style.cssText = 'position:fixed !important;inset:0 !important;z-index:999998 !important;background:rgba(0,0,0,0.65) !important;backdrop-filter:blur(6px) !important;display:flex !important;align-items:center !important;justify-content:center !important;padding:14px !important;box-sizing:border-box !important;';
-back.classList.add('open');
+const overlay = document.createElement('div');
+overlay.id = 'lmForwardOverlay';
+overlay.style.cssText = 'position:fixed;inset:0;z-index:999998;background:rgba(0,0,0,0.65);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:14px;box-sizing:border-box;';
 const selectedIds = new Set();
 let tab = 'all';
 let q = '';
 const card = document.createElement('div');
-card.style.cssText = 'width:100% !important;max-width:390px !important;height:80vh !important;max-height:640px !important;background:' + bg + ' !important;color:' + fg + ' !important;border:1px solid ' + brd + ' !important;border-radius:20px !important;box-shadow:0 24px 60px rgba(0,0,0,0.65) !important;display:flex !important;flex-direction:column !important;overflow:hidden !important;';
+card.style.cssText = 'width:100%;max-width:390px;height:80vh;max-height:640px;background:' + bg + ';color:' + fg + ';border:1px solid ' + brd + ';border-radius:20px;box-shadow:0 24px 60px rgba(0,0,0,0.65);display:flex;flex-direction:column;overflow:hidden;';
 const topWrap = document.createElement('div');
-topWrap.style.cssText = 'display:flex !important;flex-direction:column !important;gap:10px !important;padding:14px 16px 0 !important;border-bottom:1px solid ' + brd + ' !important;flex-shrink:0 !important;';
+topWrap.style.cssText = 'display:flex;flex-direction:column;gap:10px;padding:14px 16px 0;border-bottom:1px solid ' + brd + ';flex-shrink:0;';
 const headRow = document.createElement('div');
-headRow.style.cssText = 'display:flex !important;flex-direction:row !important;align-items:center !important;justify-content:space-between !important;';
+headRow.style.cssText = 'display:flex;flex-direction:row;align-items:center;justify-content:space-between;';
 headRow.innerHTML = '' + (en ? 'Forward message' : 'Переслать сообщение') + '';
 const closeBtn = document.createElement('button');
 closeBtn.type = 'button';
-closeBtn.style.cssText = 'width:30px !important;height:30px !important;border:none !important;border-radius:50% !important;background:rgba(128,128,128,0.16) !important;color:inherit !important;display:flex !important;align-items:center !important;justify-content:center !important;cursor:pointer !important;';
+closeBtn.style.cssText = 'width:30px;height:30px;border:none;border-radius:50%;background:rgba(128,128,128,0.16);color:inherit;display:flex;align-items:center;justify-content:center;cursor:pointer;';
 closeBtn.innerHTML = icon('close', 'sm');
 headRow.appendChild(closeBtn);
 const searchBox = document.createElement('div');
-searchBox.style.cssText = 'position:relative !important;display:flex !important;align-items:center !important;';
+searchBox.style.cssText = 'position:relative;display:flex;align-items:center;';
 searchBox.innerHTML = '' + icon('search', 'sm') + '';
 const sInp = document.createElement('input');
 sInp.placeholder = en ? 'Search chat or channel' : 'Найти чат или канал';
-sInp.style.cssText = 'width:100% !important;padding:9px 12px 9px 34px !important;border-radius:11px !important;border:1px solid ' + brd + ' !important;background:' + inpBg + ' !important;color:' + fg + ' !important;font-size:13.5px !important;outline:none !important;box-sizing:border-box !important;';
+sInp.style.cssText = 'width:100%;padding:9px 12px 9px 34px;border-radius:11px;border:1px solid ' + brd + ';background:' + inpBg + ';color:' + fg + ';font-size:13.5px;outline:none;box-sizing:border-box;';
 searchBox.appendChild(sInp);
 const tabsRow = document.createElement('div');
-tabsRow.style.cssText = 'display:flex !important;flex-direction:row !important;gap:18px !important;padding-top:2px !important;';
+tabsRow.style.cssText = 'display:flex;flex-direction:row;gap:18px;padding-top:2px;';
 const mkTab = (id, label) => {
 const t = document.createElement('button');
 t.type = 'button';
 t.textContent = label;
-t.style.cssText = 'background:none !important;border:none !important;padding:6px 2px 8px !important;font-size:13.5px !important;font-weight:700 !important;cursor:pointer !important;border-bottom:2.5px solid transparent !important;color:' + subFg + ' !important;';
+t.style.cssText = 'background:none;border:none;padding:6px 2px 8px;font-size:13.5px;font-weight:700;cursor:pointer;border-bottom:2.5px solid transparent;color:' + subFg + ';';
 t.onclick = () => { tab = id; updateTabs(); renderList(); };
 return t;
 };
@@ -534,32 +536,28 @@ tabsRow.append(tAll, tNew);
 const updateTabs = () => {
 [tAll, tNew].forEach(b => {
 const active = (b === tAll && tab === 'all') || (b === tNew && tab === 'new');
-b.style.setProperty('color', active ? 'var(--accent, #8b5cf6)' : subFg, 'important');
-b.style.setProperty('border-bottom-color', active ? 'var(--accent, #8b5cf6)' : 'transparent', 'important');
+b.style.color = active ? 'var(--accent, #8b5cf6)' : subFg;
+b.style.borderBottomColor = active ? 'var(--accent, #8b5cf6)' : 'transparent';
 });
 };
 updateTabs();
 topWrap.append(headRow, searchBox, tabsRow);
 const list = document.createElement('div');
-list.style.cssText = 'flex:1 !important;display:flex !important;flex-direction:column !important;overflow-y:auto !important;padding:6px 8px !important;gap:2px !important;';
+list.style.cssText = 'flex:1;display:flex;flex-direction:column;overflow-y:auto;padding:6px 8px;gap:2px;';
 const footer = document.createElement('div');
-footer.style.cssText = 'display:none !important;padding:10px 14px !important;border-top:1px solid ' + brd + ' !important;background:' + bg + ' !important;flex-shrink:0 !important;';
+footer.style.cssText = 'display:none;padding:10px 14px;border-top:1px solid ' + brd + ';background:' + bg + ';flex-shrink:0;';
 const sendBtn = document.createElement('button');
 sendBtn.type = 'button';
-sendBtn.style.cssText = 'width:100% !important;padding:11px !important;border:none !important;border-radius:12px !important;background:var(--accent, #6c5ce7) !important;color:#ffffff !important;font-weight:700 !important;font-size:14px !important;cursor:pointer !important;';
+sendBtn.style.cssText = 'width:100%;padding:11px;border:none;border-radius:12px;background:var(--accent, #6c5ce7);color:#ffffff;font-weight:700;font-size:14px;cursor:pointer;';
 footer.appendChild(sendBtn);
-const closeModal = () => {
-back.classList.remove('open');
-back.style.cssText = '';
-back.innerHTML = '';
-};
+const closeModal = () => overlay.remove();
 closeBtn.onclick = closeModal;
 const updateFooter = () => {
 if (selectedIds.size > 0) {
-footer.style.setProperty('display', 'block', 'important');
+footer.style.display = 'block';
 sendBtn.textContent = (en ? 'Forward (' : 'Переслать (') + selectedIds.size + ')';
 } else {
-footer.style.setProperty('display', 'none', 'important');
+footer.style.display = 'none';
 }
 };
 const renderList = () => {
@@ -570,24 +568,26 @@ if (q) items = items.filter(c => (c.name || '').toLowerCase().includes(q) || (c.
 items.forEach(c => {
 const isSel = selectedIds.has(c.id);
 const row = document.createElement('div');
-row.style.cssText = 'display:flex !important;flex-direction:row !important;align-items:center !important;gap:12px !important;padding:8px 10px !important;border-radius:12px !important;cursor:pointer !important;flex-shrink:0 !important;';
-const avaStyle = c.avatar
-? 'background-image:url(' + c.avatar + ') !important;background-size:cover !important;background-position:center !important;color:transparent !important;'
-: 'background:' + esc(c.color || '#6c5ce7') + ' !important;color:#ffffff !important;';
-const checkCircle =
-'' +
-(isSel ? icon('check', 'sm') : '') +
-'';
-const avaCircle =
-'' +
-App.utils.initials(c.name) +
-'';
-const textCol =
-'' +
-'' + esc(c.name) + '' +
-'' + esc(c.subtitle || (en ? 'last seen recently' : 'был(а) недавно')) + '' +
-'';
-row.innerHTML = checkCircle + avaCircle + textCol;
+row.style.cssText = 'display:flex;flex-direction:row;align-items:center;gap:12px;padding:8px 10px;border-radius:12px;cursor:pointer;flex-shrink:0;';
+const chk = document.createElement('div');
+chk.style.cssText = 'width:20px;height:20px;min-width:20px;border-radius:50%;border:2px solid ' + (isSel ? 'var(--accent,#8b5cf6)' : 'rgba(142,149,165,0.45)') + ';background:' + (isSel ? 'var(--accent,#8b5cf6)' : 'transparent') + ';display:flex;align-items:center;justify-content:center;color:#fff;flex-shrink:0;box-sizing:border-box;';
+if (isSel) chk.innerHTML = icon('check', 'sm');
+const ava = document.createElement('div');
+ava.style.cssText = 'width:42px;height:42px;min-width:42px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:15px;flex-shrink:0;' +
+(c.avatar
+? 'background-image:url(' + c.avatar + ');background-size:cover;background-position:center;color:transparent;'
+: 'background:' + esc(c.color || '#6c5ce7') + ';color:#ffffff;');
+ava.textContent = App.utils.initials(c.name);
+const col = document.createElement('div');
+col.style.cssText = 'flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:2px;';
+const nm = document.createElement('div');
+nm.style.cssText = 'display:block;font-weight:600;font-size:14.5px;color:' + fg + ';white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+nm.textContent = c.name;
+const sb = document.createElement('div');
+sb.style.cssText = 'display:block;font-size:12px;color:' + subFg + ';white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+sb.textContent = c.subtitle || (en ? 'last seen recently' : 'был(а) недавно');
+col.append(nm, sb);
+row.append(chk, ava, col);
 row.onmouseenter = () => { row.style.background = isLight ? 'rgba(0,0,0,0.04)' : 'rgba(255,255,255,0.06)'; };
 row.onmouseleave = () => { row.style.background = 'transparent'; };
 row.onclick = () => {
@@ -624,8 +624,9 @@ App.utils.toast(en ? 'Forwarded' : 'Переслано');
 };
 renderList();
 card.append(topWrap, list, footer);
-back.appendChild(card);
-back.onclick = ev => { if (ev.target === back) closeModal(); };
+overlay.appendChild(card);
+document.body.appendChild(overlay);
+overlay.onclick = ev => { if (ev.target === overlay) closeModal(); };
 }
 function showTyping(on, realStatus) {
 const s = $('cstatus');
