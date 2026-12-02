@@ -1,4 +1,4 @@
-/* ================= components/chatview.js — Built-in Audio/Video Call Buttons + Cache-Bust Inputbar ================= */
+/* ================= components/chatview.js — Pure DOM Header & Chat Pane + Calls Loader ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -29,16 +29,36 @@ App.components = App.components || {};
 })();
 
 App.components.chatview = (() => {
-  const { $, esc, icon } = App.utils;
+  const { esc, icon } = App.utils;
   let searchState = null;
   let pollTimer = null;
   let menuOpenedAt = 0;
 
-  function pane() { return $('chatpane'); }
+  function byId(id) { return document.getElementById(id); }
+  function pane() { return byId('chatpane'); }
   function isEn() { return localStorage.getItem('looma_lang') === 'en'; }
 
   function stopPoll() {
     if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+  }
+
+  function makeSvg(size, children) {
+    const ns = 'http://w3.org';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('width', String(size));
+    svg.setAttribute('height', String(size));
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '2');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    children.forEach(c => {
+      const el = document.createElementNS(ns, c.tag);
+      Object.keys(c.attrs).forEach(k => el.setAttribute(k, String(c.attrs[k])));
+      svg.appendChild(el);
+    });
+    return svg;
   }
 
   function formatDateLabel(ts) {
@@ -99,12 +119,15 @@ App.components.chatview = (() => {
         'white-space:nowrap !important;cursor:pointer !important;box-sizing:border-box !important;user-select:none !important;' +
         'transition:background 0.15s ease !important;';
 
-      btn.innerHTML =
-        '<div style="width:28px;height:28px;border-radius:8px;background:' + badgeBg + ';color:' + badgeColor + ';display:flex;align-items:center;justify-content:center;flex-shrink:0;">' +
-          icon(item.icon, 'sm') +
-        '</div>' +
-        '<div style="flex:1;overflow:hidden;text-overflow:ellipsis;">' + esc(item.label) + '</div>';
+      const icoBox = document.createElement('div');
+      icoBox.style.cssText = 'width:28px;height:28px;border-radius:8px;background:' + badgeBg + ';color:' + badgeColor + ';display:flex;align-items:center;justify-content:center;flex-shrink:0;';
+      icoBox.innerHTML = icon(item.icon, 'sm');
 
+      const txtBox = document.createElement('div');
+      txtBox.style.cssText = 'flex:1;overflow:hidden;text-overflow:ellipsis;';
+      txtBox.textContent = item.label;
+
+      btn.append(icoBox, txtBox);
       btn.onmouseenter = () => { btn.style.background = isDanger ? 'rgba(239,68,68,0.12)' : (isLight ? 'rgba(0,0,0,0.05)' : 'rgba(255,255,255,0.07)'); };
       btn.onmouseleave = () => { btn.style.background = 'transparent'; };
       wrap.appendChild(btn);
@@ -160,11 +183,17 @@ App.components.chatview = (() => {
     const p = pane();
     if (!p) return;
     const finish = () => {
-      p.innerHTML =
-        '<div id="welcome">' +
-          '<div class="ball">' + icon('logo', 'lg') + '</div>' +
-          '<p id="welcomeText">' + (en ? 'Select a chat to start messaging in Looma' : 'Выберите чат, чтобы начать общение в Looma') + '</p>' +
-        '</div>';
+      p.innerHTML = '';
+      const wel = document.createElement('div');
+      wel.id = 'welcome';
+      const ball = document.createElement('div');
+      ball.className = 'ball';
+      ball.innerHTML = icon('logo', 'lg');
+      const wt = document.createElement('p');
+      wt.id = 'welcomeText';
+      wt.textContent = en ? 'Select a chat to start messaging in Looma' : 'Выберите чат, чтобы начать общение в Looma';
+      wel.append(ball, wt);
+      p.appendChild(wel);
     };
     if (App.animations && App.animations.slideClosePane) {
       App.animations.slideClosePane(finish);
@@ -174,11 +203,18 @@ App.components.chatview = (() => {
     }
   }
 
-  function buildHeaderAvaStyle(chat) {
+  function applyHeaderAva(el, chat) {
+    if (!el) return;
     if (chat.avatar) {
-      return 'background-image:url(' + chat.avatar + ') !important;background-size:cover !important;background-position:center !important;color:transparent !important;';
+      el.style.setProperty('background-image', 'url(' + chat.avatar + ')', 'important');
+      el.style.setProperty('background-size', 'cover', 'important');
+      el.style.setProperty('background-position', 'center', 'important');
+      el.style.setProperty('color', 'transparent', 'important');
+    } else {
+      el.style.removeProperty('background-image');
+      el.style.setProperty('background', chat.color || '#6c47ff', 'important');
+      el.style.setProperty('color', '#fff', 'important');
     }
-    return 'background:' + esc(chat.color || '#6c47ff') + ' !important;color:#fff !important;';
   }
 
   function open(id) {
@@ -190,76 +226,150 @@ App.components.chatview = (() => {
     if (App.components.infopanel && App.components.infopanel.close) App.components.infopanel.close();
     searchState = null;
 
-    const avaStyle = buildHeaderAvaStyle(chat);
-    const isDm = chat.type === 'dm';
+    const p = pane();
+    if (!p) return;
+    p.innerHTML = '';
 
-    const callBtnsHtml = isDm
-      ? ('<button type="button" class="iconbtn" id="hAudioCall" title="' + (en ? 'Voice call' : 'Аудиозвонок') + '">' +
-          '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>' +
-        '</button>' +
-        '<button type="button" class="iconbtn" id="hVideoCall" title="' + (en ? 'Video call' : 'Видеозвонок') + '">' +
-          '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>' +
-        '</button>')
-      : '';
+    /* 1. Шапка чата */
+    const header = document.createElement('div');
+    header.id = 'cheader';
 
-    pane().innerHTML =
-      '<div id="cheader">' +
-        '<button class="iconbtn" id="mobBackBtn" title="Назад">' + icon('back') + '</button>' +
-        '<div class="avatar a44" data-info style="' + avaStyle + '">' + App.utils.initials(chat.name) + '</div>' +
-        '<div id="ctitle" data-info><div class="name">' + esc(chat.name) + '</div>' +
-        '<div class="status" id="cstatus">' + esc(chat.status || chat.subtitle || '') + '</div></div>' +
-callBtnsHtml +
-'' + icon('search') + '' +
-'' + icon('more') + '' +
-'' +
-'' +
-'' +
-'' + icon('close') + '' +
-'' +
-'' +
-'' +
-'' + icon('close') + '' +
-'';
-pane().classList.remove('closing');
-pane().classList.add('open');
-if ($('hAudioCall')) {
-$('hAudioCall').addEventListener('click', () => {
+    const mobBackBtn = document.createElement('button');
+    mobBackBtn.type = 'button';
+    mobBackBtn.className = 'iconbtn';
+    mobBackBtn.id = 'mobBackBtn';
+    mobBackBtn.title = 'Назад';
+mobBackBtn.innerHTML = icon('back');
+const ava = document.createElement('div');
+ava.className = 'avatar a44';
+ava.setAttribute('data-info', '1');
+ava.textContent = App.utils.initials(chat.name);
+applyHeaderAva(ava, chat);
+const ctitle = document.createElement('div');
+ctitle.id = 'ctitle';
+ctitle.setAttribute('data-info', '1');
+const cname = document.createElement('div');
+cname.className = 'name';
+cname.textContent = chat.name;
+const cstatus = document.createElement('div');
+cstatus.className = 'status';
+cstatus.id = 'cstatus';
+cstatus.textContent = chat.status || chat.subtitle || '';
+ctitle.append(cname, cstatus);
+header.append(mobBackBtn, ava, ctitle);
+if (chat.type === 'dm') {
+const hAudioCall = document.createElement('button');
+hAudioCall.type = 'button';
+hAudioCall.className = 'iconbtn';
+hAudioCall.id = 'hAudioCall';
+hAudioCall.title = en ? 'Voice call' : 'Аудиозвонок';
+hAudioCall.appendChild(makeSvg(20, [
+{ tag: 'path', attrs: { d: 'M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z' } }
+]));
+hAudioCall.addEventListener('click', () => {
 if (App.components.calls) App.components.calls.startCall(chat, false);
 else App.utils.toast('Модуль звонков загружается…');
 });
-}
-if ($('hVideoCall')) {
-$('hVideoCall').addEventListener('click', () => {
+const hVideoCall = document.createElement('button');
+hVideoCall.type = 'button';
+hVideoCall.className = 'iconbtn';
+hVideoCall.id = 'hVideoCall';
+hVideoCall.title = en ? 'Video call' : 'Видеозвонок';
+hVideoCall.appendChild(makeSvg(20, [
+{ tag: 'polygon', attrs: { points: '23 7 16 12 23 17 23 7' } },
+{ tag: 'rect', attrs: { x: 1, y: 5, width: 15, height: 14, rx: 2, ry: 2 } }
+]));
+hVideoCall.addEventListener('click', () => {
 if (App.components.calls) App.components.calls.startCall(chat, true);
 else App.utils.toast('Модуль звонков загружается…');
 });
+header.append(hAudioCall, hVideoCall);
 }
-if ($('mobBackBtn')) {
-$('mobBackBtn').addEventListener('click', () => {
+const hSearch = document.createElement('button');
+hSearch.type = 'button';
+hSearch.className = 'iconbtn';
+hSearch.id = 'hSearch';
+hSearch.title = en ? 'Search in chat' : 'Поиск в чате';
+hSearch.innerHTML = icon('search');
+const hMore = document.createElement('button');
+hMore.type = 'button';
+hMore.className = 'iconbtn';
+hMore.id = 'hMore';
+hMore.title = en ? 'Menu' : 'Меню';
+hMore.innerHTML = icon('more');
+header.append(hSearch, hMore);
+/* 2. Панель поиска внутри чата */
+const chatsearch = document.createElement('div');
+chatsearch.id = 'chatsearch';
+const csInput = document.createElement('input');
+csInput.id = 'csInput';
+csInput.placeholder = en ? 'Search in conversation…' : 'Поиск по сообщениям…';
+const csCount = document.createElement('span');
+csCount.className = 'count';
+csCount.id = 'csCount';
+const csClose = document.createElement('button');
+csClose.type = 'button';
+csClose.className = 'iconbtn';
+csClose.id = 'csClose';
+csClose.title = en ? 'Close' : 'Закрыть';
+csClose.innerHTML = icon('close');
+chatsearch.append(csInput, csCount, csClose);
+/* 3. Область сообщений */
+const messagesBox = document.createElement('div');
+messagesBox.id = 'messages';
+const msgsInner = document.createElement('div');
+msgsInner.id = 'msgsInner';
+messagesBox.appendChild(msgsInner);
+/* 4. Панель ответа (цитаты) */
+const replybar = document.createElement('div');
+replybar.id = 'replybar';
+const rInfo = document.createElement('div');
+rInfo.style.cssText = 'flex:1;min-width:0;';
+const rsSender = document.createElement('div');
+rsSender.className = 'rsender';
+rsSender.id = 'rsSender';
+const rsText = document.createElement('div');
+rsText.className = 'rtext';
+rsText.id = 'rsText';
+rInfo.append(rsSender, rsText);
+const rsClose = document.createElement('button');
+rsClose.type = 'button';
+rsClose.className = 'iconbtn';
+rsClose.id = 'rsClose';
+rsClose.title = en ? 'Cancel reply' : 'Отменить ответ';
+rsClose.innerHTML = icon('close');
+replybar.append(rInfo, rsClose);
+/* 5. Нижняя панель ввода */
+const inputbar = document.createElement('div');
+inputbar.id = 'inputbar';
+p.append(header, chatsearch, messagesBox, replybar, inputbar);
+p.classList.remove('closing');
+p.classList.add('open');
+mobBackBtn.addEventListener('click', () => {
 closeChatPaneAnimated();
 App.components.chatlist.render(App.store.state.filter);
 });
-}
-document.querySelectorAll('[data-info]').forEach(el =>
+[ava, ctitle].forEach(el => {
 el.addEventListener('click', () => {
 if (App.components.infopanel && App.components.infopanel.open) App.components.infopanel.open(chat.id);
-}));
-if ($('hSearch')) $('hSearch').addEventListener('click', toggleSearch);
-if ($('csClose')) $('csClose').addEventListener('click', toggleSearch);
-if ($('csInput')) {
-$('csInput').addEventListener('input', e => runSearch(chat, e.target.value));
-$('csInput').addEventListener('keydown', e => { if (e.key === 'Enter') nextMatch(1); });
-}
-if ($('hMore')) {
-$('hMore').addEventListener('click', e => {
+});
+});
+hSearch.addEventListener('click', toggleSearch);
+csClose.addEventListener('click', toggleSearch);
+csInput.addEventListener('input', e => runSearch(chat, e.target.value));
+csInput.addEventListener('keydown', e => { if (e.key === 'Enter') nextMatch(1); });
+hMore.addEventListener('click', e => {
 e.preventDefault();
 e.stopPropagation();
 headerMenu(e, chat);
 });
-}
-if ($('rsClose')) $('rsClose').addEventListener('click', () => App.components.inputbar.clearReply());
+rsClose.addEventListener('click', () => {
+if (App.components.inputbar) App.components.inputbar.clearReply();
+});
 renderMessages(chat);
-App.components.inputbar.mount($('inputbar'), chat);
+if (App.components.inputbar && App.components.inputbar.mount) {
+App.components.inputbar.mount(inputbar, chat);
+}
 App.store.clearUnread(chat.id);
 chat.unread = 0;
 chat.unreadCount = 0;
@@ -278,18 +388,7 @@ try {
 const freshChat = App.store.getChat(chat.id);
 if (freshChat) {
 const hAva = document.querySelector('#cheader .avatar');
-if (hAva) {
-if (freshChat.avatar) {
-hAva.style.setProperty('background-image', 'url(' + freshChat.avatar + ')', 'important');
-hAva.style.setProperty('background-size', 'cover', 'important');
-hAva.style.setProperty('background-position', 'center', 'important');
-hAva.style.setProperty('color', 'transparent', 'important');
-} else {
-hAva.style.removeProperty('background-image');
-hAva.style.setProperty('background', freshChat.color || '#6c47ff', 'important');
-hAva.style.setProperty('color', '#fff', 'important');
-}
-}
+applyHeaderAva(hAva, freshChat);
 const hName = document.querySelector('#ctitle .name');
 if (hName && hName.textContent !== freshChat.name) hName.textContent = freshChat.name;
 chat.status = freshChat.status;
@@ -297,7 +396,7 @@ chat.subtitle = freshChat.subtitle;
 }
 const d = await App.api.messages(chat.id, 0);
 const serverMsgs = (d && d.messages) || [];
-const inner = $('msgsInner');
+const inner = byId('msgsInner');
 if (!inner) return;
 const validIds = new Set(serverMsgs.map(m => m.mid || m.id).filter(Boolean));
 let changed = false;
@@ -333,7 +432,7 @@ renderTyping(chat, (ty && ty.typing) || []);
 pollTimer = setInterval(tick, 1500);
 }
 function renderTyping(chat, typing) {
-const s = $('cstatus');
+const s = byId('cstatus');
 const en = isEn();
 if (!s || App.store.state.activeId !== chat.id) return;
 if (typing.length) {
@@ -367,7 +466,7 @@ items.push({ sep: true });
 items.push({ a: 'del_channel', icon: 'close', danger: true, label: en ? 'Delete channel' : 'Удалить канал' });
 }
 const menu = createPopupMenu(items);
-const btnEl = e.currentTarget || $('hMore');
+const btnEl = e.currentTarget || byId('hMore');
 const r = btnEl ? btnEl.getBoundingClientRect() : { bottom: 56, right: window.innerWidth - 16 };
 menu.style.top = (r.bottom + 8) + 'px';
 menu.style.right = Math.max(12, window.innerWidth - r.right) + 'px';
@@ -414,7 +513,7 @@ App.utils.toast(err.message || 'Ошибка удаления');
 });
 }
 function renderMessages(chat) {
-const inner = $('msgsInner');
+const inner = byId('msgsInner');
 if (!inner) return;
 inner.innerHTML = '';
 let lastLabel = '';
@@ -434,7 +533,7 @@ inner.appendChild(b);
 scrollBottom();
 }
 function appendMessage(chat, m) {
-const inner = $('msgsInner');
+const inner = byId('msgsInner');
 if (!inner || App.store.state.activeId !== chat.id) return;
 const mid = m.mid || m.id;
 if (mid && inner.querySelector('.msg[data-mid="' + mid + '"]')) return;
@@ -677,21 +776,21 @@ document.body.appendChild(overlay);
 overlay.onclick = ev => { if (ev.target === overlay) closeModal(); };
 }
 function showTyping(on, realStatus) {
-const s = $('cstatus');
+const s = byId('cstatus');
 if (!s) return;
 if (on) { s.textContent = isEn() ? 'typing...' : 'печатает...'; s.classList.add('typing'); }
 else { s.textContent = realStatus || ''; s.classList.remove('typing'); }
 }
 function toggleSearch() {
-const bar = $('chatsearch');
+const bar = byId('chatsearch');
 if (!bar) return;
 bar.classList.toggle('open');
-if (bar.classList.contains('open')) $('csInput').focus();
+if (bar.classList.contains('open')) byId('csInput').focus();
 else { searchState = null; clearHighlights(); }
 }
 function clearHighlights() {
-App.utils.$$('.msg.hl').forEach(x => x.classList.remove('hl'));
-const c = $('csCount');
+document.querySelectorAll('.msg.hl').forEach(x => x.classList.remove('hl'));
+const c = byId('csCount');
 if (c) c.textContent = '';
 }
 function runSearch(chat, q) {
@@ -699,28 +798,28 @@ clearHighlights();
 q = q.trim().toLowerCase();
 if (!q) { searchState = null; return; }
 const matches = [];
-App.utils.$$('#msgsInner .msg').forEach(el => {
+document.querySelectorAll('#msgsInner .msg').forEach(el => {
 const m = App.store.findMessage(chat.id, el.dataset.mid);
 if (m && (m.text || '').toLowerCase().includes(q)) matches.push(el.dataset.mid);
 });
 searchState = { matches, idx: -1 };
-$('csCount').textContent = matches.length ? '0 / ' + matches.length : (isEn() ? 'no results' : 'нет совпадений');
+byId('csCount').textContent = matches.length ? '0 / ' + matches.length : (isEn() ? 'no results' : 'нет совпадений');
 if (matches.length) nextMatch(1);
 }
 function nextMatch(dir) {
 if (!searchState || !searchState.matches.length) return;
 searchState.idx = (searchState.idx + dir + searchState.matches.length) % searchState.matches.length;
-App.utils.$$('.msg.hl').forEach(x => x.classList.remove('hl'));
+document.querySelectorAll('.msg.hl').forEach(x => x.classList.remove('hl'));
 const mid = searchState.matches[searchState.idx];
 const el = document.querySelector('#msgsInner .msg[data-mid="' + mid + '"]');
 if (el) {
 el.classList.add('hl');
 el.scrollIntoView({ block: 'center', behavior: 'smooth' });
-$('csCount').textContent = (searchState.idx + 1) + ' / ' + searchState.matches.length;
+byId('csCount').textContent = (searchState.idx + 1) + ' / ' + searchState.matches.length;
 }
 }
 function scrollBottom() {
-const box = $('messages');
+const box = byId('messages');
 if (box) box.scrollTop = box.scrollHeight;
 }
 function closeMenu() {
