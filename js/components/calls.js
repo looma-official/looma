@@ -1,4 +1,4 @@
-/* ================= components/calls.js — Clean Line SVG Header Buttons + WebRTC Audio/Video Calls ================= */
+/* ================= components/calls.js — Exact Callee ID + Server-Time Sync + WebRTC Calls ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -139,6 +139,33 @@ App.components.calls = (() => {
 
   setInterval(injectHeaderButtons, 400);
 
+  /* ---------- Точное определение ID собеседника в DM-чате ---------- */
+  async function resolveCalleeId(chat, myId) {
+    if (chat.otherId && chat.otherId !== myId) return chat.otherId;
+    if (Array.isArray(chat.members)) {
+      const found = chat.members.find(id => id && id !== myId);
+      if (found) return found;
+    }
+    const raw = String(chat.id || '');
+    if (raw.startsWith('c_dm_') && myId) {
+      const rest = raw.slice('c_dm_'.length);
+      if (rest.startsWith(myId + '_')) {
+        return rest.slice(myId.length + 1);
+      }
+      if (rest.endsWith('_' + myId)) {
+        return rest.slice(0, rest.length - myId.length - 1);
+      }
+    }
+    try {
+      const info = await App.api.chatInfo(chat.id);
+      if (info && Array.isArray(info.members)) {
+        const peer = info.members.find(m => m && m.id && m.id !== myId);
+        if (peer) return peer.id;
+      }
+    } catch (e) {}
+    return '';
+  }
+
   /* ---------- Сигнальный слой через PocketBase looma_kv ---------- */
   async function getSignalDoc(callId) {
     const f = encodeURIComponent("(k='call__" + callId + "')");
@@ -148,7 +175,7 @@ App.components.calls = (() => {
     const item = (json.items || [])[0];
     if (!item || !item.v) return null;
     try {
-      return { recId: item.id, data: JSON.parse(item.v) };
+      return { recId: item.id, created: item.created, data: JSON.parse(item.v) };
     } catch (e) {
       return null;
     }
@@ -240,13 +267,13 @@ App.components.calls = (() => {
     st.textContent = [
       '@keyframes lmCallPulse { 0% { box-shadow: 0 0 0 0 rgba(124,77,255,0.55); } 70% { box-shadow: 0 0 0 24px rgba(124,77,255,0); } 100% { box-shadow: 0 0 0 0 rgba(124,77,255,0); } }',
       '#lmCallOverlay { position:fixed;inset:0;z-index:999999;background:radial-gradient(circle at 50% 25%, #1e1b4b 0%, #0f121c 65%, #090b12 100%);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:44px 20px 42px;box-sizing:border-box;font-family:inherit; }',
-      '#lmCallOverlay .c-ava { width:108px;height:108px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:36px;font-weight:800;animation:lmCallPulse 1.8s infinite;position:relative;z-index:2; }',
-      '#lmCallOverlay .c-name { font-size:24px;font-weight:800;margin-top:18px;text-align:center;z-index:2; }',
-      '#lmCallOverlay .c-state { font-size:14.5px;color:#a5b4fc;margin-top:6px;font-weight:600;z-index:2; }',
-      '#lmCallOverlay .c-controls { display:flex;align-items:center;justify-content:center;gap:20px;z-index:3; }',
-      '#lmCallOverlay .c-btn { width:62px;height:62px;border-radius:50%;border:none;display:flex;align-items:center;justify-content:center;cursor:pointer;color:#ffffff !important;line-height:1;transition:transform 0.15s ease, background 0.15s ease; }',
-      '#lmCallOverlay .c-btn svg { width:26px !important;height:26px !important;stroke:#ffffff !important;color:#ffffff !important; }',
-      '#lmCallOverlay .c-btn.glass.on svg { stroke:#111827 !important;color:#111827 !important; }',
+'#lmCallOverlay .c-ava { width:108px;height:108px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:36px;font-weight:800;animation:lmCallPulse 1.8s infinite;position:relative;z-index:2; }',
+'#lmCallOverlay .c-name { font-size:24px;font-weight:800;margin-top:18px;text-align:center;z-index:2; }',
+'#lmCallOverlay .c-state { font-size:14.5px;color:#a5b4fc;margin-top:6px;font-weight:600;z-index:2; }',
+'#lmCallOverlay .c-controls { display:flex;align-items:center;justify-content:center;gap:20px;z-index:3; }',
+'#lmCallOverlay .c-btn { width:62px;height:62px;border-radius:50%;border:none;display:flex;align-items:center;justify-content:center;cursor:pointer;color:#ffffff !important;line-height:1;transition:transform 0.15s ease, background 0.15s ease; }',
+'#lmCallOverlay .c-btn svg { width:26px !important;height:26px !important;stroke:#ffffff !important;color:#ffffff !important; }',
+'#lmCallOverlay .c-btn.glass.on svg { stroke:#111827 !important;color:#111827 !important; }',
 '#lmCallOverlay .c-btn:hover { transform:scale(1.07); }',
 '#lmCallOverlay .c-btn.glass { background:rgba(255,255,255,0.16);backdrop-filter:blur(10px); }',
 '#lmCallOverlay .c-btn.glass.on { background:#ffffff;color:#111827 !important; }',
@@ -442,10 +469,7 @@ return;
 if (activeCall) return;
 const en = isEn();
 const me = App.me || {};
-const parts = chat.id.replace('c_dm_', '').split('');
-const calleeId = parts.find(p => p && p !== me.id && p.startsWith('u')) || '';
-const fullParts = chat.id.split('u_').slice(1).map(x => 'u_' + x.replace(/_$/, ''));
-const targetUserId = fullParts.find(uid => uid !== me.id) || calleeId;
+const targetUserId = await resolveCalleeId(chat, me.id);
 if (!targetUserId) {
 App.utils.toast('Не удалось определить собеседника');
 return;
@@ -629,21 +653,24 @@ if (ov) ov.remove();
 function startIncomingWatcher() {
 if (incomingPoll) return;
 incomingPoll = setInterval(async () => {
-if (activeCall || !App.me || !App.me.id) return;
+const myId = (App.me && App.me.id) || (App.api && App.api.token) || '';
+if (activeCall || !myId) return;
 try {
 const f = encodeURIComponent("(k~'call__')");
-const res = await fetch(COL_URL + '?perPage=15&sort=-created&skipTotal=1&filter=' + f + '&_t=' + Date.now());
+const res = await fetch(COL_URL + '?perPage=20&sort=-created&skipTotal=1&filter=' + f + '&_t=' + Date.now());
 if (!res.ok) return;
 const json = await res.json();
 for (const item of (json.items || [])) {
 if (!item.v) continue;
 const d = JSON.parse(item.v);
+const createdStamp = item.created ? Date.parse(item.created) : (d.ts || 0);
+const isRecent = (Math.abs(Date.now() - createdStamp) < 120000) || (Math.abs(Date.now() - (d.ts || 0)) < 120000);
 if (
 d &&
-d.calleeId === App.me.id &&
+d.calleeId === myId &&
 d.status === 'ringing' &&
 !handledCallIds.has(d.id) &&
-Date.now() - (d.ts || 0) < 35000
+isRecent
 ) {
 handledCallIds.add(d.id);
 activeCall = { id: d.id, chatId: d.chatId, isCaller: false, withVideo: !!d.withVideo, incomingDoc: d };
@@ -663,7 +690,7 @@ break;
 }
 }
 } catch (e) {}
-}, 1800);
+}, 1500);
 }
 injectHeaderButtons();
 startIncomingWatcher();
