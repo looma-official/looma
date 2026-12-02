@@ -1,4 +1,4 @@
-/* ================= components/inputbar.js — Lossless Voice Recording + Auto-Grow Textarea + Scroll FAB ================= */
+/* ================= components/inputbar.js — No Google Autofill Popup + Lossless Voice + Auto-Grow Textarea ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -63,22 +63,23 @@ App.components.inputbar = (() => {
     }
 
     container.style.alignItems = 'flex-end';
+    const rndFieldName = 'lm_chat_msg_' + Date.now();
 
     container.innerHTML =
-      '<button class="iconbtn" id="bAttach" title="' + (en ? 'Attach' : 'Прикрепить') + '" style="margin-bottom:2px;">' + icon('attach') + '</button>' +
+      '<button type="button" class="iconbtn" id="bAttach" title="' + (en ? 'Attach' : 'Прикрепить') + '" style="margin-bottom:2px;">' + icon('attach') + '</button>' +
       '<div id="recorder" style="flex:1;min-width:0;align-items:center;gap:8px;overflow:hidden;min-height:40px;">' +
         '<span class="rdot" style="flex-shrink:0;"></span>' +
         '<span class="rtime" style="flex-shrink:0;font-weight:700;">0:00</span>' +
         '<div class="rwaves" style="flex:1;min-width:40px;overflow:hidden;">' + waves() + '</div>' +
       '</div>' +
-      '<textarea id="msgInput" rows="1" placeholder="' + (en ? 'Write a message...' : 'Написать сообщение…') + '" autocomplete="off" style="flex:1;min-width:0;height:40px;max-height:124px;resize:none;border:1px solid var(--border);background:var(--bg);color:var(--text);border-radius:20px;padding:9px 15px;font-size:14.5px;line-height:20px;font-family:inherit;outline:none;overflow-y:auto;box-sizing:border-box;transition:border-color 0.18s ease;"></textarea>' +
-      '<button class="iconbtn" id="bEmoji" title="Эмодзи" style="margin-bottom:2px;">' + icon('emoji') + '</button>' +
-      '<button class="iconbtn" id="bMic" title="' + (en ? 'Voice message' : 'Голосовое сообщение') + '" style="flex-shrink:0;margin-bottom:2px;">' + icon('mic') + '</button>' +
-      '<button class="iconbtn" id="sendBtn" title="' + (en ? 'Send' : 'Отправить') + '" style="display:none;flex-shrink:0;margin-bottom:2px;background:var(--accent,#6c5ce7);color:#fff;">' + icon('send') + '</button>' +
+      '<textarea id="msgInput" name="' + rndFieldName + '" rows="1" placeholder="' + (en ? 'Write a message...' : 'Написать сообщение…') + '" autocomplete="one-time-code" autocorrect="on" autocapitalize="sentences" spellcheck="true" enterkeyhint="send" inputmode="text" data-form-type="other" data-lpignore="true" data-1p-ignore="true" aria-autocomplete="none" style="flex:1;min-width:0;height:40px;max-height:124px;resize:none;border:1px solid var(--border);background:var(--bg);color:var(--text);border-radius:20px;padding:9px 15px;font-size:16px;line-height:20px;font-family:inherit;outline:none;overflow-y:auto;box-sizing:border-box;transition:border-color 0.18s ease;"></textarea>' +
+      '<button type="button" class="iconbtn" id="bEmoji" title="Эмодзи" style="margin-bottom:2px;">' + icon('emoji') + '</button>' +
+      '<button type="button" class="iconbtn" id="bMic" title="' + (en ? 'Voice message' : 'Голосовое сообщение') + '" style="flex-shrink:0;margin-bottom:2px;">' + icon('mic') + '</button>' +
+      '<button type="button" class="iconbtn" id="sendBtn" title="' + (en ? 'Send' : 'Отправить') + '" style="display:none;flex-shrink:0;margin-bottom:2px;background:var(--accent,#6c5ce7);color:#fff;">' + icon('send') + '</button>' +
       '<div id="emojipick"><div class="etabs"></div><div class="egrid"></div></div>' +
       '<div id="attachmenu">' +
-        '<button data-a="photo">' + icon('image') + (en ? 'Photo / Video' : 'Фото или видео') + '</button>' +
-        '<button data-a="file">' + icon('file') + (en ? 'Document' : 'Документ (файл)') + '</button>' +
+        '<button type="button" data-a="photo">' + icon('image') + (en ? 'Photo / Video' : 'Фото или видео') + '</button>' +
+        '<button type="button" data-a="file">' + icon('file') + (en ? 'Document' : 'Документ (файл)') + '</button>' +
       '</div>';
 
     buildEmojiPicker();
@@ -86,6 +87,13 @@ App.components.inputbar = (() => {
 
     input.addEventListener('focus', () => {
       input.style.borderColor = 'var(--accent, #6c5ce7)';
+      if (window.innerWidth <= 768) {
+        setTimeout(() => {
+          container.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+          const msgs = $('messages');
+          if (msgs) msgs.scrollTop = msgs.scrollHeight;
+        }, 260);
+      }
     });
     input.addEventListener('blur', () => {
       input.style.borderColor = 'var(--border)';
@@ -189,16 +197,15 @@ App.components.inputbar = (() => {
       '<div style="width:92%;max-width:400px;background:var(--panel,#161926);border:1px solid var(--border);border-radius:20px;padding:18px;color:var(--text,#fff);box-shadow:0 20px 50px rgba(0,0,0,.5);">' +
         '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">' +
           '<strong>' + (en ? 'Send attachment' : 'Предпросмотр отправки') + '</strong>' +
-          '<button class="iconbtn" id="pvClose">' + icon('close') + '</button>' +
+          '<button type="button" class="iconbtn" id="pvClose">' + icon('close') + '</button>' +
         '</div>' +
         previewHtml +
-        '<input id="pvCaption" placeholder="' + (en ? 'Add a caption…' : 'Добавить подпись…') + '" style="width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:rgba(0,0,0,.15);color:inherit;margin-bottom:12px;">' +
-        '<div style="display:flex;justify-content:flex-end;gap:8px;">' +
-          '<button type="button" id="pvCancel" style="padding:9px 14px;border-radius:10px;border:1px solid var(--border);background:transparent;color:var(--grey);cursor:pointer;">' + (en ? 'Cancel' : 'Отмена') + '</button>' +
-          '<button type="button" id="pvSend" style="padding:9px 18px;border-radius:10px;border:none;background:var(--accent,#7c4dff);color:#fff;font-weight:700;cursor:pointer;">' + (en ? 'Send' : 'Отправить') + '</button>' +
-        '</div>' +
-      '</div>';
-
+        '<input id="pvCaption" autocomplete="one-time-code" placeholder="' + (en ? 'Add a caption…' : 'Добавить подпись…') + '" style="width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:rgba(0,0,0,.15);color:inherit;margin-bottom:12px;font-size:16px;">' +
+'' +
+'' + (en ? 'Cancel' : 'Отмена') + '' +
+'' + (en ? 'Send' : 'Отправить') + '' +
+'' +
+'';
 const closePv = () => { back.classList.remove('open'); back.innerHTML = ''; };
 $('pvClose').onclick = closePv;
 $('pvCancel').onclick = closePv;
