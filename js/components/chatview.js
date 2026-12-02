@@ -1,4 +1,4 @@
-/* ================= components/chatview.js — Full Clean File + Exact Avatar Sync + Multi-Select Forward ================= */
+/* ================= components/chatview.js — Full Div-Based Forward Card + Exact Avatar Sync ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -207,11 +207,11 @@ App.components.chatview = (() => {
     }
     if ($('hMore')) {
       $('hMore').addEventListener('click', e => {
-        e.preventDefault();
-        e.stopPropagation();
-        headerMenu(e, chat);
-      });
-    }
+e.preventDefault();
+e.stopPropagation();
+headerMenu(e, chat);
+});
+}
 if ($('rsClose')) $('rsClose').addEventListener('click', () => App.components.inputbar.clearReply());
 renderMessages(chat);
 App.components.inputbar.mount($('inputbar'), chat);
