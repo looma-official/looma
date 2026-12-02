@@ -158,7 +158,7 @@ App.components.infopanel = (() => {
   }
 
   function renderBody(chat, info) {
-    const body = $('ipBody');
+const body = $('ipBody');
 const headActs = $('ipHeaderActions');
 if (!body) return;
 body.innerHTML = '';
@@ -506,3 +506,4 @@ setTimeout(() => p.remove(), 260);
 }
 return { open, close };
 })();
+```
