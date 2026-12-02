@@ -1,4 +1,4 @@
-/* ================= components/calls.js — Chunk-Safe POST Signaling (<2KB per record) + WebRTC Calls ================= */
+/* ================= components/calls.js — Reliable call__ Prefix + Split Signaling + WebRTC Calls ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -170,30 +170,33 @@ App.components.calls = (() => {
     return '';
   }
 
-  /* ---------- Короткие сигнальные пакеты (каждый < 2500 байт, без PATCH-конфликтов) ---------- */
+  /* ---------- Сигнальные пакеты через проверенный префикс call__ (без регулярных выражений) ---------- */
   async function postSignalEvent(key, dataObj) {
     const rawStr = JSON.stringify(dataObj);
     if (rawStr.length <= 3600) {
-      await fetch(COL_URL, {
+      const r = await fetch(COL_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ k: key, v: rawStr })
-      }).catch(() => {});
+      });
+      if (!r.ok) console.warn('Call signal POST failed:', key, r.status);
     } else {
       const step = 3400;
       const total = Math.ceil(rawStr.length / step);
       for (let i = 0; i < total; i++) {
-        await fetch(COL_URL, {
+        const chunkKey = key + '__part__' + i + '__' + total;
+        const r = await fetch(COL_URL, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ k: key + '__p' + i + 'of' + total, v: rawStr.slice(i * step, (i + 1) * step) })
-        }).catch(() => {});
+          body: JSON.stringify({ k: chunkKey, v: rawStr.slice(i * step, (i + 1) * step) })
+        });
+        if (!r.ok) console.warn('Call chunk POST failed:', chunkKey, r.status);
       }
     }
   }
 
   async function fetchCallEvents(callId) {
-    const f = encodeURIComponent("(k~'csig__" + callId + "__')");
+    const f = encodeURIComponent("(k~'call__sig__" + callId + "__')");
     const res = await fetch(COL_URL + '?perPage=100&sort=created&skipTotal=1&filter=' + f + '&_t=' + Date.now());
     if (!res.ok) return [];
     const json = await res.json();
@@ -203,13 +206,15 @@ App.components.calls = (() => {
 
     for (const item of items) {
       if (!item.k || !item.v) continue;
-      const pMatch = item.k.match(/^(csig__[^_]+__[^_]+)__p(\d+)of(\d+)$/);
-      if (pMatch) {
-        const baseK = pMatch[1];
-        const idx = parseInt(pMatch[2], 10);
-        const tot = parseInt(pMatch[3], 10);
-        partsMap[baseK] = partsMap[baseK] || { tot, arr: [] };
-        partsMap[baseK].arr[idx] = item.v;
+      const segs = item.k.split('__');
+      if (segs.length === 7 && segs[4] === 'part') {
+        const baseK = segs.slice(0, 4).join('__');
+        const idx = parseInt(segs[5], 10);
+        const tot = parseInt(segs[6], 10);
+        if (!isNaN(idx) && !isNaN(tot)) {
+          partsMap[baseK] = partsMap[baseK] || { tot, arr: [] };
+          partsMap[baseK].arr[idx] = item.v;
+        }
       } else {
         try {
           singles.push({ k: item.k, created: item.created, data: JSON.parse(item.v) });
@@ -219,7 +224,11 @@ App.components.calls = (() => {
 
     Object.keys(partsMap).forEach(baseK => {
       const entry = partsMap[baseK];
-      if (entry.arr.filter(Boolean).length === entry.tot) {
+      let filled = 0;
+      for (let i = 0; i < entry.tot; i++) {
+        if (typeof entry.arr[i] === 'string') filled++;
+      }
+      if (filled === entry.tot) {
         try {
           singles.push({ k: baseK, data: JSON.parse(entry.arr.join('')) });
         } catch (e) {}
@@ -269,11 +278,11 @@ App.components.calls = (() => {
 
   /* ---------- Интерфейс экрана звонка ---------- */
   function ensureStyles() {
-    if (document.getElementById('lmCallStyles')) return;
-    const st = document.createElement('style');
-    st.id = 'lmCallStyles';
-    st.textContent = [
-      '@keyframes lmCallPulse { 0% { box-shadow: 0 0 0 0 rgba(124,77,255,0.55); } 70% { box-shadow: 0 0 0 24px rgba(124,77,255,0); } 100% { box-shadow: 0 0 0 0 rgba(124,77,255,0); } }',
+if (document.getElementById('lmCallStyles')) return;
+const st = document.createElement('style');
+st.id = 'lmCallStyles';
+st.textContent = [
+'@keyframes lmCallPulse { 0% { box-shadow: 0 0 0 0 rgba(124,77,255,0.55); } 70% { box-shadow: 0 0 0 24px rgba(124,77,255,0); } 100% { box-shadow: 0 0 0 0 rgba(124,77,255,0); } }',
 '#lmCallOverlay { position:fixed;inset:0;z-index:999999;background:radial-gradient(circle at 50% 25%, #1e1b4b 0%, #0f121c 65%, #090b12 100%);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:44px 20px 42px;box-sizing:border-box;font-family:inherit; }',
 '#lmCallOverlay .c-ava { width:108px;height:108px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:36px;font-weight:800;animation:lmCallPulse 1.8s infinite;position:relative;z-index:2; }',
 '#lmCallOverlay .c-name { font-size:24px;font-weight:800;margin-top:18px;text-align:center;z-index:2; }',
@@ -430,15 +439,15 @@ clearInterval(flushTimer);
 return;
 }
 if (pendingCandidates.length > 0) {
-const batch = pendingCandidates.splice(0, 8);
+const batch = pendingCandidates.splice(0, 6);
 candBatchIdx++;
-await postSignalEvent('csig__' + callId + '_cand' + role + '_' + candBatchIdx, {
+await postSignalEvent('call__sig__' + callId + '__cand' + role + candBatchIdx, {
 type: 'cand',
 from: role,
 list: batch
 });
 }
-}, 600);
+}, 650);
 pc.ontrack = e => {
 const stream = e.streams && e.streams[0];
 if (!stream) return;
@@ -522,22 +531,21 @@ startRingtone(false);
 await createPeerConnection(callId, true, !!withVideo);
 const offer = await pc.createOffer();
 await pc.setLocalDescription(offer);
-/* 1. Публикуем компактное приглашение (ring) */
-await postSignalEvent('cring__' + callId, {
+/* 1. Публикуем SDP Offer первым, чтобы при ответе он уже был в базе */
+await postSignalEvent('call__sig__' + callId + '__offer', {
+type: 'offer',
+sdp: { type: offer.type, sdp: offer.sdp }
+});
+/* 2. Публикуем компактное приглашение call__ring__... */
+await postSignalEvent('call__ring__' + callId, {
 id: callId,
 chatId: chat.id,
 callerId: me.id,
 callerName: me.name || me.username || 'Пользователь',
-callerAvatar: null,
 callerColor: me.color || '#6c5ce7',
 calleeId: targetUserId,
 withVideo: !!withVideo,
 ts: Date.now()
-});
-/* 2. Публикуем SDP Offer (с автоматической нарезкой если длинный) */
-await postSignalEvent('csig__' + callId + '__offer', {
-type: 'offer',
-sdp: { type: offer.type, sdp: offer.sdp }
 });
 let appliedAnswer = false;
 const appliedEventKeys = new Set();
@@ -625,7 +633,7 @@ appliedOffer = true;
 await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
 const answer = await pc.createAnswer();
 await pc.setLocalDescription(answer);
-await postSignalEvent('csig__' + callId + '__answer', {
+await postSignalEvent('call__sig__' + callId + '__answer', {
 type: 'answer',
 sdp: { type: answer.type, sdp: answer.sdp }
 });
@@ -646,7 +654,7 @@ if (activeCall && activeCall.id === callId) processEvents().catch(() => {});
 async function declineIncoming() {
 if (!activeCall) return;
 const callId = activeCall.id;
-await postSignalEvent('csig__' + callId + '__declined', { type: 'declined' });
+await postSignalEvent('call__sig__' + callId + '__declined', { type: 'declined' });
 endCall(false);
 }
 async function endCall(notifyRemote) {
@@ -656,7 +664,7 @@ if (callTimer) { clearInterval(callTimer); callTimer = null; }
 const endingCall = activeCall;
 activeCall = null;
 if (notifyRemote && endingCall && endingCall.id) {
-postSignalEvent('csig__' + endingCall.id + '__ended', { type: 'ended' }).catch(() => {});
+postSignalEvent('call__sig__' + endingCall.id + '__ended', { type: 'ended' }).catch(() => {});
 }
 if (localStream) {
 localStream.getTracks().forEach(t => t.stop());
@@ -669,14 +677,14 @@ pc = null;
 const ov = document.getElementById('lmCallOverlay');
 if (ov) ov.remove();
 }
-/* ---------- Фоновое ожидание входящих звонков ---------- */
+/* ---------- Фоновое ожидание входящих звонков по проверенному префиксу call__ring__ ---------- */
 function startIncomingWatcher() {
 if (incomingPoll) return;
 incomingPoll = setInterval(async () => {
 const myId = (App.me && App.me.id) || (App.api && App.api.token) || '';
 if (activeCall || !myId) return;
 try {
-const f = encodeURIComponent("(k~'cring__')");
+const f = encodeURIComponent("(k~'call__ring__')");
 const res = await fetch(COL_URL + '?perPage=15&sort=-created&skipTotal=1&filter=' + f + '&_t=' + Date.now());
 if (!res.ok) return;
 const json = await res.json();
@@ -703,7 +711,7 @@ const en = isEn();
 renderCallOverlay({
 mode: 'incoming',
 peerName: (peerChat && peerChat.name) || d.callerName,
-peerAvatar: (peerChat && peerChat.avatar) || d.callerAvatar,
+peerAvatar: (peerChat && peerChat.avatar) || null,
 peerColor: (peerChat && peerChat.color) || d.callerColor,
 withVideo: !!d.withVideo,
 statusText: d.withVideo
