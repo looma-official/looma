@@ -1,4 +1,4 @@
-/* ================= components/chatlist.js — Clean Syntax + Reference Empty Search ================= */
+/* ================= components/chatlist.js — Native Row Layout for People Search + Clean Empty State ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -231,15 +231,16 @@ App.components.chatlist = (() => {
     if (q && globalUsers.length) {
       list.appendChild(App.utils.el('<div class="pin-sep">' + (en ? 'People' : 'Найденные люди') + '</div>'));
       globalUsers.forEach(u => {
-        const uRow = document.createElement('div');
-        uRow.className = 'chat';
-uRow.style.cssText = 'display:flex !important;flex-direction:row !important;align-items:center !important;gap:12px !important;padding:10px 12px !important;cursor:pointer;';
-uRow.innerHTML =
-avaHtml(u, 'a50') +
-'' +
+        const uRow = App.utils.el(
+          '<div class="chat">' +
+            avaHtml(u, 'a50') +
+            '<div class="info"><div class="top">' +
 '' + esc(u.name) + '' +
+'' +
 '@' + esc(u.username) + '' +
-'';
+'' +
+''
+);
 uRow.addEventListener('click', async () => {
 try {
 const d = await App.api.createChat({ type: 'dm', username: u.username });
@@ -261,17 +262,19 @@ list.appendChild(uRow);
 if (q && globalRooms.length) {
 list.appendChild(App.utils.el('' + (en ? 'Channels & Groups' : 'Каналы и группы') + ''));
 globalRooms.forEach(r => {
-const rRow = document.createElement('div');
-rRow.className = 'chat';
-rRow.style.cssText = 'display:flex !important;flex-direction:row !important;align-items:center !important;gap:12px !important;padding:10px 12px !important;cursor:pointer;';
-rRow.innerHTML =
+const sub = r.type === 'channel'
+? (en ? 'Channel • Join' : 'Канал • Подписаться')
+: (en ? 'Group • Join' : 'Группа • Вступить');
+const rRow = App.utils.el(
+'' +
 avaHtml(r, 'a50') +
 '' +
 '' + esc(r.name) + '' +
 '' +
-(r.type === 'channel' ? (en ? 'Channel • Join' : 'Канал • Подписаться') : (en ? 'Group • Join' : 'Группа • Вступить')) +
+'' + esc(sub) + '' +
 '' +
-'';
+''
+);
 rRow.addEventListener('click', async () => {
 try {
 const d = await App.api.joinChat(r.id);
