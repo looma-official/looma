@@ -1,4 +1,4 @@
-/* ================= components/inputbar.js — No Google Autofill Popup + Lossless Voice + Auto-Grow Textarea ================= */
+/* ================= components/inputbar.js — Pure DOM Inputbar + No Autofill + Lossless Voice ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -24,7 +24,21 @@ App.components.inputbar = (() => {
     fab.type = 'button';
     fab.title = isEn() ? 'Scroll to bottom' : 'В конец чата';
     fab.style.cssText = 'position:absolute;right:18px;bottom:74px;width:40px;height:40px;border-radius:50%;border:1px solid var(--border);background:var(--panel,#161926);color:var(--text,#fff);box-shadow:0 6px 20px rgba(0,0,0,0.38);display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:45;opacity:0;transform:translateY(12px) scale(0.85);pointer-events:none;transition:opacity 0.2s ease, transform 0.22s cubic-bezier(0.2,0.8,0.2,1);';
-    fab.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>';
+
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('width', '20');
+    svg.setAttribute('height', '20');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '2.4');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    const poly = document.createElementNS(ns, 'polyline');
+    poly.setAttribute('points', '6 9 12 15 18 9');
+    svg.appendChild(poly);
+    fab.appendChild(svg);
 
     fab.onclick = () => {
       msgsBox.scrollTo({ top: msgsBox.scrollHeight, behavior: 'smooth' });
@@ -55,35 +69,121 @@ App.components.inputbar = (() => {
     currentChat = chat;
     const en = isEn();
     setupScrollDownFab();
+    container.innerHTML = '';
 
     if (chat.type === 'channel' && chat.canPost === false) {
-      container.innerHTML = '<div style="width:100%;text-align:center;padding:12px;color:var(--grey);font-size:13.5px;font-weight:600;">' +
-        (en ? 'Only channel administrators can post messages' : 'Только администраторы канала могут публиковать посты') + '</div>';
+      const notice = document.createElement('div');
+      notice.style.cssText = 'width:100%;text-align:center;padding:12px;color:var(--grey);font-size:13.5px;font-weight:600;';
+      notice.textContent = en ? 'Only channel administrators can post messages' : 'Только администраторы канала могут публиковать посты';
+      container.appendChild(notice);
       return;
     }
 
     container.style.alignItems = 'flex-end';
-    const rndFieldName = 'lm_chat_msg_' + Date.now();
 
-    container.innerHTML =
-      '<button type="button" class="iconbtn" id="bAttach" title="' + (en ? 'Attach' : 'Прикрепить') + '" style="margin-bottom:2px;">' + icon('attach') + '</button>' +
-      '<div id="recorder" style="flex:1;min-width:0;align-items:center;gap:8px;overflow:hidden;min-height:40px;">' +
-        '<span class="rdot" style="flex-shrink:0;"></span>' +
-        '<span class="rtime" style="flex-shrink:0;font-weight:700;">0:00</span>' +
-        '<div class="rwaves" style="flex:1;min-width:40px;overflow:hidden;">' + waves() + '</div>' +
-      '</div>' +
-      '<textarea id="msgInput" name="' + rndFieldName + '" rows="1" placeholder="' + (en ? 'Write a message...' : 'Написать сообщение…') + '" autocomplete="one-time-code" autocorrect="on" autocapitalize="sentences" spellcheck="true" enterkeyhint="send" inputmode="text" data-form-type="other" data-lpignore="true" data-1p-ignore="true" aria-autocomplete="none" style="flex:1;min-width:0;height:40px;max-height:124px;resize:none;border:1px solid var(--border);background:var(--bg);color:var(--text);border-radius:20px;padding:9px 15px;font-size:16px;line-height:20px;font-family:inherit;outline:none;overflow-y:auto;box-sizing:border-box;transition:border-color 0.18s ease;"></textarea>' +
-      '<button type="button" class="iconbtn" id="bEmoji" title="Эмодзи" style="margin-bottom:2px;">' + icon('emoji') + '</button>' +
-      '<button type="button" class="iconbtn" id="bMic" title="' + (en ? 'Voice message' : 'Голосовое сообщение') + '" style="flex-shrink:0;margin-bottom:2px;">' + icon('mic') + '</button>' +
-      '<button type="button" class="iconbtn" id="sendBtn" title="' + (en ? 'Send' : 'Отправить') + '" style="display:none;flex-shrink:0;margin-bottom:2px;background:var(--accent,#6c5ce7);color:#fff;">' + icon('send') + '</button>' +
-      '<div id="emojipick"><div class="etabs"></div><div class="egrid"></div></div>' +
-      '<div id="attachmenu">' +
-        '<button type="button" data-a="photo">' + icon('image') + (en ? 'Photo / Video' : 'Фото или видео') + '</button>' +
-        '<button type="button" data-a="file">' + icon('file') + (en ? 'Document' : 'Документ (файл)') + '</button>' +
-      '</div>';
+    const bAttach = document.createElement('button');
+    bAttach.type = 'button';
+    bAttach.className = 'iconbtn';
+    bAttach.id = 'bAttach';
+    bAttach.title = en ? 'Attach' : 'Прикрепить';
+    bAttach.style.marginBottom = '2px';
+    bAttach.innerHTML = icon('attach');
+
+    const recorder = document.createElement('div');
+    recorder.id = 'recorder';
+    recorder.style.cssText = 'flex:1;min-width:0;align-items:center;gap:8px;overflow:hidden;min-height:40px;';
+
+    const rdot = document.createElement('span');
+    rdot.className = 'rdot';
+    rdot.style.flexShrink = '0';
+
+    const rtime = document.createElement('span');
+    rtime.className = 'rtime';
+    rtime.style.cssText = 'flex-shrink:0;font-weight:700;';
+    rtime.textContent = '0:00';
+
+    const rwaves = document.createElement('div');
+    rwaves.className = 'rwaves';
+    rwaves.style.cssText = 'flex:1;min-width:40px;overflow:hidden;';
+    for (let i = 0; i < 24; i++) {
+      const bar = document.createElement('i');
+      bar.style.animationDelay = (i * 37 % 500) + 'ms';
+      rwaves.appendChild(bar);
+    }
+    recorder.append(rdot, rtime, rwaves);
+
+    const input = document.createElement('textarea');
+    input.id = 'msgInput';
+    input.name = 'lm_chat_msg_' + Date.now();
+    input.rows = 1;
+    input.placeholder = en ? 'Write a message...' : 'Написать сообщение…';
+    input.setAttribute('autocomplete', 'one-time-code');
+    input.setAttribute('autocorrect', 'on');
+    input.setAttribute('autocapitalize', 'sentences');
+    input.setAttribute('spellcheck', 'true');
+    input.setAttribute('enterkeyhint', 'send');
+    input.setAttribute('inputmode', 'text');
+    input.setAttribute('data-form-type', 'other');
+    input.setAttribute('data-lpignore', 'true');
+    input.setAttribute('aria-autocomplete', 'none');
+    input.style.cssText = 'flex:1;min-width:0;height:40px;max-height:124px;resize:none;border:1px solid var(--border);background:var(--bg);color:var(--text);border-radius:20px;padding:9px 15px;font-size:16px;line-height:20px;font-family:inherit;outline:none;overflow-y:auto;box-sizing:border-box;transition:border-color 0.18s ease;';
+
+    const bEmoji = document.createElement('button');
+    bEmoji.type = 'button';
+    bEmoji.className = 'iconbtn';
+    bEmoji.id = 'bEmoji';
+    bEmoji.title = 'Эмодзи';
+    bEmoji.style.marginBottom = '2px';
+    bEmoji.innerHTML = icon('emoji');
+
+    const bMic = document.createElement('button');
+    bMic.type = 'button';
+    bMic.className = 'iconbtn';
+    bMic.id = 'bMic';
+    bMic.title = en ? 'Voice message' : 'Голосовое сообщение';
+    bMic.style.cssText = 'flex-shrink:0;margin-bottom:2px;';
+    bMic.innerHTML = icon('mic');
+
+    const sendBtn = document.createElement('button');
+    sendBtn.type = 'button';
+    sendBtn.className = 'iconbtn';
+    sendBtn.id = 'sendBtn';
+    sendBtn.title = en ? 'Send' : 'Отправить';
+    sendBtn.style.cssText = 'display:none;flex-shrink:0;margin-bottom:2px;background:var(--accent,#6c5ce7);color:#fff;';
+    sendBtn.innerHTML = icon('send');
+
+    const emojipick = document.createElement('div');
+    emojipick.id = 'emojipick';
+    const etabs = document.createElement('div');
+    etabs.className = 'etabs';
+    const egrid = document.createElement('div');
+    egrid.className = 'egrid';
+    emojipick.append(etabs, egrid);
+
+    const attachmenu = document.createElement('div');
+    attachmenu.id = 'attachmenu';
+
+    const btnPhoto = document.createElement('button');
+    btnPhoto.type = 'button';
+    btnPhoto.dataset.a = 'photo';
+    btnPhoto.innerHTML = icon('image');
+    const lblPhoto = document.createElement('span');
+    lblPhoto.textContent = en ? 'Photo / Video' : 'Фото или видео';
+    btnPhoto.appendChild(lblPhoto);
+
+    const btnFile = document.createElement('button');
+    btnFile.type = 'button';
+    btnFile.dataset.a = 'file';
+    btnFile.innerHTML = icon('file');
+    const lblFile = document.createElement('span');
+    lblFile.textContent = en ? 'Document' : 'Документ (файл)';
+    btnFile.appendChild(lblFile);
+
+    attachmenu.append(btnPhoto, btnFile);
+
+    container.append(bAttach, recorder, input, bEmoji, bMic, sendBtn, emojipick, attachmenu);
 
     buildEmojiPicker();
-    const input = $('msgInput');
 
     input.addEventListener('focus', () => {
       input.style.borderColor = 'var(--accent, #6c5ce7)';
@@ -110,8 +210,8 @@ App.components.inputbar = (() => {
     input.addEventListener('input', () => {
       autoResizeInput(input);
       const has = input.value.trim().length > 0;
-      $('sendBtn').style.display = has ? 'flex' : 'none';
-      $('bMic').style.display = has ? 'none' : 'flex';
+      sendBtn.style.display = has ? 'flex' : 'none';
+      bMic.style.display = has ? 'none' : 'flex';
       const n = Date.now();
       if (n - lastTypePing > 2200 && currentChat) {
         lastTypePing = n;
@@ -119,108 +219,125 @@ App.components.inputbar = (() => {
       }
     });
 
-    $('sendBtn').addEventListener('click', sendText);
-    $('bEmoji').addEventListener('click', e => {
+    sendBtn.addEventListener('click', sendText);
+    bEmoji.addEventListener('click', e => {
       e.stopPropagation();
-      $('attachmenu').classList.remove('open');
-      $('emojipick').classList.toggle('open');
+      attachmenu.classList.remove('open');
+      emojipick.classList.toggle('open');
     });
-    $('bAttach').addEventListener('click', e => {
+    bAttach.addEventListener('click', e => {
       e.stopPropagation();
-      $('emojipick').classList.remove('open');
-      $('attachmenu').classList.toggle('open');
+      emojipick.classList.remove('open');
+      attachmenu.classList.toggle('open');
     });
     document.addEventListener('click', e => {
       if (!e.target.closest('#emojipick') && !e.target.closest('#attachmenu')) {
-        $('emojipick') && $('emojipick').classList.remove('open');
-        $('attachmenu') && $('attachmenu').classList.remove('open');
+        emojipick.classList.remove('open');
+        attachmenu.classList.remove('open');
       }
     });
-    $('attachmenu').addEventListener('click', e => {
-      const a = e.target.closest('button') && e.target.closest('button').dataset.a;
+    attachmenu.addEventListener('click', e => {
+      const btn = e.target.closest('button');
+      const a = btn && btn.dataset.a;
       if (a) sendAttachment(a);
-      $('attachmenu').classList.remove('open');
+      attachmenu.classList.remove('open');
     });
-    $('bMic').addEventListener('click', toggleRecorder);
+    bMic.addEventListener('click', toggleRecorder);
     if (App.store.state.replyTo) showReplyBar(App.store.state.replyTo);
-  }
-
-  function waves() {
-    let h = '';
-    for (let i = 0; i < 24; i++)
-      h += '<i style="animation-delay:' + (i * 37 % 500) + 'ms"></i>';
-    return h;
   }
 
   function basePayload(kind) {
     const r = App.store.state.replyTo;
     const p = { kind: kind || 'text', text: '' };
-    if (r && r.mid) p.replyTo = { mid: r.mid, sender: r.sender, text: r.text };
-    return p;
-  }
-
-  function sendText() {
-    const input = $('msgInput');
-    const text = input.value.trim();
-    if (!text || !currentChat) return;
-    input.value = '';
-    input.style.height = '40px';
-    $('sendBtn').style.display = 'none';
-    $('bMic').style.display = 'flex';
-    const p = basePayload('text');
-    p.text = text;
-    deliver(p);
-  }
-
-  function sendSticker(emoji) {
-    if (!currentChat) return;
-    const p = basePayload('sticker');
-    p.text = emoji;
-    $('emojipick').classList.remove('open');
-    deliver(p);
-  }
-
-  function openPreviewModal(file, dataUrl) {
-    const en = isEn();
-    const back = $('modalback');
-    back.classList.add('open');
-    const isImg = file.type.startsWith('image/');
-    const isVid = file.type.startsWith('video/');
-
-    const previewHtml = isImg
-      ? '<img src="' + dataUrl + '" style="max-width:100%;max-height:240px;border-radius:12px;margin:0 auto 12px;display:block;object-fit:contain;">'
-      : isVid
-        ? '<video src="' + dataUrl + '" controls style="max-width:100%;max-height:220px;border-radius:12px;margin:0 auto 12px;display:block;"></video>'
-        : '<div style="padding:18px;background:rgba(128,128,128,.12);border-radius:12px;margin-bottom:12px;text-align:center;font-weight:600;">📎 ' + esc(file.name) + '</div>';
-
-    back.innerHTML =
-      '<div style="width:92%;max-width:400px;background:var(--panel,#161926);border:1px solid var(--border);border-radius:20px;padding:18px;color:var(--text,#fff);box-shadow:0 20px 50px rgba(0,0,0,.5);">' +
-        '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">' +
-          '<strong>' + (en ? 'Send attachment' : 'Предпросмотр отправки') + '</strong>' +
-          '<button type="button" class="iconbtn" id="pvClose">' + icon('close') + '</button>' +
-        '</div>' +
-        previewHtml +
-        '<input id="pvCaption" autocomplete="one-time-code" placeholder="' + (en ? 'Add a caption…' : 'Добавить подпись…') + '" style="width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:rgba(0,0,0,.15);color:inherit;margin-bottom:12px;font-size:16px;">' +
-'' +
-'' + (en ? 'Cancel' : 'Отмена') + '' +
-'' + (en ? 'Send' : 'Отправить') + '' +
-'' +
-'';
+if (r && r.mid) p.replyTo = { mid: r.mid, sender: r.sender, text: r.text };
+return p;
+}
+function sendText() {
+const input = $('msgInput');
+if (!input) return;
+const text = input.value.trim();
+if (!text || !currentChat) return;
+input.value = '';
+input.style.height = '40px';
+if ($('sendBtn')) $('sendBtn').style.display = 'none';
+if ($('bMic')) $('bMic').style.display = 'flex';
+const p = basePayload('text');
+p.text = text;
+deliver(p);
+}
+function sendSticker(emoji) {
+if (!currentChat) return;
+const p = basePayload('sticker');
+p.text = emoji;
+if ($('emojipick')) $('emojipick').classList.remove('open');
+deliver(p);
+}
+function openPreviewModal(file, dataUrl) {
+const en = isEn();
+const back = $('modalback');
+back.classList.add('open');
+back.innerHTML = '';
+const card = document.createElement('div');
+card.style.cssText = 'width:92%;max-width:400px;background:var(--panel,#161926);border:1px solid var(--border);border-radius:20px;padding:18px;color:var(--text,#fff);box-shadow:0 20px 50px rgba(0,0,0,.5);';
+const head = document.createElement('div');
+head.style.cssText = 'display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;';
+const title = document.createElement('strong');
+title.textContent = en ? 'Send attachment' : 'Предпросмотр отправки';
+const pvClose = document.createElement('button');
+pvClose.type = 'button';
+pvClose.className = 'iconbtn';
+pvClose.innerHTML = icon('close');
+head.append(title, pvClose);
+const isImg = file.type.startsWith('image/');
+const isVid = file.type.startsWith('video/');
+let previewEl;
+if (isImg) {
+previewEl = document.createElement('img');
+previewEl.src = dataUrl;
+previewEl.style.cssText = 'max-width:100%;max-height:240px;border-radius:12px;margin:0 auto 12px;display:block;object-fit:contain;';
+} else if (isVid) {
+previewEl = document.createElement('video');
+previewEl.src = dataUrl;
+previewEl.controls = true;
+previewEl.style.cssText = 'max-width:100%;max-height:220px;border-radius:12px;margin:0 auto 12px;display:block;';
+} else {
+previewEl = document.createElement('div');
+previewEl.style.cssText = 'padding:18px;background:rgba(128,128,128,.12);border-radius:12px;margin-bottom:12px;text-align:center;font-weight:600;';
+previewEl.textContent = '📎 ' + file.name;
+}
+const cap = document.createElement('input');
+cap.id = 'pvCaption';
+cap.setAttribute('autocomplete', 'one-time-code');
+cap.placeholder = en ? 'Add a caption…' : 'Добавить подпись…';
+cap.style.cssText = 'width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:rgba(0,0,0,.15);color:inherit;margin-bottom:12px;font-size:16px;';
+const footer = document.createElement('div');
+footer.style.cssText = 'display:flex;justify-content:flex-end;gap:8px;';
+const pvCancel = document.createElement('button');
+pvCancel.type = 'button';
+pvCancel.style.cssText = 'padding:9px 14px;border-radius:10px;border:1px solid var(--border);background:transparent;color:var(--grey);cursor:pointer;';
+pvCancel.textContent = en ? 'Cancel' : 'Отмена';
+const pvSend = document.createElement('button');
+pvSend.type = 'button';
+pvSend.style.cssText = 'padding:9px 18px;border-radius:10px;border:none;background:var(--accent,#7c4dff);color:#fff;font-weight:700;cursor:pointer;';
+pvSend.textContent = en ? 'Send' : 'Отправить';
+footer.append(pvCancel, pvSend);
+card.append(head, previewEl, cap, footer);
+back.appendChild(card);
 const closePv = () => { back.classList.remove('open'); back.innerHTML = ''; };
-$('pvClose').onclick = closePv;
-$('pvCancel').onclick = closePv;
+pvClose.onclick = closePv;
+pvCancel.onclick = closePv;
 back.onclick = e => { if (e.target === back) closePv(); };
 const doSend = () => {
 const msgKind = isImg ? 'image' : (isVid ? 'video' : 'file');
 const p = basePayload(msgKind);
 p.data = dataUrl;
-p.text = $('pvCaption').value.trim();
+p.text = cap.value.trim();
 if (msgKind === 'file') { p.fileName = file.name; p.fileSize = file.size; }
 closePv();
 deliver(p);
 };
-$('pvSend').onclick = doSend;
-$('pvCaption').addEventListener('keydown', e => { if (e.key === 'Enter') doSend(); });
+pvSend.onclick = doSend;
+cap.addEventListener('keydown', e => { if (e.key === 'Enter') doSend(); });
 }
 function sendAttachment(kind) {
 if (!currentChat) return;
