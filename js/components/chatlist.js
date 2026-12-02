@@ -232,7 +232,7 @@ App.components.chatlist = (() => {
       list.appendChild(App.utils.el('<div class="pin-sep">' + (en ? 'People' : 'Найденные люди') + '</div>'));
       globalUsers.forEach(u => {
         const uRow = document.createElement('div');
-uRow.className = 'chat';
+        uRow.className = 'chat';
 uRow.style.cssText = 'display:flex !important;flex-direction:row !important;align-items:center !important;gap:12px !important;padding:10px 12px !important;cursor:pointer !important;';
 uRow.innerHTML =
 avaHtml(u, 'a50') +
@@ -294,10 +294,10 @@ list.appendChild(rRow);
 if (!chats.length && (!q || (!globalUsers.length && !globalRooms.length))) {
 if (q) {
 const box = document.createElement('div');
-box.style.cssText = 'display:flex !important;flex-direction:column !important;align-items:center !important;justify-content:center !important;text-align:center !important;padding:52px 24px !important;width:100% !important;box-sizing:border-box !important;';
+box.style.cssText = 'display:flex !important;flex-direction:column !important;align-items:center !important;justify-content:center !important;text-align:center !important;padding:56px 24px !important;width:100% !important;box-sizing:border-box !important;gap:10px !important;';
 box.innerHTML =
 '' +
-'' +
+icon('search', 'lg') +
 '' +
 '' +
 (en ? 'Nothing found' : 'Ничего не найдено') +
@@ -310,8 +310,12 @@ list.appendChild(box);
 const box = document.createElement('div');
 box.style.cssText = 'display:flex !important;flex-direction:column !important;align-items:center !important;justify-content:center !important;text-align:center !important;padding:48px 22px !important;gap:10px !important;width:100% !important;box-sizing:border-box !important;';
 box.innerHTML =
-'' + icon('edit') + '' +
-'' + (en ? 'No chats yet' : 'Пока нет чатов') + '' +
+'' +
+icon('edit', 'lg') +
+'' +
+'' +
+(en ? 'No chats yet' : 'Пока нет чатов') +
+'' +
 '' +
 (en ? 'Search people by @username or phone above, or create a group/channel' : 'Найдите друзей по @username или телефону в поиске сверху либо создайте группу или канал') +
 '' +
