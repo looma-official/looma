@@ -1,4 +1,4 @@
-/* ================= components/chatlist.js — Native Row Layout for People Search + Clean Empty State ================= */
+/* ================= components/chatlist.js — Full Native Row Layout + Reference Empty Search ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -232,12 +232,14 @@ App.components.chatlist = (() => {
       list.appendChild(App.utils.el('<div class="pin-sep">' + (en ? 'People' : 'Найденные люди') + '</div>'));
       globalUsers.forEach(u => {
         const uRow = App.utils.el(
-          '<div class="chat">' +
-            avaHtml(u, 'a50') +
-            '<div class="info"><div class="top">' +
+          '<div class="chat" data-id="u_' + u.id + '">' +
+avaHtml(u, 'a50') +
+'' +
 '' + esc(u.name) + '' +
 '' +
+'' +
 '@' + esc(u.username) + '' +
+'' +
 '' +
 ''
 );
@@ -271,7 +273,9 @@ avaHtml(r, 'a50') +
 '' +
 '' + esc(r.name) + '' +
 '' +
+'' +
 '' + esc(sub) + '' +
+'' +
 '' +
 ''
 );
