@@ -1,4 +1,4 @@
-/* ================= components/infopanel.js — DOM-Built Telegram Info Drawer (Zero HTML Stripping) ================= */
+/* ================= components/infopanel.js — Crisp Add-Members Capsule + Smooth Drawer ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -32,6 +32,7 @@ App.components.infopanel = (() => {
       '.tg-ip-tile { background: var(--panel, #161926) !important; border: 1px solid var(--border, rgba(255,255,255,0.08)) !important; border-radius: 14px !important; padding: 11px 6px !important; display: flex !important; flex-direction: column !important; align-items: center !important; justify-content: center !important; gap: 5px !important; cursor: pointer !important; color: var(--accent, #6c5ce7) !important; }',
       '[data-theme="light"] .tg-ip-tile { background: #ffffff !important; border-color: #e2e8f0 !important; }',
       '.tg-ip-tile span { font-size: 12px !important; font-weight: 600 !important; color: var(--text, #fff) !important; }',
+      '[data-theme="light"] .tg-ip-tile span { color: #111827 !important; }',
       '.tg-ip-tile.danger { color: #ef4444 !important; }',
       '.tg-ip-tile.danger span { color: #ef4444 !important; }',
       '.tg-ip-card { background: var(--panel, #161926) !important; border: 1px solid var(--border, rgba(255,255,255,0.08)) !important; border-radius: 16px !important; padding: 12px 14px !important; display: flex !important; flex-direction: column !important; gap: 10px !important; }',
@@ -44,11 +45,11 @@ App.components.infopanel = (() => {
       '.tg-ip-tab.on { color: var(--accent, #6c5ce7) !important; }',
       '.tg-ip-tab.on::after { content: "" !important; position: absolute !important; left: 0 !important; right: 0 !important; bottom: -9px !important; height: 2.5px !important; border-radius: 2px !important; background: var(--accent, #6c5ce7) !important; }',
       '.tg-ip-search { width: 100% !important; box-sizing: border-box !important; padding: 8px 12px !important; border-radius: 10px !important; border: 1px solid var(--border, rgba(255,255,255,0.08)) !important; background: rgba(128,128,128,0.08) !important; color: var(--text, #fff) !important; font-size: 13.5px !important; outline: none !important; }',
-      '.tg-ip-action-link { display: flex !important; align-items: center !important; gap: 10px !important; padding: 6px 2px !important; background: none !important; border: none !important; color: var(--accent, #6c5ce7) !important; font-weight: 700 !important; font-size: 14px !important; cursor: pointer !important; text-align: left !important; }',
       '.tg-ip-mrow { display: flex !important; align-items: center !important; justify-content: space-between !important; gap: 10px !important; padding: 6px 2px !important; }',
       '.tg-ip-mleft { display: flex !important; align-items: center !important; gap: 10px !important; min-width: 0 !important; flex: 1 !important; }',
       '.tg-ip-mtexts { display: flex !important; flex-direction: column !important; gap: 1px !important; min-width: 0 !important; text-align: left !important; }',
       '.tg-ip-mname { font-size: 14px !important; font-weight: 700 !important; color: var(--text, #fff) !important; white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; }',
+      '[data-theme="light"] .tg-ip-mname { color: #111827 !important; }',
       '.tg-ip-mrole { font-weight: 500 !important; font-size: 12.5px !important; color: var(--grey, #8e95a5) !important; }',
       '.tg-ip-mstatus { font-size: 12px !important; color: var(--grey, #8e95a5) !important; }',
       '.tg-ip-mstatus.on { color: var(--accent, #6c5ce7) !important; }'
@@ -155,200 +156,213 @@ App.components.infopanel = (() => {
       body.append(errBox);
     }
   }
+  function renderBody(chat, info) {
+    const body = $('ipBody');
+    const headActs = $('ipHeaderActions');
+    if (!body) return;
+    body.innerHTML = '';
+    if (headActs) headActs.innerHTML = '';
+    const en = isEn();
+    const isDm = chat.type === 'dm';
+    const isChan = chat.type === 'channel';
+    const members = Array.isArray(info.members) ? info.members : [];
+    const media = Array.isArray(info.media) ? info.media : [];
+    const files = Array.isArray(info.files) ? info.files : [];
+    const allMsgs = App.store.getMessages(chat.id) || [];
+    const voices = allMsgs.filter(m => m.kind === 'voice');
+    const canManage = !isDm && !chat.id.startsWith('c_saved_') && !!info.isAdmin;
 
-function renderBody(chat, info) {
-const body = $('ipBody');
-const headActs = $('ipHeaderActions');
-if (!body) return;
-body.innerHTML = '';
-if (headActs) headActs.innerHTML = '';
-const en = isEn();
-const isDm = chat.type === 'dm';
-const isChan = chat.type === 'channel';
-const members = Array.isArray(info.members) ? info.members : [];
-const media = Array.isArray(info.media) ? info.media : [];
-const files = Array.isArray(info.files) ? info.files : [];
-const allMsgs = App.store.getMessages(chat.id) || [];
-const voices = allMsgs.filter(m => m.kind === 'voice');
-const canManage = !isDm && !chat.id.startsWith('c_saved_') && !!info.isAdmin;
-/* 1. ЛИЧНЫЙ ЧАТ (DM) */
-if (isDm) {
-const myId = App.me && App.me.id;
-const peer = members.find(m => m.id !== myId) || members[0] || {
-name: chat.name,
-username: (chat.subtitle || '').replace(/^@+/, '') || 'user',
-avatar: chat.avatar,
-color: chat.color,
-online: chat.online
-};
-const hero = mk('div', 'tg-ip-hero');
-const nEl = mk('div', 'tg-ip-name'); nEl.textContent = peer.name || chat.name;
-const sEl = mk('div', 'tg-ip-sub');
-sEl.textContent = peer.online ? (en ? 'online' : 'в сети') : (en ? 'last seen recently' : 'был(а) недавно');
-hero.append(makeAva(peer, 'a60'), nEl, sEl);
-const tiles = mk('div', 'tg-ip-tiles');
-tiles.append(
-makeTile('mute', chat.muted ? (en ? 'Unmute' : 'Вкл. звук') : (en ? 'Sound' : 'Звук'), false, async () => {
-await App.store.toggleMute(chat.id);
-App.components.chatlist.render(App.store.state.filter);
-App.utils.toast(chat.muted ? 'Звук выключен' : 'Звук включён');
-open(chat.id);
-}),
-makeTile('search', en ? 'Search' : 'Найти', false, () => {
-close();
-App.components.chatview.toggleSearch();
-}),
-makeTile('close', en ? 'Delete' : 'Удалить', true, async () => {
-if (!confirm(en ? 'Delete this chat for both users?' : 'Удалить личную переписку у себя и у собеседника?')) return;
-await App.api.deleteChat(chat.id, 'all');
-await App.store.loadChats();
-App.components.chatlist.render(App.store.state.filter);
-close();
-App.components.settings.close();
-})
-);
-const uCard = mk('div', 'tg-ip-card');
-const uRow = mk('div', 'tg-ip-info-row');
-const uLeft = mk('div');
-const uLbl = mk('div', 'tg-ip-info-lbl'); uLbl.textContent = en ? 'Username' : 'Имя пользователя';
-const uVal = mk('div', 'tg-ip-info-val'); uVal.textContent = '@' + (peer.username || 'user');
-uLeft.append(uLbl, uVal);
-const uCopy = mk('span', '', 'color:var(--grey);font-size:12px;');
-uCopy.textContent = en ? 'Copy' : 'Копировать';
-uRow.append(uLeft, uCopy);
-uRow.onclick = () => {
-try { navigator.clipboard.writeText('@' + peer.username); App.utils.toast('Скопировано: @' + peer.username); } catch (e) {}
-};
-uCard.append(uRow);
-const tabsCard = buildMediaTabsCard(chat, info, false, members, media, files, voices, en);
-body.append(hero, tiles, uCard, tabsCard);
-return;
-}
-/* 2. ГРУППА И КАНАЛ */
-if (canManage && headActs) {
-const edBtn = mk('button', 'iconbtn');
-edBtn.innerHTML = icon('edit');
-edBtn.onclick = () => { isEditing = !isEditing; renderBody(chat, info); };
-headActs.append(edBtn);
-}
-const rawChat = info.chat || chat;
-const curAva = nextAvatar !== undefined ? nextAvatar : rawChat.avatar;
-const adminsCount = members.filter(m => m.isOwner || m.isAdmin).length;
-const onlineCount = members.filter(m => m.online).length;
-if (!isEditing) {
-const hero = mk('div', 'tg-ip-hero');
-const nEl = mk('div', 'tg-ip-name'); nEl.textContent = rawChat.name;
-const sEl = mk('div', 'tg-ip-sub');
-sEl.textContent = isChan ? (members.length + ' подписч.') : (onlineCount + ' из ' + members.length + ' в сети');
-hero.append(makeAva({ name: rawChat.name, color: chat.color, avatar: curAva }, 'a60'), nEl, sEl);
-body.append(hero);
-} else {
-const edCard = mk('div', 'tg-ip-card');
-const avaRow = mk('div', '', 'display:flex;align-items:center;gap:12px;');
-const avaPick = makeAva({ name: rawChat.name, color: chat.color, avatar: curAva }, 'a60');
-avaPick.style.cursor = 'pointer';
-const avaFile = mk('input', '', 'display:none');
-avaFile.type = 'file'; avaFile.accept = 'image/*';
-avaPick.onclick = () => avaFile.click();
-avaFile.onchange = e => {
-const f = e.target.files && e.target.files[0];
-if (!f) return;
-compressAva(f, url => { nextAvatar = url; renderBody(chat, info); });
-};
-const hint = mk('div', '', 'font-size:12.5px;color:var(--grey);');
-hint.textContent = en ? 'Tap circle to change photo' : 'Нажмите на кружок, чтобы сменить фото';
-avaRow.append(avaPick, avaFile, hint);
-const inName = mk('input', 'tg-ip-search'); inName.value = rawChat.name || ''; inName.placeholder = en ? 'Name' : 'Название';
-const inBio = mk('input', 'tg-ip-search'); inBio.value = rawChat.bio || ''; inBio.placeholder = en ? 'Description' : 'Описание';
-const bRow = mk('div', '', 'display:flex;justify-content:flex-end;gap:8px;');
-const cBtn = mk('button', '', 'padding:8px 12px;border-radius:10px;border:1px solid var(--border);background:transparent;color:var(--grey);cursor:pointer;');
-cBtn.type = 'button'; cBtn.textContent = en ? 'Cancel' : 'Отмена';
-cBtn.onclick = () => { isEditing = false; nextAvatar = undefined; renderBody(chat, info); };
-const sBtn = mk('button', '', 'padding:8px 16px;border-radius:10px;border:none;background:var(--accent,#6c5ce7);color:#fff;font-weight:700;cursor:pointer;');
-sBtn.type = 'button'; sBtn.textContent = en ? 'Save' : 'Сохранить';
-sBtn.onclick = async () => {
-const patch = { name: inName.value.trim(), bio: inBio.value.trim() };
-if (nextAvatar !== undefined) patch.avatar = nextAvatar;
-await App.api.updateChat(chat.id, patch);
-await App.store.loadChats();
-App.components.chatlist.render(App.store.state.filter);
-App.components.chatview.open(chat.id);
-open(chat.id);
-App.utils.toast(en ? 'Saved' : 'Сохранено');
-};
-bRow.append(cBtn, sBtn);
-edCard.append(avaRow, inName, inBio, bRow);
-body.append(edCard);
-}
-const tiles = mk('div', 'tg-ip-tiles');
-tiles.append(
-makeTile('mute', en ? 'Sound' : 'Звук', false, async () => {
-await App.store.toggleMute(chat.id);
-App.components.chatlist.render(App.store.state.filter);
-App.utils.toast(chat.muted ? 'Звук выключен' : 'Звук включён');
-}),
-makeTile('search', en ? 'Search' : 'Найти', false, () => {
-close();
-App.components.chatview.toggleSearch();
-})
-);
-if (canManage) {
-tiles.append(makeTile('close', en ? 'Delete' : 'Удалить', true, async () => {
-if (!confirm(isChan ? 'Удалить этот канал навсегда?' : 'Удалить эту группу навсегда?')) return;
-await App.api.deleteChat(chat.id, 'all');
-await App.store.loadChats();
-App.components.chatlist.render(App.store.state.filter);
-close();
-App.components.settings.close();
-}));
-} else {
-tiles.append(makeTile('more', en ? 'More' : 'Ещё', false, () => {}));
-}
-body.append(tiles);
-if (rawChat.bio) {
-const bioCard = mk('div', 'tg-ip-card');
-const bLbl = mk('div', 'tg-ip-info-lbl'); bLbl.textContent = en ? 'Description' : 'Описание';
-const bVal = mk('div', '', 'font-size:13.5px;color:var(--text);line-height:1.4;'); bVal.textContent = rawChat.bio;
-bioCard.append(bLbl, bVal);
-body.append(bioCard);
-}
-if (!chat.id.startsWith('c_saved_')) {
-const admCard = mk('div', 'tg-ip-card', 'padding:11px 14px !important;');
-const admRow = mk('div', 'tg-ip-info-row', 'cursor:default;');
-const admL = mk('div', '', 'display:flex;align-items:center;gap:10px;');
-const admIco = mk('span', '', 'font-size:17px;'); admIco.textContent = '🛡️';
-const admTxt = mk('strong', '', 'font-size:14px;color:var(--text);'); admTxt.textContent = en ? 'Administrators' : 'Администраторы';
-admL.append(admIco, admTxt);
-const admCnt = mk('span', '', 'font-size:13.5px;font-weight:700;color:var(--grey);'); admCnt.textContent = String(adminsCount);
-admRow.append(admL, admCnt);
-admCard.append(admRow);
-body.append(admCard);
-}
-body.append(buildMediaTabsCard(chat, info, canManage, members, media, files, voices, en));
-}
-function buildMediaTabsCard(chat, info, canManage, members, media, files, voices, en) {
-const isChan = chat.type === 'channel';
-const isSaved = chat.id.startsWith('c_saved_');
-const card = mk('div', 'tg-ip-card');
-const tabsBar = mk('div', 'tg-ip-tabs');
-const tabDefs = [];
-if (chat.type !== 'dm' && !isSaved) {
-tabDefs.push({ id: 'members', label: isChan ? (en ? 'Subscribers' : 'Подписчики') : (en ? 'Members' : 'Участники') });
-}
-tabDefs.push(
-{ id: 'media', label: en ? 'Media' : 'Медиа' },
-{ id: 'files', label: en ? 'Files' : 'Файлы' },
-{ id: 'voice', label: en ? 'Voice' : 'Голосовые' }
-);
-tabDefs.forEach(td => {
-const b = mk('button', 'tg-ip-tab' + (activeTab === td.id ? ' on' : ''));
-b.type = 'button';
-b.textContent = td.label;
-b.onclick = () => { activeTab = td.id; renderBody(chat, info); };
-tabsBar.append(b);
-});
-card.append(tabsBar);
-const content = mk('div', '', 'display:flex;flex-direction:column;gap:8px;');
+    /* 1. ЛИЧНЫЙ ЧАТ (DM) */
+    if (isDm) {
+      const myId = App.me && App.me.id;
+      const peer = members.find(m => m.id !== myId) || members[0] || {
+        name: chat.name,
+        username: (chat.subtitle || '').replace(/^@+/, '') || 'user',
+        avatar: chat.avatar,
+        color: chat.color,
+        online: chat.online
+      };
+      const hero = mk('div', 'tg-ip-hero');
+      const nEl = mk('div', 'tg-ip-name'); nEl.textContent = peer.name || chat.name;
+      const sEl = mk('div', 'tg-ip-sub');
+      sEl.textContent = peer.online ? (en ? 'online' : 'в сети') : (en ? 'last seen recently' : 'был(а) недавно');
+      hero.append(makeAva(peer, 'a60'), nEl, sEl);
+
+      const tiles = mk('div', 'tg-ip-tiles');
+      tiles.append(
+        makeTile('mute', chat.muted ? (en ? 'Unmute' : 'Вкл. звук') : (en ? 'Sound' : 'Звук'), false, async () => {
+          await App.store.toggleMute(chat.id);
+          App.components.chatlist.render(App.store.state.filter);
+          App.utils.toast(chat.muted ? 'Звук выключен' : 'Звук включён');
+          open(chat.id);
+        }),
+        makeTile('search', en ? 'Search' : 'Найти', false, () => {
+          close();
+          App.components.chatview.toggleSearch();
+        }),
+        makeTile('close', en ? 'Delete' : 'Удалить', true, async () => {
+          if (!confirm(en ? 'Delete this chat for both users?' : 'Удалить личную переписку у себя и у собеседника?')) return;
+          await App.api.deleteChat(chat.id, 'all');
+          await App.store.loadChats();
+          App.components.chatlist.render(App.store.state.filter);
+          close();
+          App.components.settings.close();
+        })
+      );
+
+      const uCard = mk('div', 'tg-ip-card');
+      const uRow = mk('div', 'tg-ip-info-row');
+      const uLeft = mk('div');
+      const uLbl = mk('div', 'tg-ip-info-lbl'); uLbl.textContent = en ? 'Username' : 'Имя пользователя';
+      const uVal = mk('div', 'tg-ip-info-val'); uVal.textContent = '@' + (peer.username || 'user');
+      uLeft.append(uLbl, uVal);
+      const uCopy = mk('span', '', 'color:var(--grey);font-size:12px;');
+      uCopy.textContent = en ? 'Copy' : 'Копировать';
+      uRow.append(uLeft, uCopy);
+      uRow.onclick = () => {
+        try { navigator.clipboard.writeText('@' + peer.username); App.utils.toast('Скопировано: @' + peer.username); } catch (e) {}
+      };
+      uCard.append(uRow);
+
+      const tabsCard = buildMediaTabsCard(chat, info, false, members, media, files, voices, en);
+      body.append(hero, tiles, uCard, tabsCard);
+      return;
+    }
+
+    /* 2. ГРУППА И КАНАЛ */
+    if (canManage && headActs) {
+      const edBtn = mk('button', 'iconbtn');
+      edBtn.innerHTML = icon('edit');
+      edBtn.onclick = () => { isEditing = !isEditing; renderBody(chat, info); };
+      headActs.append(edBtn);
+    }
+
+    const rawChat = info.chat || chat;
+    const curAva = nextAvatar !== undefined ? nextAvatar : rawChat.avatar;
+    const adminsCount = members.filter(m => m.isOwner || m.isAdmin).length;
+    const onlineCount = members.filter(m => m.online).length;
+
+    if (!isEditing) {
+      const hero = mk('div', 'tg-ip-hero');
+      const nEl = mk('div', 'tg-ip-name'); nEl.textContent = rawChat.name;
+      const sEl = mk('div', 'tg-ip-sub');
+      sEl.textContent = isChan ? (members.length + ' подписч.') : (onlineCount + ' из ' + members.length + ' в сети');
+      hero.append(makeAva({ name: rawChat.name, color: chat.color, avatar: curAva }, 'a60'), nEl, sEl);
+      body.append(hero);
+    } else {
+      const edCard = mk('div', 'tg-ip-card');
+      const avaRow = mk('div', '', 'display:flex;align-items:center;gap:12px;');
+      const avaPick = makeAva({ name: rawChat.name, color: chat.color, avatar: curAva }, 'a60');
+      avaPick.style.cursor = 'pointer';
+      const avaFile = mk('input', '', 'display:none');
+      avaFile.type = 'file'; avaFile.accept = 'image/*';
+      avaPick.onclick = () => avaFile.click();
+      avaFile.onchange = e => {
+        const f = e.target.files && e.target.files[0];
+        if (!f) return;
+        compressAva(f, url => { nextAvatar = url; renderBody(chat, info); });
+      };
+      const hint = mk('div', '', 'font-size:12.5px;color:var(--grey);');
+      hint.textContent = en ? 'Tap circle to change photo' : 'Нажмите на кружок, чтобы сменить фото';
+      avaRow.append(avaPick, avaFile, hint);
+
+      const inName = mk('input', 'tg-ip-search'); inName.value = rawChat.name || ''; inName.placeholder = en ? 'Name' : 'Название';
+      const inBio = mk('input', 'tg-ip-search'); inBio.value = rawChat.bio || ''; inBio.placeholder = en ? 'Description' : 'Описание';
+      const bRow = mk('div', '', 'display:flex;justify-content:flex-end;gap:8px;');
+      const cBtn = mk('button', '', 'padding:8px 12px;border-radius:10px;border:1px solid var(--border);background:transparent;color:var(--grey);cursor:pointer;');
+      cBtn.type = 'button'; cBtn.textContent = en ? 'Cancel' : 'Отмена';
+      cBtn.onclick = () => { isEditing = false; nextAvatar = undefined; renderBody(chat, info); };
+      const sBtn = mk('button', '', 'padding:8px 16px;border-radius:10px;border:none;background:var(--accent,#6c5ce7);color:#fff;font-weight:700;cursor:pointer;');
+      sBtn.type = 'button'; sBtn.textContent = en ? 'Save' : 'Сохранить';
+      sBtn.onclick = async () => {
+        const patch = { name: inName.value.trim(), bio: inBio.value.trim() };
+        if (nextAvatar !== undefined) patch.avatar = nextAvatar;
+        await App.api.updateChat(chat.id, patch);
+        await App.store.loadChats();
+        App.components.chatlist.render(App.store.state.filter);
+        App.components.chatview.open(chat.id);
+        open(chat.id);
+        App.utils.toast(en ? 'Saved' : 'Сохранено');
+      };
+      bRow.append(cBtn, sBtn);
+      edCard.append(avaRow, inName, inBio, bRow);
+      body.append(edCard);
+    }
+
+    const tiles = mk('div', 'tg-ip-tiles');
+    tiles.append(
+      makeTile('mute', en ? 'Sound' : 'Звук', false, async () => {
+        await App.store.toggleMute(chat.id);
+        App.components.chatlist.render(App.store.state.filter);
+        App.utils.toast(chat.muted ? 'Звук выключен' : 'Звук включён');
+      }),
+      makeTile('search', en ? 'Search' : 'Найти', false, () => {
+        close();
+        App.components.chatview.toggleSearch();
+      })
+    );
+    if (canManage) {
+      tiles.append(makeTile('close', en ? 'Delete' : 'Удалить', true, async () => {
+        if (!confirm(isChan ? 'Удалить этот канал навсегда?' : 'Удалить эту группу навсегда?')) return;
+        await App.api.deleteChat(chat.id, 'all');
+        await App.store.loadChats();
+        App.components.chatlist.render(App.store.state.filter);
+        close();
+        App.components.settings.close();
+      }));
+    } else {
+      tiles.append(makeTile('more', en ? 'More' : 'Ещё', false, () => {}));
+    }
+    body.append(tiles);
+
+    if (rawChat.bio) {
+      const bioCard = mk('div', 'tg-ip-card');
+      const bLbl = mk('div', 'tg-ip-info-lbl'); bLbl.textContent = en ? 'Description' : 'Описание';
+      const bVal = mk('div', '', 'font-size:13.5px;color:var(--text);line-height:1.4;'); bVal.textContent = rawChat.bio;
+      bioCard.append(bLbl, bVal);
+      body.append(bioCard);
+    }
+
+    if (!chat.id.startsWith('c_saved_')) {
+      const admCard = mk('div', 'tg-ip-card', 'padding:11px 14px !important;');
+      const admRow = mk('div', 'tg-ip-info-row', 'cursor:default;');
+      const admL = mk('div', '', 'display:flex;align-items:center;gap:10px;');
+      const admIco = mk('span', '', 'font-size:17px;'); admIco.textContent = '🛡️';
+      const admTxt = mk('strong', '', 'font-size:14px;color:var(--text);'); admTxt.textContent = en ? 'Administrators' : 'Администраторы';
+      admL.append(admIco, admTxt);
+      const admCnt = mk('span', '', 'font-size:13.5px;font-weight:700;color:var(--grey);'); admCnt.textContent = String(adminsCount);
+      admRow.append(admL, admCnt);
+      admCard.append(admRow);
+      body.append(admCard);
+    }
+
+    body.append(buildMediaTabsCard(chat, info, canManage, members, media, files, voices, en));
+  }
+
+  function buildMediaTabsCard(chat, info, canManage, members, media, files, voices, en) {
+    const isChan = chat.type === 'channel';
+    const isSaved = chat.id.startsWith('c_saved_');
+    const card = mk('div', 'tg-ip-card');
+    const tabsBar = mk('div', 'tg-ip-tabs');
+    const tabDefs = [];
+    if (chat.type !== 'dm' && !isSaved) {
+      tabDefs.push({ id: 'members', label: isChan ? (en ? 'Subscribers' : 'Подписчики') : (en ? 'Members' : 'Участники') });
+    }
+    tabDefs.push(
+      { id: 'media', label: en ? 'Media' : 'Медиа' },
+      { id: 'files', label: en ? 'Files' : 'Файлы' },
+      { id: 'voice', label: en ? 'Voice' : 'Голосовые' }
+    );
+    tabDefs.forEach(td => {
+      const b = mk('button', 'tg-ip-tab' + (activeTab === td.id ? ' on' : ''));
+      b.type = 'button';
+      b.textContent = td.label;
+      b.onclick = () => { activeTab = td.id; renderBody(chat, info); };
+      tabsBar.append(b);
+    });
+    card.append(tabsBar);
+
+    const content = mk('div', '', 'display:flex;flex-direction:column;gap:8px;');
 if (activeTab === 'members' && chat.type !== 'dm' && !isSaved) {
 const sInp = mk('input', 'tg-ip-search');
 sInp.value = memberFilter;
@@ -359,10 +373,15 @@ renderBody(chat, info);
 };
 content.append(sInp);
 if (canManage) {
-const addBtn = mk('button', 'tg-ip-action-link');
+const addBtn = mk('button', '', 'display:flex;align-items:center;justify-content:space-between;width:100%;padding:10px 14px;border-radius:13px;border:1px solid rgba(124,77,255,0.32);background:linear-gradient(135deg,rgba(124,77,255,0.14),rgba(59,130,246,0.1));color:var(--text,#fff);font-weight:700;font-size:13.5px;cursor:pointer;box-sizing:border-box;transition:transform 0.16s ease,border-color 0.2s ease,background 0.2s ease;');
 addBtn.type = 'button';
-addBtn.textContent = '👤+ ' + (isChan ? (en ? 'Add subscribers' : 'Добавить подписчиков') : (en ? 'Add members' : 'Добавить участников'));
-const addBox = mk('div', '', 'display:none;flex-direction:column;gap:8px;padding-top:6px;border-top:1px solid var(--border);');
+addBtn.innerHTML =
+'' +
+'+' +
+'' + (isChan ? (en ? 'Add subscribers' : 'Добавить подписчиков') : (en ? 'Add members' : 'Добавить участников')) + '' +
+'' +
+'' + (en ? 'Invite' : 'Пригласить') + '';
+const addBox = mk('div', '', 'display:none;flex-direction:column;gap:8px;padding:10px;border-radius:13px;background:rgba(128,128,128,0.06);border:1px solid var(--border,rgba(255,255,255,0.08));');
 const addInp = mk('input', 'tg-ip-search');
 addInp.placeholder = en ? 'Enter @username or phone…' : 'Введите @username или телефон…';
 const addRes = mk('div', '', 'display:flex;flex-direction:column;gap:6px;');
@@ -383,20 +402,20 @@ const d = await App.api.userSearch(q);
 const candidates = (d.users || []).filter(u => !members.some(m => m.id === u.id));
 addRes.innerHTML = '';
 if (!candidates.length) {
-const empty = mk('div', '', 'font-size:12.5px;color:var(--grey);padding:4px;');
+const empty = mk('div', '', 'font-size:12.5px;color:var(--grey);padding:6px;text-align:center;');
 empty.textContent = en ? 'No users found' : 'Никого не найдено';
 addRes.append(empty);
 return;
 }
 candidates.forEach(u => {
-const row = mk('div', 'tg-ip-mrow');
+const row = mk('div', 'tg-ip-mrow', 'padding:7px 8px;border-radius:11px;background:rgba(128,128,128,0.07);border:1px solid rgba(255,255,255,0.06);');
 const left = mk('div', 'tg-ip-mleft');
 const txts = mk('div', 'tg-ip-mtexts');
 const nm = mk('div', 'tg-ip-mname'); nm.textContent = u.name;
 const un = mk('div', 'tg-ip-mstatus'); un.textContent = '@' + u.username;
 txts.append(nm, un);
 left.append(makeAva(u, 'a44'), txts);
-const plusBtn = mk('button', '', 'padding:7px 12px;border-radius:10px;border:none;background:var(--accent,#6c5ce7);color:#fff;font-weight:700;font-size:12.5px;cursor:pointer;flex-shrink:0;');
+const plusBtn = mk('button', '', 'padding:7px 13px;border-radius:10px;border:none;background:var(--accent,#6c5ce7);color:#fff;font-weight:700;font-size:12.5px;cursor:pointer;flex-shrink:0;box-shadow:0 4px 12px rgba(108,92,231,0.3);');
 plusBtn.type = 'button';
 plusBtn.textContent = en ? '+ Add' : '+ Добавить';
 plusBtn.onclick = async () => {
