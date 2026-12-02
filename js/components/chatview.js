@@ -1,4 +1,4 @@
-/* ================= components/chatview.js — Clean Syntax + Live Header Avatar Sync + Smooth Modals ================= */
+/* ================= components/chatview.js — Exact Avatar Sync + Vertical Forward Card + Smooth Modals ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -149,6 +149,13 @@ App.components.chatview = (() => {
     }
   }
 
+  function buildHeaderAvaStyle(chat) {
+    if (chat.avatar) {
+      return 'background-image:url(' + chat.avatar + ') !important;background-size:cover !important;background-position:center !important;color:transparent !important;';
+    }
+    return 'background:' + esc(chat.color || '#6c47ff') + ' !important;color:#fff !important;';
+  }
+
   function open(id) {
     const chat = App.store.getChat(id);
     if (!chat) return;
@@ -158,14 +165,12 @@ App.components.chatview = (() => {
     if (App.components.infopanel && App.components.infopanel.close) App.components.infopanel.close();
     searchState = null;
 
-    const avaStyle = chat.avatar
-      ? 'background-image:url(' + chat.avatar + ');background-size:cover;background-position:center;color:transparent;'
-      : 'background:' + esc(chat.color || '#6c5ce7') + ';';
+    const avaStyle = buildHeaderAvaStyle(chat);
 
     pane().innerHTML =
       '<div id="cheader">' +
         '<button class="iconbtn" id="mobBackBtn" title="Назад">' + icon('back') + '</button>' +
-        '<div class="avatar ' + (chat.grad || 'g2') + ' a44" data-info style="' + avaStyle + '">' + App.utils.initials(chat.name) + '</div>' +
+        '<div class="avatar a44" data-info style="' + avaStyle + '">' + App.utils.initials(chat.name) + '</div>' +
         '<div id="ctitle" data-info><div class="name">' + esc(chat.name) + '</div>' +
         '<div class="status" id="cstatus">' + esc(chat.status || chat.subtitle || '') + '</div></div>' +
         '<button type="button" class="iconbtn" id="hSearch" title="' + (en ? 'Search in chat' : 'Поиск в чате') + '">' + icon('search') + '</button>' +
@@ -204,15 +209,16 @@ App.components.chatview = (() => {
       $('hMore').addEventListener('click', e => {
         e.preventDefault();
         e.stopPropagation();
-        headerMenu(e, chat);
-      });
-    }
-    if ($('rsClose')) $('rsClose').addEventListener('click', () => App.components.inputbar.clearReply());
-
-    renderMessages(chat);
+headerMenu(e, chat);
+});
+}
+if ($('rsClose')) $('rsClose').addEventListener('click', () => App.components.inputbar.clearReply());
+renderMessages(chat);
 App.components.inputbar.mount($('inputbar'), chat);
 App.store.clearUnread(chat.id);
 chat.unread = 0;
+chat.unreadCount = 0;
+if (App.markChatReadLocal) App.markChatReadLocal(chat.id);
 App.components.chatlist.render(App.store.state.filter);
 startPoll(chat);
 App.store.loadMessages(chat.id).then(() => {
@@ -229,13 +235,14 @@ if (freshChat) {
 const hAva = document.querySelector('#cheader .avatar');
 if (hAva) {
 if (freshChat.avatar) {
-hAva.style.backgroundImage = 'url(' + freshChat.avatar + ')';
-hAva.style.backgroundSize = 'cover';
-hAva.style.backgroundPosition = 'center';
-hAva.style.color = 'transparent';
+hAva.style.setProperty('background-image', 'url(' + freshChat.avatar + ')', 'important');
+hAva.style.setProperty('background-size', 'cover', 'important');
+hAva.style.setProperty('background-position', 'center', 'important');
+hAva.style.setProperty('color', 'transparent', 'important');
 } else {
-hAva.style.backgroundImage = '';
-hAva.style.color = '#fff';
+hAva.style.removeProperty('background-image');
+hAva.style.setProperty('background', freshChat.color || '#6c47ff', 'important');
+hAva.style.setProperty('color', '#fff', 'important');
 }
 }
 const hName = document.querySelector('#ctitle .name');
@@ -270,6 +277,8 @@ changed = true;
 if (changed) {
 App.store.clearUnread(chat.id);
 chat.unread = 0;
+chat.unreadCount = 0;
+if (App.markChatReadLocal) App.markChatReadLocal(chat.id);
 App.components.chatlist.render(App.store.state.filter);
 }
 const ty = await App.api.getTyping(chat.id);
@@ -482,44 +491,43 @@ const isLight = document.documentElement.getAttribute('data-theme') === 'light';
 const bg = isLight ? '#ffffff' : '#161926';
 const fg = isLight ? '#111827' : '#f3f4f6';
 const brd = isLight ? 'rgba(0,0,0,0.1)' : 'rgba(255,255,255,0.09)';
-back.style.cssText = 'position:fixed !important;inset:0 !important;z-index:999998 !important;background:rgba(0,0,0,0.6) !important;backdrop-filter:blur(6px) !important;display:flex !important;align-items:center !important;justify-content:center !important;padding:16px !important;box-sizing:border-box !important;';
+back.innerHTML = '';
+back.style.cssText = 'position:fixed;inset:0;z-index:999998;background:rgba(0,0,0,0.62);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;';
 back.classList.add('open');
-const rowsHtml = App.store.sortedChats().map((c, idx) => {
-const avaStyle = c.avatar
-? 'background-image:url(' + c.avatar + ');background-size:cover;background-position:center;color:transparent;'
-: 'background:' + esc(c.color || '#6c5ce7') + ';color:#fff;';
-return (
-'' +
-'' + App.utils.initials(c.name) + '' +
-'' +
-'' + esc(c.name) + '' +
-(c.subtitle ? '' + esc(c.subtitle) + '' : '') +
-'' +
-''
-);
-}).join('');
-back.innerHTML =
-'' +
-'' +
-'' + (en ? 'Forward to…' : 'Переслать сообщение') + '' +
-'' + icon('close', 'sm') + '' +
-'' +
-'' +
-rowsHtml +
-'' +
-'';
+const card = document.createElement('div');
+card.style.cssText = 'width:100%;max-width:380px;max-height:76vh;background:' + bg + ';color:' + fg + ';border:1px solid ' + brd + ';border-radius:20px;box-shadow:0 24px 60px rgba(0,0,0,0.6);display:flex;flex-direction:column;overflow:hidden;';
+const head = document.createElement('div');
+head.style.cssText = 'display:flex;flex-direction:row;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid ' + brd + ';flex-shrink:0;';
+head.innerHTML = '' + (en ? 'Forward to…' : 'Переслать сообщение') + '';
+const closeBtn = document.createElement('button');
+closeBtn.type = 'button';
+closeBtn.style.cssText = 'width:32px;height:32px;border:none;border-radius:50%;background:rgba(128,128,128,0.16);color:inherit;display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;';
+closeBtn.innerHTML = icon('close', 'sm');
+head.appendChild(closeBtn);
+const list = document.createElement('div');
+list.style.cssText = 'display:flex;flex-direction:column;overflow-y:auto;padding:6px;gap:2px;';
 const closeModal = () => {
 back.classList.remove('open');
 back.style.cssText = '';
 back.innerHTML = '';
 };
-const closeBtn = document.getElementById('fwdCloseBtn');
-if (closeBtn) closeBtn.onclick = closeModal;
-back.querySelectorAll('.frow').forEach(row => {
-row.onmouseenter = () => { row.style.background = isLight ? 'rgba(0,0,0,0.04)' : 'rgba(255,255,255,0.06)'; };
+closeBtn.onclick = closeModal;
+App.store.sortedChats().forEach((c, idx) => {
+const row = document.createElement('div');
+row.style.cssText = 'display:flex;flex-direction:row;align-items:center;gap:12px;padding:10px 12px;border-radius:12px;cursor:pointer;border-top:' + (idx ? '1px solid ' + brd : 'none') + ';';
+const avaStyle = c.avatar
+? 'background-image:url(' + c.avatar + ');background-size:cover;background-position:center;color:transparent;'
+: 'background:' + esc(c.color || '#6c5ce7') + ';color:#fff;';
+row.innerHTML =
+'' + App.utils.initials(c.name) + '' +
+'' +
+'' + esc(c.name) + '' +
+(c.subtitle ? '' + esc(c.subtitle) + '' : '') +
+'';
+row.onmouseenter = () => { row.style.background = isLight ? 'rgba(0,0,0,0.05)' : 'rgba(255,255,255,0.07)'; };
 row.onmouseleave = () => { row.style.background = 'transparent'; };
-row.addEventListener('click', async () => {
-const to = App.store.getChat(row.dataset.id);
+row.onclick = async () => {
+const to = App.store.getChat(c.id);
 const payload = {
 kind: m.kind, text: m.text || '',
 forwardedFrom: (m.from === (App.me && App.me.username)) ? (App.me.name || 'Вы') : (m.sender || 'Пользователь')
@@ -537,8 +545,11 @@ App.components.chatlist.render(App.store.state.filter);
 } catch (err) {
 App.utils.toast(err.message);
 }
+};
+list.appendChild(row);
 });
-});
+card.append(head, list);
+back.appendChild(card);
 back.onclick = ev => { if (ev.target === back) closeModal(); };
 }
 function showTyping(on, realStatus) {
