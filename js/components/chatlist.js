@@ -195,51 +195,66 @@ App.components.chatlist = (() => {
     return [q, activeId, tab, chatPart, gPart].join('~');
   }
 
+  function buildTwoLineRow(item, subText, subColor) {
+    const row = document.createElement('div');
+    row.className = 'chat';
+    row.style.cssText = 'display:flex !important;flex-direction:row !important;align-items:center !important;gap:12px !important;padding:10px 12px !important;cursor:pointer !important;';
+    row.innerHTML = avaHtml(item, 'a50');
+
+    const info = document.createElement('div');
+    info.style.cssText = 'display:flex !important;flex-direction:column !important;justify-content:center !important;min-width:0 !important;flex:1 !important;gap:3px !important;';
+
+    const titleEl = document.createElement('div');
+    titleEl.style.cssText = 'display:block !important;font-weight:600 !important;font-size:14.5px !important;white-space:nowrap !important;overflow:hidden !important;text-overflow:ellipsis !important;';
+    titleEl.textContent = item.name;
+
+    const subEl = document.createElement('div');
+    subEl.style.cssText = 'display:block !important;font-size:12.5px !important;color:' + subColor + ' !important;white-space:nowrap !important;overflow:hidden !important;text-overflow:ellipsis !important;';
+    subEl.textContent = subText;
+
+    info.append(titleEl, subEl);
+    row.appendChild(info);
+    return row;
+  }
+
   function render(filter) {
     ensureSearchWired();
     App.store.state.filter = filter == null ? App.store.state.filter : filter;
     const raw = String(App.store.state.filter || '').trim();
     const q = raw.toLowerCase();
-    const cleanQ = q.replace(/^@+/, '');
-    const en = isEn();
-    const list = $('chatlist');
-    if (!list) return;
-
-    const allMy = App.store.sortedChats();
-    const chats = !q
-      ? allMy
-      : (q.startsWith('@') && !cleanQ)
-        ? []
-        : allMy.filter(c =>
-            c.name.toLowerCase().includes(cleanQ) ||
-            (c.subtitle || '').toLowerCase().includes(cleanQ) ||
-            App.store.getMessages(c.id).some(m => (m.text || '').toLowerCase().includes(cleanQ)));
-
-    const sig = buildSignature(q, chats);
-    if (sig === lastRenderSig && list.children.length > 0) return;
-    lastRenderSig = sig;
-
-    list.innerHTML = '';
-
-    const pinned = chats.filter(c => c.pinned), rest = chats.filter(c => !c.pinned);
-    if (pinned.length) {
-      list.appendChild(App.utils.el('<div class="pin-sep">' + (en ? 'Pinned' : 'Закреплённые') + '</div>'));
-      pinned.forEach(c => list.appendChild(mountRow(c)));
-    }
-    rest.forEach(c => list.appendChild(mountRow(c)));
-
-    if (q && globalUsers.length) {
-      list.appendChild(App.utils.el('<div class="pin-sep">' + (en ? 'People' : 'Найденные люди') + '</div>'));
-      globalUsers.forEach(u => {
-        const uRow = document.createElement('div');
-        uRow.className = 'chat';
-uRow.style.cssText = 'display:flex !important;flex-direction:row !important;align-items:center !important;gap:12px !important;padding:10px 12px !important;cursor:pointer !important;';
-uRow.innerHTML =
-avaHtml(u, 'a50') +
-'' +
-'' + esc(u.name) + '' +
-'@' + esc(u.username) + '' +
-'';
+const cleanQ = q.replace(/^@+/, '');
+const en = isEn();
+const list = $('chatlist');
+if (!list) return;
+const allMy = App.store.sortedChats();
+const chats = !q
+? allMy
+: (q.startsWith('@') && !cleanQ)
+? []
+: allMy.filter(c =>
+c.name.toLowerCase().includes(cleanQ) ||
+(c.subtitle || '').toLowerCase().includes(cleanQ) ||
+App.store.getMessages(c.id).some(m => (m.text || '').toLowerCase().includes(cleanQ)));
+const sig = buildSignature(q, chats);
+if (sig === lastRenderSig && list.children.length > 0) return;
+lastRenderSig = sig;
+list.innerHTML = '';
+const pinned = chats.filter(c => c.pinned), rest = chats.filter(c => !c.pinned);
+if (pinned.length) {
+const sep1 = document.createElement('div');
+sep1.className = 'pin-sep';
+sep1.textContent = en ? 'Pinned' : 'Закреплённые';
+list.appendChild(sep1);
+pinned.forEach(c => list.appendChild(mountRow(c)));
+}
+rest.forEach(c => list.appendChild(mountRow(c)));
+if (q && globalUsers.length) {
+const sepU = document.createElement('div');
+sepU.className = 'pin-sep';
+sepU.textContent = en ? 'People' : 'Найденные люди';
+list.appendChild(sepU);
+globalUsers.forEach(u => {
+const uRow = buildTwoLineRow(u, '@' + u.username, 'var(--accent,#8b5cf6)');
 uRow.addEventListener('click', async () => {
 try {
 const d = await App.api.createChat({ type: 'dm', username: u.username });
@@ -259,20 +274,15 @@ list.appendChild(uRow);
 });
 }
 if (q && globalRooms.length) {
-list.appendChild(App.utils.el('' + (en ? 'Channels & Groups' : 'Каналы и группы') + ''));
+const sepR = document.createElement('div');
+sepR.className = 'pin-sep';
+sepR.textContent = en ? 'Channels & Groups' : 'Каналы и группы';
+list.appendChild(sepR);
 globalRooms.forEach(r => {
 const sub = r.type === 'channel'
 ? (en ? 'Channel • Join' : 'Канал • Подписаться')
 : (en ? 'Group • Join' : 'Группа • Вступить');
-const rRow = document.createElement('div');
-rRow.className = 'chat';
-rRow.style.cssText = 'display:flex !important;flex-direction:row !important;align-items:center !important;gap:12px !important;padding:10px 12px !important;cursor:pointer !important;';
-rRow.innerHTML =
-avaHtml(r, 'a50') +
-'' +
-'' + esc(r.name) + '' +
-'' + esc(sub) + '' +
-'';
+const rRow = buildTwoLineRow(r, sub, 'var(--grey,#8e95a5)');
 rRow.addEventListener('click', async () => {
 try {
 const d = await App.api.joinChat(r.id);
@@ -292,40 +302,31 @@ list.appendChild(rRow);
 });
 }
 if (!chats.length && (!q || (!globalUsers.length && !globalRooms.length))) {
-if (q) {
 const box = document.createElement('div');
-box.style.cssText = 'display:flex !important;flex-direction:column !important;align-items:center !important;justify-content:center !important;text-align:center !important;padding:56px 24px !important;width:100% !important;box-sizing:border-box !important;gap:10px !important;';
-box.innerHTML =
-'' +
-icon('search', 'lg') +
-'' +
-'' +
-(en ? 'Nothing found' : 'Ничего не найдено') +
-'' +
-'' +
-(en ? 'Try changing your query (min 3 letters or 4 digits)' : 'Попробуйте изменить запрос (от 3 букв или 4 цифр)') +
-'';
-list.appendChild(box);
-} else {
-const box = document.createElement('div');
-box.style.cssText = 'display:flex !important;flex-direction:column !important;align-items:center !important;justify-content:center !important;text-align:center !important;padding:48px 22px !important;gap:10px !important;width:100% !important;box-sizing:border-box !important;';
-box.innerHTML =
-'' +
-icon('edit', 'lg') +
-'' +
-'' +
-(en ? 'No chats yet' : 'Пока нет чатов') +
-'' +
-'' +
-(en ? 'Search people by @username or phone above, or create a group/channel' : 'Найдите друзей по @username или телефону в поиске сверху либо создайте группу или канал') +
-'' +
-'' +
-(en ? '+ Create Group or Channel' : '+ Создать группу или канал') +
-'';
-list.appendChild(box);
-const btn = $('emptyCreateBtn');
-if (btn) btn.addEventListener('click', () => App.components.newchat.open());
+box.style.cssText = 'display:flex !important;flex-direction:column !important;align-items:center !important;justify-content:center !important;text-align:center !important;padding:56px 24px !important;width:100% !important;box-sizing:border-box !important;gap:12px !important;';
+const circle = document.createElement('div');
+circle.style.cssText = 'width:54px !important;height:54px !important;border-radius:50% !important;background:rgba(139,92,246,0.14) !important;color:var(--accent,#8b5cf6) !important;display:flex !important;align-items:center !important;justify-content:center !important;flex-shrink:0 !important;';
+circle.innerHTML = icon(q ? 'search' : 'edit', 'lg');
+const title = document.createElement('p');
+title.style.cssText = 'display:block !important;margin:0 !important;padding:0 !important;font-size:16px !important;font-weight:700 !important;line-height:1.3 !important;';
+title.textContent = q
+? (en ? 'Nothing found' : 'Ничего не найдено')
+: (en ? 'No chats yet' : 'Пока нет чатов');
+const desc = document.createElement('p');
+desc.style.cssText = 'display:block !important;margin:0 !important;padding:0 !important;font-size:13px !important;color:var(--grey,#8e95a5) !important;line-height:1.45 !important;max-width:255px !important;';
+desc.textContent = q
+? (en ? 'Try changing your query (min 3 letters or 4 digits)' : 'Попробуйте изменить запрос (от 3 букв или 4 цифр)')
+: (en ? 'Search people by @username or phone above, or create a group/channel' : 'Найдите друзей по @username или телефону в поиске сверху либо создайте группу или канал');
+box.append(circle, title, desc);
+if (!q) {
+const btn = document.createElement('button');
+btn.type = 'button';
+btn.style.cssText = 'margin-top:4px !important;padding:10px 18px !important;border:none !important;border-radius:12px !important;background:var(--accent,#7c4dff) !important;color:#fff !important;font-weight:700 !important;font-size:13.5px !important;cursor:pointer !important;';
+btn.textContent = en ? '+ Create Group or Channel' : '+ Создать группу или канал';
+btn.addEventListener('click', () => App.components.newchat.open());
+box.appendChild(btn);
 }
+list.appendChild(box);
 }
 }
 function mountRow(chat) {
