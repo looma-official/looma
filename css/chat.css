@@ -1,4 +1,4 @@
-/* ================= css/chat.css — Looma Clean Edge-to-Edge Chat + Photo Frame ================= */
+/* ================= css/chat.css — Looma Clean Edge-to-Edge Chat + Perfect Photo Frame ================= */
 @keyframes lmMsgPopIn {
   0% { opacity: 0; transform: translateY(10px) scale(0.97); }
   100% { opacity: 1; transform: translateY(0) scale(1); }
@@ -35,15 +35,15 @@
   color:var(--text);font-size:12px;font-weight:600;padding:5px 14px;border-radius:14px;margin:8px 0;border:1px solid var(--border)}
 
 /* Пузыри с обводкой и плавным появлением */
-.msg{max-width:65%;padding:9px 13px 7px;border-radius:16px;font-size:14.5px;line-height:1.45;
+.msg{max-width:65%;padding:9px 13px 7px;border-radius:18px;font-size:14.5px;line-height:1.45;
   position:relative;box-shadow:0 4px 14px rgba(0,0,0,.12);word-wrap:break-word;overflow-wrap:anywhere;
   animation:lmMsgPopIn 0.2s cubic-bezier(0.2,0.8,0.2,1) both;transition:outline-color 0.2s ease, transform 0.15s ease}
 
-.msg.in{background:#1b2030;color:#f3f4f6;align-self:flex-start;border-top-left-radius:4px;
+.msg.in{background:#1b2030;color:#f3f4f6;align-self:flex-start;border-top-left-radius:5px;
   border:1px solid rgba(255,255,255,.12)}
 [data-theme="light"] .msg.in{background:#ffffff;color:#111827;border:1px solid #cbd5e1}
 
-.msg.out{background:linear-gradient(135deg,#6c47ff,#4f46e5);color:#ffffff;align-self:flex-end;border-top-right-radius:4px;
+.msg.out{background:linear-gradient(135deg,#6c47ff,#4f46e5);color:#ffffff;align-self:flex-end;border-top-right-radius:5px;
   border:1px solid rgba(255,255,255,.22)}
 [data-theme="light"] .msg.out{background:linear-gradient(135deg,#6c47ff,#3b82f6);color:#ffffff;border:1px solid rgba(79,70,229,.35)}
 
@@ -65,27 +65,27 @@
 .ticks.sent{opacity:.8}
 .ticks.read{color:#00e5ff}
 
-/* ---------- Тонкая аккуратная рамка для фото и видео ---------- */
-.msg.mediacard{padding:3px;overflow:hidden;box-shadow:0 6px 20px rgba(0,0,0,.22)}
-.msg.mediacard .mediatop{padding:6px 10px 4px}
-.msg.mediacard .picwrap{position:relative;overflow:hidden;border-radius:13px;background:rgba(0,0,0,.18)}
-.msg.mediacard.in:not(.hashead) .picwrap{border-top-left-radius:2px}
-.msg.mediacard.out:not(.hashead) .picwrap{border-top-right-radius:2px}
+/* ---------- Идеальная рамка для фото и видео ---------- */
+.msg.mediacard{padding:5px !important;overflow:hidden !important;box-sizing:border-box !important;box-shadow:0 6px 20px rgba(0,0,0,.22)}
+.msg.mediacard .mediatop{padding:4px 8px 6px}
+.msg.mediacard .picwrap{display:block;position:relative;overflow:hidden;border-radius:13px;line-height:0;background:rgba(0,0,0,.2);box-sizing:border-box}
+.msg.mediacard.in:not(.hashead) .picwrap{border-top-left-radius:3px}
+.msg.mediacard.out:not(.hashead) .picwrap{border-top-right-radius:3px}
 .msg.mediacard.hascap .picwrap{border-bottom-left-radius:6px;border-bottom-right-radius:6px}
 
-.msg.mediacard .pic{display:block;max-width:320px;width:100%;max-height:360px;object-fit:cover;
-  border-radius:inherit;margin:0;cursor:zoom-in;transition:transform 0.2s ease, opacity 0.15s ease}
+.msg.mediacard .pic{display:block;max-width:310px;width:100%;max-height:350px;object-fit:cover;
+  border-radius:0 !important;margin:0 !important;cursor:zoom-in;transition:opacity 0.15s ease}
 .msg.mediacard .pic:hover{opacity:0.95}
 
 /* Плашка со временем прямо поверх нижнего правого угла фото */
-.msg.mediacard .meta.picmeta{position:absolute;right:9px;bottom:9px;margin:0;float:none;
-  background:rgba(12,15,26,.65);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+.msg.mediacard .meta.picmeta{position:absolute;right:11px;bottom:11px;margin:0;float:none;line-height:1.2;
+  background:rgba(12,15,26,.68);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
   color:#ffffff !important;opacity:1;padding:3px 8px;border-radius:11px;
-  border:1px solid rgba(255,255,255,.16);box-shadow:0 2px 8px rgba(0,0,0,.3);z-index:2}
+  border:1px solid rgba(255,255,255,.18);box-shadow:0 2px 8px rgba(0,0,0,.32);z-index:2}
 
 /* Подпись под фото внутри рамки */
-.msg.mediacard .piccap{padding:7px 10px 2px}
-.msg.mediacard.hascap .meta{margin:0 10px 4px 10px}
+.msg.mediacard .piccap{padding:7px 8px 2px;line-height:1.45}
+.msg.mediacard.hascap .meta{margin:0 8px 3px 8px}
 
 .msg .file{display:flex;align-items:center;gap:10px;background:rgba(0,0,0,.14);
   border-radius:10px;padding:10px 12px;margin-bottom:4px;min-width:220px;text-decoration:none;color:inherit;transition:background 0.15s ease}
@@ -115,5 +115,5 @@
 
 @media (max-width: 768px) {
   .msg{max-width:82%}
-  .msg.mediacard .pic{max-width:260px}
+  .msg.mediacard .pic{max-width:250px}
 }
