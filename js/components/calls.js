@@ -36,43 +36,15 @@ App.components.calls = (() => {
     return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
   }
 
-  function makeSvgEl(viewBox, size, elems) {
-    const ns = 'http://w3.org';
-    const svg = document.createElementNS(ns, 'svg');
-    svg.setAttribute('width', String(size));
-    svg.setAttribute('height', String(size));
-    svg.setAttribute('viewBox', viewBox);
-    svg.setAttribute('fill', 'none');
-    svg.setAttribute('stroke', 'currentColor');
-    svg.setAttribute('stroke-width', '2.5');
-    svg.setAttribute('stroke-linecap', 'round');
-    svg.setAttribute('stroke-linejoin', 'round');
-    elems.forEach(item => {
-      const el = document.createElementNS(ns, item.tag);
-      Object.keys(item.attrs).forEach(k => el.setAttribute(k, String(item.attrs[k])));
-      svg.appendChild(el);
-    });
-    return svg;
-  }
-
-  function endCallIcon() {
-    return makeSvgEl('0 0 24 24', 26, [
-      { tag: 'line', attrs: { x1: 18, y1: 6, x2: 6, y2: 18 } },
-      { tag: 'line', attrs: { x1: 6, y1: 6, x2: 18, y2: 18 } }
-    ]);
-  }
-
-  function acceptCallIcon() {
-    return makeSvgEl('0 0 24 24', 26, [
-      { tag: 'polyline', attrs: { points: '20 6 9 17 4 12' } }
-    ]);
-  }
-
-  function camCallIcon() {
-    return makeSvgEl('0 0 24 24', 22, [
-      { tag: 'polygon', attrs: { points: '23 7 16 12 23 17 23 7' } },
-      { tag: 'rect', attrs: { x: 1, y: 5, width: 15, height: 14, rx: 2, ry: 2 } }
-    ]);
+  function setBtnGlyph(btn, iconName, fallbackChar) {
+    const raw = (typeof icon === 'function') ? icon(iconName) : '';
+    if (raw && raw.includes('svg')) {
+      btn.innerHTML = raw;
+    } else {
+      btn.textContent = fallbackChar;
+      btn.style.fontSize = '24px';
+      btn.style.fontWeight = '700';
+    }
   }
 
   /* ---------- Сигнальный слой через PocketBase looma_kv ---------- */
@@ -180,9 +152,11 @@ App.components.calls = (() => {
       '#lmCallOverlay .c-name { font-size:24px;font-weight:800;margin-top:18px;text-align:center;z-index:2; }',
       '#lmCallOverlay .c-state { font-size:14.5px;color:#a5b4fc;margin-top:6px;font-weight:600;z-index:2; }',
       '#lmCallOverlay .c-controls { display:flex;align-items:center;justify-content:center;gap:20px;z-index:3; }',
-      '#lmCallOverlay .c-btn { width:62px;height:62px;border-radius:50%;border:none;display:flex;align-items:center;justify-content:center;cursor:pointer;color:#ffffff !important;transition:transform 0.15s ease, background 0.15s ease; }',
+      '#lmCallOverlay .c-btn { width:62px;height:62px;border-radius:50%;border:none;display:flex;align-items:center;justify-content:center;cursor:pointer;color:#ffffff !important;line-height:1;transition:transform 0.15s ease, background 0.15s ease; }',
+      '#lmCallOverlay .c-btn svg { width:26px !important;height:26px !important;stroke:#ffffff !important;color:#ffffff !important; }',
+      '#lmCallOverlay .c-btn.glass.on svg { stroke:#111827 !important;color:#111827 !important; }',
       '#lmCallOverlay .c-btn:hover { transform:scale(1.07); }',
-      '#lmCallOverlay .c-btn.glass { background:rgba(255,255,255,0.14);backdrop-filter:blur(10px); }',
+      '#lmCallOverlay .c-btn.glass { background:rgba(255,255,255,0.16);backdrop-filter:blur(10px); }',
       '#lmCallOverlay .c-btn.glass.on { background:#ffffff;color:#111827 !important; }',
       '#lmCallOverlay .c-btn.accept { background:#10b981;box-shadow:0 8px 24px rgba(16,185,129,0.45); }',
       '#lmCallOverlay .c-btn.decline { background:#ef4444;box-shadow:0 8px 24px rgba(239,68,68,0.45); }',
@@ -248,23 +222,26 @@ App.components.calls = (() => {
     controls.className = 'c-controls';
 
     if (opts.mode === 'incoming') {
-const btnDecline = document.createElement('button');
-btnDecline.type = 'button';
-btnDecline.className = 'c-btn decline';
-btnDecline.title = en ? 'Decline' : 'Отклонить';
-btnDecline.appendChild(endCallIcon());
-btnDecline.onclick = () => declineIncoming();
-const btnAccept = document.createElement('button');
-btnAccept.type = 'button';
-btnAccept.className = 'c-btn accept';
-btnAccept.title = en ? 'Accept' : 'Ответить';
-btnAccept.appendChild(acceptCallIcon());
-btnAccept.onclick = () => acceptIncoming();
-controls.append(btnDecline, btnAccept);
-} else {
-appendActiveControls(controls, opts.withVideo);
-}
-ov.append(remoteVid, remoteAud, localVid, topBlock, controls);
+      const btnDecline = document.createElement('button');
+      btnDecline.type = 'button';
+      btnDecline.className = 'c-btn decline';
+      btnDecline.title = en ? 'Decline' : 'Отклонить';
+      setBtnGlyph(btnDecline, 'close', '✕');
+      btnDecline.onclick = () => declineIncoming();
+
+      const btnAccept = document.createElement('button');
+      btnAccept.type = 'button';
+      btnAccept.className = 'c-btn accept';
+      btnAccept.title = en ? 'Accept' : 'Ответить';
+      setBtnGlyph(btnAccept, 'check', '✓');
+      btnAccept.onclick = () => acceptIncoming();
+
+      controls.append(btnDecline, btnAccept);
+    } else {
+      appendActiveControls(controls, opts.withVideo);
+    }
+
+    ov.append(remoteVid, remoteAud, localVid, topBlock, controls);
 document.body.appendChild(ov);
 }
 function appendActiveControls(controls, withVideo) {
@@ -274,7 +251,7 @@ const btnMute = document.createElement('button');
 btnMute.type = 'button';
 btnMute.className = 'c-btn glass' + (isMuted ? ' on' : '');
 btnMute.title = en ? 'Mute' : 'Микрофон';
-btnMute.innerHTML = icon('mic');
+setBtnGlyph(btnMute, 'mic', '🎤');
 btnMute.onclick = () => {
 isMuted = !isMuted;
 btnMute.classList.toggle('on', isMuted);
@@ -289,13 +266,14 @@ const btnCam = document.createElement('button');
 btnCam.type = 'button';
 btnCam.className = 'c-btn glass' + (isCamOff ? ' on' : '');
 btnCam.title = en ? 'Camera' : 'Камера';
-btnCam.appendChild(camCallIcon());
+setBtnGlyph(btnCam, 'image', '📷');
 btnCam.onclick = () => {
 isCamOff = !isCamOff;
 btnCam.classList.toggle('on', isCamOff);
 if (localStream) {
 localStream.getVideoTracks().forEach(t => { t.enabled = !isCamOff; });
 }
+App.utils.toast(isCamOff ? (en ? 'Camera off' : 'Камера выключена') : (en ? 'Camera on' : 'Камера включена'));
 };
 controls.appendChild(btnCam);
 }
@@ -303,7 +281,7 @@ const btnEnd = document.createElement('button');
 btnEnd.type = 'button';
 btnEnd.className = 'c-btn decline';
 btnEnd.title = en ? 'End call' : 'Завершить';
-btnEnd.appendChild(endCallIcon());
+setBtnGlyph(btnEnd, 'close', '✕');
 btnEnd.onclick = () => endCall(true);
 controls.appendChild(btnEnd);
 }
