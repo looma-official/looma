@@ -1,4 +1,4 @@
-/* ================= components/chatview.js — Exact Avatar Sync + Vertical Forward Card + Smooth Modals ================= */
+/* ================= components/chatview.js — Clean Syntax + Exact Avatar Sync + Multi-Select Forward ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -490,44 +490,122 @@ const en = isEn();
 const isLight = document.documentElement.getAttribute('data-theme') === 'light';
 const bg = isLight ? '#ffffff' : '#161926';
 const fg = isLight ? '#111827' : '#f3f4f6';
-const brd = isLight ? 'rgba(0,0,0,0.1)' : 'rgba(255,255,255,0.09)';
+const subFg = isLight ? '#6b7280' : '#8e95a5';
+const brd = isLight ? 'rgba(0,0,0,0.09)' : 'rgba(255,255,255,0.08)';
+const inpBg = isLight ? '#f1f5f9' : '#0f121c';
 back.innerHTML = '';
-back.style.cssText = 'position:fixed;inset:0;z-index:999998;background:rgba(0,0,0,0.62);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;';
+back.style.cssText = 'position:fixed !important;inset:0 !important;z-index:999998 !important;background:rgba(0,0,0,0.65) !important;backdrop-filter:blur(6px) !important;display:flex !important;align-items:center !important;justify-content:center !important;padding:14px !important;box-sizing:border-box !important;';
 back.classList.add('open');
+const selectedIds = new Set();
+let tab = 'all';
+let q = '';
 const card = document.createElement('div');
-card.style.cssText = 'width:100%;max-width:380px;max-height:76vh;background:' + bg + ';color:' + fg + ';border:1px solid ' + brd + ';border-radius:20px;box-shadow:0 24px 60px rgba(0,0,0,0.6);display:flex;flex-direction:column;overflow:hidden;';
-const head = document.createElement('div');
-head.style.cssText = 'display:flex;flex-direction:row;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid ' + brd + ';flex-shrink:0;';
-head.innerHTML = '' + (en ? 'Forward to…' : 'Переслать сообщение') + '';
+card.style.cssText = 'width:100% !important;max-width:390px !important;height:80vh !important;max-height:640px !important;background:' + bg + ' !important;color:' + fg + ' !important;border:1px solid ' + brd + ' !important;border-radius:20px !important;box-shadow:0 24px 60px rgba(0,0,0,0.65) !important;display:flex !important;flex-direction:column !important;overflow:hidden !important;';
+const topWrap = document.createElement('div');
+topWrap.style.cssText = 'display:flex !important;flex-direction:column !important;gap:10px !important;padding:14px 16px 0 !important;border-bottom:1px solid ' + brd + ' !important;flex-shrink:0 !important;';
+const headRow = document.createElement('div');
+headRow.style.cssText = 'display:flex !important;flex-direction:row !important;align-items:center !important;justify-content:space-between !important;';
+headRow.innerHTML = '' + (en ? 'Forward message' : 'Переслать сообщение') + '';
 const closeBtn = document.createElement('button');
 closeBtn.type = 'button';
-closeBtn.style.cssText = 'width:32px;height:32px;border:none;border-radius:50%;background:rgba(128,128,128,0.16);color:inherit;display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;';
+closeBtn.style.cssText = 'width:30px !important;height:30px !important;border:none !important;border-radius:50% !important;background:rgba(128,128,128,0.16) !important;color:inherit !important;display:flex !important;align-items:center !important;justify-content:center !important;cursor:pointer !important;';
 closeBtn.innerHTML = icon('close', 'sm');
-head.appendChild(closeBtn);
+headRow.appendChild(closeBtn);
+const searchBox = document.createElement('div');
+searchBox.style.cssText = 'position:relative !important;display:flex !important;align-items:center !important;';
+searchBox.innerHTML = '' + icon('search', 'sm') + '';
+const sInp = document.createElement('input');
+sInp.placeholder = en ? 'Search chat or channel' : 'Найти чат или канал';
+sInp.style.cssText = 'width:100% !important;padding:9px 12px 9px 34px !important;border-radius:11px !important;border:1px solid ' + brd + ' !important;background:' + inpBg + ' !important;color:' + fg + ' !important;font-size:13.5px !important;outline:none !important;box-sizing:border-box !important;';
+searchBox.appendChild(sInp);
+const tabsRow = document.createElement('div');
+tabsRow.style.cssText = 'display:flex !important;flex-direction:row !important;gap:18px !important;padding-top:2px !important;';
+const mkTab = (id, label) => {
+const t = document.createElement('button');
+t.type = 'button';
+t.textContent = label;
+t.style.cssText = 'background:none !important;border:none !important;padding:6px 2px 8px !important;font-size:13.5px !important;font-weight:700 !important;cursor:pointer !important;border-bottom:2.5px solid transparent !important;color:' + subFg + ' !important;';
+t.onclick = () => { tab = id; updateTabs(); renderList(); };
+return t;
+};
+const tAll = mkTab('all', en ? 'All' : 'Все');
+const tNew = mkTab('new', en ? 'Recent' : 'Новые');
+tabsRow.append(tAll, tNew);
+const updateTabs = () => {
+[tAll, tNew].forEach(b => {
+const active = (b === tAll && tab === 'all') || (b === tNew && tab === 'new');
+b.style.setProperty('color', active ? 'var(--accent, #8b5cf6)' : subFg, 'important');
+b.style.setProperty('border-bottom-color', active ? 'var(--accent, #8b5cf6)' : 'transparent', 'important');
+});
+};
+updateTabs();
+topWrap.append(headRow, searchBox, tabsRow);
 const list = document.createElement('div');
-list.style.cssText = 'display:flex;flex-direction:column;overflow-y:auto;padding:6px;gap:2px;';
+list.style.cssText = 'flex:1 !important;display:flex !important;flex-direction:column !important;overflow-y:auto !important;padding:6px 8px !important;gap:2px !important;';
+const footer = document.createElement('div');
+footer.style.cssText = 'display:none !important;padding:10px 14px !important;border-top:1px solid ' + brd + ' !important;background:' + bg + ' !important;flex-shrink:0 !important;';
+const sendBtn = document.createElement('button');
+sendBtn.type = 'button';
+sendBtn.style.cssText = 'width:100% !important;padding:11px !important;border:none !important;border-radius:12px !important;background:var(--accent, #6c5ce7) !important;color:#ffffff !important;font-weight:700 !important;font-size:14px !important;cursor:pointer !important;';
+footer.appendChild(sendBtn);
 const closeModal = () => {
 back.classList.remove('open');
 back.style.cssText = '';
 back.innerHTML = '';
 };
 closeBtn.onclick = closeModal;
-App.store.sortedChats().forEach((c, idx) => {
+const updateFooter = () => {
+if (selectedIds.size > 0) {
+footer.style.setProperty('display', 'block', 'important');
+sendBtn.textContent = (en ? 'Forward (' : 'Переслать (') + selectedIds.size + ')';
+} else {
+footer.style.setProperty('display', 'none', 'important');
+}
+};
+const renderList = () => {
+list.innerHTML = '';
+let items = App.store.sortedChats();
+if (tab === 'new') items = items.slice(0, 5);
+if (q) items = items.filter(c => (c.name || '').toLowerCase().includes(q) || (c.subtitle || '').toLowerCase().includes(q));
+items.forEach(c => {
+const isSel = selectedIds.has(c.id);
 const row = document.createElement('div');
-row.style.cssText = 'display:flex;flex-direction:row;align-items:center;gap:12px;padding:10px 12px;border-radius:12px;cursor:pointer;border-top:' + (idx ? '1px solid ' + brd : 'none') + ';';
+row.style.cssText = 'display:flex !important;flex-direction:row !important;align-items:center !important;gap:12px !important;padding:8px 10px !important;border-radius:12px !important;cursor:pointer !important;flex-shrink:0 !important;';
 const avaStyle = c.avatar
-? 'background-image:url(' + c.avatar + ');background-size:cover;background-position:center;color:transparent;'
-: 'background:' + esc(c.color || '#6c5ce7') + ';color:#fff;';
-row.innerHTML =
-'' + App.utils.initials(c.name) + '' +
+? 'background-image:url(' + c.avatar + ') !important;background-size:cover !important;background-position:center !important;color:transparent !important;'
+: 'background:' + esc(c.color || '#6c5ce7') + ' !important;color:#ffffff !important;';
+const checkCircle =
+'' +
+(isSel ? icon('check', 'sm') : '') +
+'';
+const avaCircle =
+'' +
+App.utils.initials(c.name) +
+'';
+const textCol =
 '' +
 '' + esc(c.name) + '' +
-(c.subtitle ? '' + esc(c.subtitle) + '' : '') +
+'' + esc(c.subtitle || (en ? 'last seen recently' : 'был(а) недавно')) + '' +
 '';
-row.onmouseenter = () => { row.style.background = isLight ? 'rgba(0,0,0,0.05)' : 'rgba(255,255,255,0.07)'; };
+row.innerHTML = checkCircle + avaCircle + textCol;
+row.onmouseenter = () => { row.style.background = isLight ? 'rgba(0,0,0,0.04)' : 'rgba(255,255,255,0.06)'; };
 row.onmouseleave = () => { row.style.background = 'transparent'; };
-row.onclick = async () => {
-const to = App.store.getChat(c.id);
+row.onclick = () => {
+if (selectedIds.has(c.id)) selectedIds.delete(c.id);
+else selectedIds.add(c.id);
+updateFooter();
+renderList();
+};
+list.appendChild(row);
+});
+};
+sInp.oninput = e => { q = e.target.value.trim().toLowerCase(); renderList(); };
+sendBtn.onclick = async () => {
+const targets = Array.from(selectedIds);
+closeModal();
+for (const cid of targets) {
+const to = App.store.getChat(cid);
+if (!to) continue;
 const payload = {
 kind: m.kind, text: m.text || '',
 forwardedFrom: (m.from === (App.me && App.me.username)) ? (App.me.name || 'Вы') : (m.sender || 'Пользователь')
@@ -536,26 +614,24 @@ if (m.data) payload.data = m.data;
 if (m.fileName) payload.fileName = m.fileName;
 if (m.fileSize != null) payload.fileSize = m.fileSize;
 if (m.duration != null) payload.duration = m.duration;
-closeModal();
 try {
 const saved = await App.store.sendMessage(to.id, payload);
-App.utils.toast((en ? 'Forwarded to ' : 'Переслано в ') + to.name);
 if (App.store.state.activeId === to.id) appendMessage(to, saved);
-App.components.chatlist.render(App.store.state.filter);
-} catch (err) {
-App.utils.toast(err.message);
+} catch (err) {}
 }
+App.components.chatlist.render(App.store.state.filter);
+App.utils.toast(en ? 'Forwarded' : 'Переслано');
 };
-list.appendChild(row);
-});
-card.append(head, list);
+renderList();
+card.append(topWrap, list, footer);
 back.appendChild(card);
 back.onclick = ev => { if (ev.target === back) closeModal(); };
 }
 function showTyping(on, realStatus) {
 const s = $('cstatus');
 if (!s) return;
-if (on) { s.textContent = isEn() ? 'typing...' : 'печатает...'; s.classList.add('typing'); }
+if (on) { s.textContent = isEn() ? 'typing...' : 'печатает...'; s.classList.add('typing
+'); }
 else { s.textContent = realStatus || ''; s.classList.remove('typing'); }
 }
 function toggleSearch() {
