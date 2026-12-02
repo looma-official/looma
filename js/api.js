@@ -1,4 +1,4 @@
-/* ================= js/api.js — Unbreakable Filter Core + Instant Sync + Error-Free Media Delete ================= */
+/* ================= js/api.js — Fast Cache + Instant Chat Load + Unbreakable Filter Core ================= */
 'use strict';
 window.App = window.App || {};
 
@@ -6,6 +6,7 @@ App.api = (() => {
   const PB_URL = 'https://' + '45.15.126.220.sslip.io';
   const COL_URL = PB_URL + '/api/collections/looma_kv/records';
   const KEY = 'tg_token';
+  const CHATS_CACHE_KEY = 'looma_chats_cache_v1';
   let token = null;
   try { token = localStorage.getItem(KEY); } catch (e) {}
 
@@ -74,7 +75,10 @@ App.api = (() => {
     token = t || null;
     try {
       if (token) localStorage.setItem(KEY, token);
-      else localStorage.removeItem(KEY);
+      else {
+        localStorage.removeItem(KEY);
+        localStorage.removeItem(CHATS_CACHE_KEY);
+      }
     } catch (e) {}
   }
 
@@ -148,19 +152,15 @@ App.api = (() => {
   }
 
   async function pullCore(force) {
-    if (!force && _cache && Date.now() - _cacheTs < 1800) return _cache;
+    if (!force && _cache && Date.now() - _cacheTs < 2200) return _cache;
     if (_inFlight) return _inFlight;
     const run = (async () => {
       try {
-        const fUsers = encodeURIComponent("(k~'user__' && k!~'chunk__')");
-        const fChats = encodeURIComponent("(k~'chat__' && k!~'chunk__')");
-        const [rUsers, rChats] = await Promise.all([
-          fetch(COL_URL + '?perPage=300&sort=-id&skipTotal=1&filter=' + fUsers + '&_t=' + Date.now()),
-          fetch(COL_URL + '?perPage=300&sort=-id&skipTotal=1&filter=' + fChats + '&_t=' + Date.now())
-        ]);
-        if (!rUsers.ok || !rChats.ok) throw new Error('Сервер отвечает кодом: ' + rUsers.status);
-        const [jUsers, jChats] = await Promise.all([rUsers.json(), rChats.json()]);
-        const rawItems = [...(jUsers.items || []), ...(jChats.items || [])];
+        const fBoth = encodeURIComponent("((k~'user__' || k~'chat__') && k!~'chunk__')");
+        const res = await fetch(COL_URL + '?perPage=500&sort=-id&skipTotal=1&fields=id,k,v,created&filter=' + fBoth + '&_t=' + Date.now());
+        if (!res.ok) throw new Error('Сервер отвечает кодом: ' + res.status);
+        const json = await res.json();
+        const rawItems = json.items || [];
 
         const map = {};
         rawItems.forEach(item => {
@@ -274,9 +274,9 @@ App.api = (() => {
   }
 
   function formatChatForUser(chat, me, users, msgs) {
-const meId = me.id;
-const uState = (chat.userState && chat.userState[meId]) || {};
-const lastMsg = msgs.length ? msgs.slice(-1).pop() : (chat.lastMsgPreview || null);
+    const meId = me.id;
+    const uState = (chat.userState && chat.userState[meId]) || {};
+    const lastMsg = msgs.length ? msgs.slice(-1).pop() : (chat.lastMsgPreview || null);
 const lastRead = uState.lastRead || 0;
 const unreadCount = msgs.length
 ? msgs.filter(m => m.senderId !== meId && (m._serverTs || m.ts || 0) > lastRead).length
@@ -326,243 +326,216 @@ unread: unreadCount,
 lastMessage: lastMsg ? Object.assign({}, lastMsg) : null
 });
 }
-    async function req(method, path, body) {
-    if (method === 'GET' && path.startsWith('/chats/') && path.includes('/messages')) {
-      const cleanPath = path.split('?').slice(0, 1).join('');
-      const chatId = cleanPath.split('/').slice(2, 3).join('');
-      const msgs = await fetchChatMessagesFast(chatId, token, App.me && App.me.username);
-      return { messages: msgs, now: Date.now() };
-    }
-
-    if (method === 'POST' && path.startsWith('/messages/') && path.endsWith('/delete')) {
-      const mid = path.split('/').slice(2, 3).join('');
-      const scope = (body && body.scope) || 'all';
-      if (!mid || mid.startsWith('temp_')) return { ok: true };
-      const filterStr = encodeURIComponent("(k~'msg__' && k!~'chunk__' && k~'" + mid + "')");
-      const res = await fetch(COL_URL + '?perPage=10&sort=-id&skipTotal=1&filter=' + filterStr + '&_t=' + Date.now());
-      if (res.ok) {
-        const json = await res.json();
-        const items = json.items || [];
-        const item = items.find(x => x.k && x.k.startsWith('msg__') && x.v && x.v.trim().startsWith('{'));
-        if (item && item.v) {
-          const data = JSON.parse(item.v);
-          if (scope === 'me') {
-            data.hiddenFor = Array.from(new Set([...(data.hiddenFor || []), token]));
-            delete data.data;
-            delete data._chunked;
-          } else {
-            data.deleted = true;
-            data.text = 'Сообщение удалено';
-            data.kind = 'text';
-            delete data.data;
-            delete data._chunked;
-          }
-          await fetch(COL_URL + '/' + item.id, {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ k: item.k, v: JSON.stringify(data) })
-          });
-        }
-      }
-      return { ok: true };
-    }
-
-    await pullCore(method !== 'GET');
-    const users = await getUsers();
-
-    if (method === 'POST' && path === '/auth/signup') {
-      const data = typeof body === 'object' ? body : {};
-      const name = String(data.name || '').trim();
-      const username = cleanUsername(data.username);
-      const rawPhone = String(data.phone || data.contact || '').trim();
-      const rawEmail = String(data.email || '').trim().toLowerCase();
-      const password = String(data.password || '').trim();
-      const avatar = data.avatar || null;
-
-      if (!name) throw new Error('Введите ваше имя');
-      if (!username || username.length < 3) throw new Error('Придумайте @username (от 3 символов)');
-      if (name.toLowerCase() === username) throw new Error('@username не должен совпадать с именем');
-      if (!rawPhone && !rawEmail) throw new Error('Укажите телефон и/или почту');
-      if (!password || password.length < 4) throw new Error('Пароль должен быть от 4 символов');
-
-      const email = rawEmail.includes('@') ? rawEmail : (rawPhone.includes('@') ? rawPhone.toLowerCase() : '');
-      const phone = !rawPhone.includes('@') ? normPhone(rawPhone) : '';
-
-      if (phone && phone.length < 10) throw new Error('Введите корректный номер телефона (+7...)');
-      if (users.some(u => u.username === username)) throw new Error('Этот @username уже занят');
-      if (email && users.some(u => u.email === email)) throw new Error('Эта почта уже зарегистрирована');
-      if (phone && users.some(u => u.phone === phone)) throw new Error('Этот номер телефона уже зарегистрирован');
-
-      const user = enrichUser({
-        id: 'u_' + Date.now() + '_' + Math.floor(Math.random() * 999),
-        username,
-        name,
-        email,
-        phone,
-        passwordHash: await sha256(password),
-        bio: '',
-        avatar,
-        lastSeen: Date.now()
-      });
-      await putDoc('user__' + user.id, user);
-      setToken(user.id);
-
-      const savedChat = {
-        id: 'c_saved_' + user.id,
-        type: 'group',
-        name: 'Избранное',
-        members: [user.id],
-        userState: { [user.id]: { pinned: true, muted: false, lastRead: Date.now() } }
-      };
-      await putDoc('chat__' + savedChat.id, savedChat);
-      return { token: user.id, user };
-    }
-
-    if (method === 'POST' && path === '/auth/login') {
-      const rawLogin = String(body.username || '').trim();
-      const password = String(body.password || '').trim();
-      const qLower = cleanUsername(rawLogin);
-      const qPhone = normPhone(rawLogin);
-      const passHash = await sha256(password);
-
-      const found = users.find(u =>
-        u.passwordHash === passHash && (
-          u.username === qLower ||
-          (u.email && u.email.toLowerCase() === qLower) ||
-          (u.phone && qPhone && u.phone === qPhone)
-        )
-      );
-
-      if (!found) throw new Error('Неверный логин (телефон/почта/@username) или пароль');
-      const user = enrichUser(found);
-      user.lastSeen = Date.now();
-      await putDoc('user__' + user.id, user);
-      setToken(user.id);
-
-      const allChats = await getChats();
-      if (!allChats.some(c => c.id === 'c_saved_' + user.id)) {
-        const savedChat = {
-          id: 'c_saved_' + user.id,
-          type: 'group',
-          name: 'Избранное',
-          members: [user.id],
-          userState: { [user.id]: { pinned: true, muted: false, lastRead: Date.now() } }
-        };
-        await putDoc('chat__' + savedChat.id, savedChat);
-      }
-      return { token: user.id, user };
-    }
-
-    const me = requireMe(users);
-    if (Date.now() - (me.lastSeen || 0) > 25000) {
-      me.lastSeen = Date.now();
-      putDoc('user__' + me.id, me).catch(() => {});
-    }
-
-    if (method === 'GET' && path === '/me') return { user: me, me };
-
-    if (method === 'POST' && path === '/me/delete') {
-      await delDoc('user__' + me.id);
-      await delDoc('chat__c_saved_' + me.id);
-      setToken(null);
-      return { ok: true };
-    }
-
-    if (method === 'POST' && path === '/me/update') {
-      const nextName = body.name ? String(body.name).trim() : me.name;
-      const cleanU = body.username ? cleanUsername(body.username) : me.username;
-      if (cleanU.length < 3) throw new Error('@username должен быть от 3 символов');
-      if (nextName.toLowerCase() === cleanU) throw new Error('@username не должен совпадать с именем');
-      if (users.some(u => u.id !== me.id && u.username === cleanU)) throw new Error('Этот @username уже занят другим пользователем');
-
-      if (body.email !== undefined) {
-        const nextEmail = String(body.email).trim().toLowerCase();
-        if (nextEmail && !nextEmail.includes('@')) throw new Error('Введите корректную почту (email)');
-        if (nextEmail && users.some(u => u.id !== me.id && u.email && u.email.toLowerCase() === nextEmail)) {
-          throw new Error('Эта почта уже привязана к другому аккаунту');
-        }
-        me.email = nextEmail;
-      }
-
-      me.name = nextName;
-      me.username = cleanU;
-      if (body.bio !== undefined) me.bio = String(body.bio).trim();
-      if (body.avatar !== undefined) me.avatar = body.avatar;
-      const updated = enrichUser(me);
-      await putDoc('user__' + updated.id, updated);
-      return { user: updated };
-    }
-
-    const allChats = await getChats();
-
-    if (method === 'GET' && path.startsWith('/users/search')) {
-      const rawQ = decodeURIComponent(path.split('q=').slice(1).join('q=')).trim();
-      const qLower = cleanUsername(rawQ);
-      const qPhone = normPhone(rawQ);
-      const qDigits = rawQ.split('').filter(ch => ch >= '0' && ch <= '9').join('');
-
-      const hasTextQuery = qLower.length >= 3;
-      const hasPhoneQuery = qDigits.length >= 4;
-
-      if (!hasTextQuery && !hasPhoneQuery) {
-        return { users: [], rooms: [] };
-      }
-
-      const list = users
-        .filter(u => u.id !== me.id && (
-          (hasTextQuery && (u.username.includes(qLower) || (u.name || '').toLowerCase().includes(qLower))) ||
-          (hasPhoneQuery && u.phone && (u.phone === qPhone || u.phone.includes(qDigits)))
-        ))
-        .map(u => ({
-          id: u.id,
-          username: u.username,
-          name: u.name,
-          avatar: u.avatar || null,
-          initials: u.initials,
-          color: u.color,
-          online: Date.now() - (u.lastSeen || 0) < 45000
-        }));
-
-      const publicRooms = !hasTextQuery ? [] : allChats
-        .filter(c => !c.id.startsWith('c_saved_') && (c.type === 'channel' || c.type === 'group') && !(c.members || []).includes(me.id) &&
-          (c.name || '').toLowerCase().includes(qLower))
-        .map(c => ({
-          id: c.id,
-          type: c.type,
-          name: c.name,
-          avatar: c.avatar || null,
-          initials: (c.name || 'C').slice(0, 2).toUpperCase(),
-          color: getColor(c.id),
-          membersCount: (c.members || []).length
-        }));
-
-      return { users: list, rooms: publicRooms };
-    }
-
-    if (method === 'GET' && path === '/chats') {
-      await pullCore(true);
-      const freshChats = await getChats();
-      const freshUsers = await getUsers();
-      const myChats = freshChats.filter(c => (c.members || []).includes(me.id) && !(c.deletedFor && c.deletedFor.includes(me.id)));
-      const formatted = myChats.map(c => formatChatForUser(c, me, freshUsers, []));
-      formatted.sort((a, b) => {
-        if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
-        const ta = a.lastMessage ? (a.lastMessage._serverTs || a.lastMessage.ts) : 0;
-        const tb = b.lastMessage ? (b.lastMessage._serverTs || b.lastMessage.ts) : 0;
-        return tb - ta;
-      });
-      return { chats: formatted };
-    }
-
-    if (method === 'POST' && path === '/chats') {
-      if (body.type === 'join' && body.chatId) {
-        const room = allChats.find(c => c.id === body.chatId);
-        if (!room) throw new Error('Канал или группа не найдены');
-        if (!room.members.includes(me.id)) {
-          room.members.push(me.id);
-          await putDoc('chat__' + room.id, room);
-        }
-        return { chat: formatChatForUser(room, me, users, []) };
+async function req(method, path, body) {
+if (method === 'GET' && path.startsWith('/chats/') && path.includes('/messages')) {
+const cleanPath = path.split('?').slice(0, 1).join('');
+const chatId = cleanPath.split('/').slice(2, 3).join('');
+const msgs = await fetchChatMessagesFast(chatId, token, App.me && App.me.username);
+return { messages: msgs, now: Date.now() };
+}
+if (method === 'POST' && path.startsWith('/messages/') && path.endsWith('/delete')) {
+const mid = path.split('/').slice(2, 3).join('');
+const scope = (body && body.scope) || 'all';
+if (!mid || mid.startsWith('temp_')) return { ok: true };
+const filterStr = encodeURIComponent("(k~'msg__' && k!~'chunk__' && k~'" + mid + "')");
+const res = await fetch(COL_URL + '?perPage=10&sort=-id&skipTotal=1&filter=' + filterStr + '&t=' + Date.now());
+if (res.ok) {
+const json = await res.json();
+const items = json.items || [];
+const item = items.find(x => x.k && x.k.startsWith('msg_') && x.v && x.v.trim().startsWith('{'));
+if (item && item.v) {
+const data = JSON.parse(item.v);
+if (scope === 'me') {
+data.hiddenFor = Array.from(new Set([...(data.hiddenFor || []), token]));
+delete data.data;
+delete data._chunked;
+} else {
+data.deleted = true;
+data.text = 'Сообщение удалено';
+data.kind = 'text';
+delete data.data;
+delete data._chunked;
+}
+await fetch(COL_URL + '/' + item.id, {
+method: 'PATCH',
+headers: { 'Content-Type': 'application/json' },
+body: JSON.stringify({ k: item.k, v: JSON.stringify(data) })
+});
+}
+}
+return { ok: true };
+}
+await pullCore(method !== 'GET');
+const users = await getUsers();
+if (method === 'POST' && path === '/auth/signup') {
+const data = typeof body === 'object' ? body : {};
+const name = String(data.name || '').trim();
+const username = cleanUsername(data.username);
+const rawPhone = String(data.phone || data.contact || '').trim();
+const rawEmail = String(data.email || '').trim().toLowerCase();
+const password = String(data.password || '').trim();
+const avatar = data.avatar || null;
+if (!name) throw new Error('Введите ваше имя');
+if (!username || username.length < 3) throw new Error('Придумайте @username (от 3 символов)');
+if (name.toLowerCase() === username) throw new Error('@username не должен совпадать с именем');
+if (!rawPhone && !rawEmail) throw new Error('Укажите телефон и/или почту');
+if (!password || password.length < 4) throw new Error('Пароль должен быть от 4 символов');
+const email = rawEmail.includes('@') ? rawEmail : (rawPhone.includes('@') ? rawPhone.toLowerCase() : '');
+const phone = !rawPhone.includes('@') ? normPhone(rawPhone) : '';
+if (phone && phone.length < 10) throw new Error('Введите корректный номер телефона (+7...)');
+if (users.some(u => u.username === username)) throw new Error('Этот @username уже занят');
+if (email && users.some(u => u.email === email)) throw new Error('Эта почта уже зарегистрирована');
+if (phone && users.some(u => u.phone === phone)) throw new Error('Этот номер телефона уже зарегистрирован');
+const user = enrichUser({
+id: 'u_' + Date.now() + '_' + Math.floor(Math.random() * 999),
+username,
+name,
+email,
+phone,
+passwordHash: await sha256(password),
+bio: '',
+avatar,
+lastSeen: Date.now()
+});
+await putDoc('user__' + user.id, user);
+setToken(user.id);
+const savedChat = {
+id: 'c_saved_' + user.id,
+type: 'group',
+name: 'Избранное',
+members: [user.id],
+userState: { [user.id]: { pinned: true, muted: false, lastRead: Date.now() } }
+};
+await putDoc('chat__' + savedChat.id, savedChat);
+return { token: user.id, user };
+}
+if (method === 'POST' && path === '/auth/login') {
+const rawLogin = String(body.username || '').trim();
+const password = String(body.password || '').trim();
+const qLower = cleanUsername(rawLogin);
+const qPhone = normPhone(rawLogin);
+const passHash = await sha256(password);
+const found = users.find(u =>
+u.passwordHash === passHash && (
+u.username === qLower ||
+(u.email && u.email.toLowerCase() === qLower) ||
+(u.phone && qPhone && u.phone === qPhone)
+)
+);
+if (!found) throw new Error('Неверный логин (телефон/почта/@username) или пароль');
+const user = enrichUser(found);
+user.lastSeen = Date.now();
+await putDoc('user__' + user.id, user);
+setToken(user.id);
+const allChats = await getChats();
+if (!allChats.some(c => c.id === 'c_saved_' + user.id)) {
+const savedChat = {
+id: 'c_saved_' + user.id,
+type: 'group',
+name: 'Избранное',
+members: [user.id],
+userState: { [user.id]: { pinned: true, muted: false, lastRead: Date.now() } }
+};
+await putDoc('chat__' + savedChat.id, savedChat);
+}
+return { token: user.id, user };
+}
+const me = requireMe(users);
+if (Date.now() - (me.lastSeen || 0) > 25000) {
+me.lastSeen = Date.now();
+putDoc('user__' + me.id, me).catch(() => {});
+}
+if (method === 'GET' && path === '/me') return { user: me, me };
+if (method === 'POST' && path === '/me/delete') {
+await delDoc('user__' + me.id);
+await delDoc('chat__c_saved_' + me.id);
+setToken(null);
+return { ok: true };
+}
+if (method === 'POST' && path === '/me/update') {
+const nextName = body.name ? String(body.name).trim() : me.name;
+const cleanU = body.username ? cleanUsername(body.username) : me.username;
+if (cleanU.length < 3) throw new Error('@username должен быть от 3 символов');
+if (nextName.toLowerCase() === cleanU) throw new Error('@username не должен совпадать с именем');
+if (users.some(u => u.id !== me.id && u.username === cleanU)) throw new Error('Этот @username уже занят другим пользователем');
+if (body.email !== undefined) {
+const nextEmail = String(body.email).trim().toLowerCase();
+if (nextEmail && !nextEmail.includes('@')) throw new Error('Введите корректную почту (email)');
+if (nextEmail && users.some(u => u.id !== me.id && u.email && u.email.toLowerCase() === nextEmail)) {
+throw new Error('Эта почта уже привязана к другому аккаунту');
+}
+me.email = nextEmail;
+}
+me.name = nextName;
+me.username = cleanU;
+if (body.bio !== undefined) me.bio = String(body.bio).trim();
+if (body.avatar !== undefined) me.avatar = body.avatar;
+const updated = enrichUser(me);
+await putDoc('user__' + updated.id, updated);
+return { user: updated };
+}
+const allChats = await getChats();
+if (method === 'GET' && path.startsWith('/users/search')) {
+const rawQ = decodeURIComponent(path.split('q=').slice(1).join('q=')).trim();
+const qLower = cleanUsername(rawQ);
+const qPhone = normPhone(rawQ);
+const qDigits = rawQ.split('').filter(ch => ch >= '0' && ch <= '9').join('');
+const hasTextQuery = qLower.length >= 3;
+const hasPhoneQuery = qDigits.length >= 4;
+if (!hasTextQuery && !hasPhoneQuery) {
+return { users: [], rooms: [] };
+}
+const list = users
+.filter(u => u.id !== me.id && (
+(hasTextQuery && (u.username.includes(qLower) || (u.name || '').toLowerCase().includes(qLower))) ||
+(hasPhoneQuery && u.phone && (u.phone === qPhone || u.phone.includes(qDigits)))
+))
+.map(u => ({
+id: u.id,
+username: u.username,
+name: u.name,
+avatar: u.avatar || null,
+initials: u.initials,
+color: u.color,
+online: Date.now() - (u.lastSeen || 0) < 45000
+}));
+const publicRooms = !hasTextQuery ? [] : allChats
+.filter(c => !c.id.startsWith('c_saved_') && (c.type === 'channel' || c.type === 'group') && !(c.members || []).includes(me.id) &&
+(c.name || '').toLowerCase().includes(qLower))
+.map(c => ({
+id: c.id,
+type: c.type,
+name: c.name,
+avatar: c.avatar || null,
+initials: (c.name || 'C').slice(0, 2).toUpperCase(),
+color: getColor(c.id),
+membersCount: (c.members || []).length
+}));
+return { users: list, rooms: publicRooms };
+}
+if (method === 'GET' && path === '/chats') {
+const myChats = allChats.filter(c => (c.members || []).includes(me.id) && !(c.deletedFor && c.deletedFor.includes(me.id)));
+const formatted = myChats.map(c => formatChatForUser(c, me, users, []));
+formatted.sort((a, b) => {
+if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+const ta = a.lastMessage ? (a.lastMessage._serverTs || a.lastMessage.ts) : 0;
+const tb = b.lastMessage ? (b.lastMessage.serverTs || b.lastMessage.ts) : 0;
+return tb - ta;
+});
+try {
+localStorage.setItem(CHATS_CACHE_KEY + '' + me.id, JSON.stringify(formatted));
+} catch (e) {}
+return { chats: formatted };
+}
+if (method === 'POST' && path === '/chats') {
+if (body.type === 'join' && body.chatId) {
+const room = allChats.find(c => c.id === body.chatId);
+if (!room) throw new Error('Канал или группа не найдены');
+if (!room.members.includes(me.id)) {
+room.members.push(me.id);
+await putDoc('chat__' + room.id, room);
+}
+return { chat: formatChatForUser(room, me, users, []) };
 }
 if (body.type === 'dm') {
 const target = users.find(u => u.username === cleanUsername(body.username) || u.id === body.userId);
@@ -574,7 +547,7 @@ await putDoc('chat__' + existing.id, existing);
 return { chat: formatChatForUser(existing, me, users, []) };
 }
 const dm = {
-id: 'c_dm_' + [me.id, target.id].sort().join('_'),
+id: 'c_dm_' + [me.id, target.id].sort().join(''),
 type: 'dm',
 name: '',
 members: [me.id, target.id],
@@ -592,7 +565,7 @@ const picked = (body.memberUsernames || [])
 .map(u => u.id);
 const members = Array.from(new Set([me.id, ...picked]));
 const grp = {
-id: (isChan ? 'c_chn_' : 'c_grp_') + Date.now(),
+id: (isChan ? 'c_chn' : 'c_grp_') + Date.now(),
 type: isChan ? 'channel' : 'group',
 name: gName,
 bio: String(body.bio || '').trim(),
@@ -756,6 +729,13 @@ return {};
 return {
 get token() { return token; },
 setToken,
+getCachedChats: () => {
+try {
+if (!token) return [];
+const raw = localStorage.getItem(CHATS_CACHE_KEY + '_' + token);
+return raw ? JSON.parse(raw).map(normChat) : [];
+} catch (e) { return []; }
+},
 signup: (payload) => req('POST', '/auth/signup', payload),
 login: (username, password) => req('POST', '/auth/login', { username, password }),
 me: () => req('GET', '/me'),
