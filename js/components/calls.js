@@ -38,22 +38,33 @@ App.components.calls = (() => {
 
   function createSvg(size, strokeW, nodes) {
     const ns = 'http://w3.org';
+    const px = (size || 20) + 'px';
     const svg = document.createElementNS(ns, 'svg');
-    svg.setAttribute('width', String(size));
-    svg.setAttribute('height', String(size));
+    svg.setAttribute('width', String(size || 20));
+    svg.setAttribute('height', String(size || 20));
     svg.setAttribute('viewBox', '0 0 24 24');
     svg.setAttribute('fill', 'none');
     svg.setAttribute('stroke', 'currentColor');
-    svg.setAttribute('stroke-width', String(strokeW));
+    svg.setAttribute('stroke-width', String(strokeW || 2));
     svg.setAttribute('stroke-linecap', 'round');
     svg.setAttribute('stroke-linejoin', 'round');
+    svg.style.width = px;
+    svg.style.height = px;
+    svg.style.minWidth = px;
+    svg.style.minHeight = px;
     svg.style.display = 'block';
     svg.style.flexShrink = '0';
-    nodes.forEach(([tag, attrs]) => {
+    svg.style.pointerEvents = 'none';
+    for (let i = 0; i < nodes.length; i++) {
+      const tag = nodes[i][0];
+      const attrs = nodes[i][1];
       const el = document.createElementNS(ns, tag);
-      Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, String(v)));
+      const keys = Object.keys(attrs);
+      for (let j = 0; j < keys.length; j++) {
+        el.setAttribute(keys[j], String(attrs[keys[j]]));
+      }
       svg.appendChild(el);
-    });
+    }
     return svg;
   }
 
@@ -123,6 +134,7 @@ App.components.calls = (() => {
     btnAudio.id = 'hAudioCall';
     btnAudio.dataset.chatId = chat.id;
     btnAudio.title = en ? 'Voice call' : 'Аудиозвонок';
+    btnAudio.style.cssText = 'width:36px;height:36px;min-width:36px;display:flex;align-items:center;justify-content:center;flex-shrink:0;cursor:pointer;';
     btnAudio.appendChild(buildPhoneSvg(20));
     btnAudio.onclick = e => {
       e.stopPropagation();
@@ -135,6 +147,7 @@ App.components.calls = (() => {
     btnVideo.id = 'hVideoCall';
     btnVideo.dataset.chatId = chat.id;
     btnVideo.title = en ? 'Video call' : 'Видеозвонок';
+    btnVideo.style.cssText = 'width:36px;height:36px;min-width:36px;display:flex;align-items:center;justify-content:center;flex-shrink:0;cursor:pointer;';
     btnVideo.appendChild(buildVideoSvg(20));
     btnVideo.onclick = e => {
       e.stopPropagation();
@@ -254,10 +267,10 @@ App.components.calls = (() => {
       '#lmCallOverlay { position:fixed;inset:0;z-index:999999;background:radial-gradient(circle at 50% 25%, #1e1b4b 0%, #0f121c 65%, #090b12 100%);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:44px 20px 42px;box-sizing:border-box;font-family:inherit; }',
       '#lmCallOverlay .c-ava { width:108px;height:108px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:36px;font-weight:800;animation:lmCallPulse 1.8s infinite;position:relative;z-index:2; }',
       '#lmCallOverlay .c-name { font-size:24px;font-weight:800;margin-top:18px;text-align:center;z-index:2; }',
-      '#lmCallOverlay .c-state { font-size:14.5px;color:#a5b4fc;margin-top:6px;font-weight:600;z-index:2; }',
-      '#lmCallOverlay .c-controls { display:flex;align-items:center;justify-content:center;gap:20px;z-index:3; }',
-      '#lmCallOverlay .c-btn { width:62px;height:62px;border-radius:50%;border:none;display:flex;align-items:center;justify-content:center;cursor:pointer;color:#ffffff !important;line-height:1;transition:transform 0.15s ease, background 0.15s ease; }',
-      '#lmCallOverlay .c-btn svg { width:26px !important;height:26px !important;stroke:#ffffff !important;color:#ffffff !important; }',
+'#lmCallOverlay .c-state { font-size:14.5px;color:#a5b4fc;margin-top:6px;font-weight:600;z-index:2; }',
+'#lmCallOverlay .c-controls { display:flex;align-items:center;justify-content:center;gap:20px;z-index:3; }',
+'#lmCallOverlay .c-btn { width:62px;height:62px;border-radius:50%;border:none;display:flex;align-items:center;justify-content:center;cursor:pointer;color:#ffffff !important;line-height:1;transition:transform 0.15s ease, background 0.15s ease; }',
+'#lmCallOverlay .c-btn svg { width:26px !important;height:26px !important;stroke:#ffffff !important;color:#ffffff !important; }',
 '#lmCallOverlay .c-btn.glass.on svg { stroke:#111827 !important;color:#111827 !important; }',
 '#lmCallOverlay .c-btn:hover { transform:scale(1.07); }',
 '#lmCallOverlay .c-btn.glass { background:rgba(255,255,255,0.16);backdrop-filter:blur(10px); }',
