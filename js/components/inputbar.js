@@ -1,4 +1,4 @@
-/* ================= components/inputbar.js — Auto-Grow Textarea + Scroll-To-Bottom FAB + Clean Sync ================= */
+/* ================= components/inputbar.js — Lossless Voice Recording + Auto-Grow Textarea + Scroll FAB ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -6,7 +6,7 @@ App.components = App.components || {};
 App.components.inputbar = (() => {
   const { $, esc, icon } = App.utils;
   let currentChat = null;
-  let recTimer = null, recSecs = 0, mediaRec = null, audioChunks = [];
+  let recTimer = null, recSecs = 0, recStartAt = 0, mediaRec = null, audioChunks = [];
   let lastTypePing = 0;
 
   function isEn() { return localStorage.getItem('looma_lang') === 'en'; }
@@ -199,8 +199,8 @@ App.components.inputbar = (() => {
         '</div>' +
       '</div>';
 
-    const closePv = () => { back.classList.remove('open'); back.innerHTML = ''; };
-    $('pvClose').onclick = closePv;
+const closePv = () => { back.classList.remove('open'); back.innerHTML = ''; };
+$('pvClose').onclick = closePv;
 $('pvCancel').onclick = closePv;
 back.onclick = e => { if (e.target === back) closePv(); };
 const doSend = () => {
@@ -330,24 +330,25 @@ audioChunks = [];
 const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
 ? 'audio/webm;codecs=opus'
 : (MediaRecorder.isTypeSupported('audio/mp4') ? 'audio/mp4' : '');
-mediaRec = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+mediaRec = mime ? new MediaRecorder(stream, { mimeType: mime, audioBitsPerSecond: 48000 }) : new MediaRecorder(stream);
 mediaRec.ondataavailable = e => { if (e.data && e.data.size > 0) audioChunks.push(e.data); };
 mediaRec.onstop = () => {
 stream.getTracks().forEach(t => t.stop());
 const blob = new Blob(audioChunks, { type: mediaRec.mimeType || 'audio/webm' });
-const dur = Math.max(1, recSecs);
+const exactSecs = Math.max(1, Math.round((Date.now() - recStartAt) / 1000));
 if (blob.size > 100 && currentChat) {
 const reader = new FileReader();
 reader.onload = () => {
 const p = basePayload('voice');
-p.duration = dur;
+p.duration = exactSecs;
 p.data = reader.result;
 deliver(p);
 };
 reader.readAsDataURL(blob);
 }
 };
-mediaRec.start(250);
+recStartAt = Date.now();
+mediaRec.start(100);
 } catch (err) {
 App.utils.toast(isEn() ? 'Microphone access denied' : 'Нет доступа к микрофону');
 return;
@@ -364,10 +365,10 @@ micBtn.style.borderRadius = '50%';
 recSecs = 0;
 rec.querySelector('.rtime').textContent = '0:00';
 recTimer = setInterval(() => {
-recSecs++;
+recSecs = Math.floor((Date.now() - recStartAt) / 1000);
 const t = rec.querySelector('.rtime');
 if (t) t.textContent = App.utils.fmtDur(recSecs);
-}, 1000);
+}, 250);
 } else {
 rec.classList.remove('open');
 rec.style.display = '';
@@ -379,8 +380,13 @@ micBtn.style.background = '';
 micBtn.style.color = '';
 clearInterval(recTimer);
 if (mediaRec && mediaRec.state !== 'inactive') {
-try { mediaRec.requestData(); } catch (e) {}
-setTimeout(() => { try { mediaRec.stop(); } catch (e) {} }, 80);
+const activeRec = mediaRec;
+setTimeout(() => {
+try { if (activeRec.state !== 'inactive') activeRec.requestData(); } catch (e) {}
+setTimeout(() => {
+try { if (activeRec.state !== 'inactive') activeRec.stop(); } catch (e) {}
+}, 180);
+}, 220);
 }
 }
 }
