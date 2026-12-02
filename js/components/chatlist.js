@@ -1,4 +1,4 @@
-/* ================= components/chatlist.js — Full Native Row Layout + Reference Empty Search ================= */
+/* ================= components/chatlist.js — Two-Line People Search + Reference Empty State ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -15,9 +15,9 @@ App.components.chatlist = (() => {
 
   function avaHtml(item, cls) {
     if (item.avatar) {
-      return '<div class="avatar ' + cls + '" style="flex-shrink:0;background-image:url(' + item.avatar + ');background-size:cover;background-position:center;color:transparent;">' + initials(item.name) + '</div>';
+      return '<div class="avatar ' + cls + '" style="flex-shrink:0 !important;background-image:url(' + item.avatar + ') !important;background-size:cover !important;background-position:center !important;color:transparent !important;">' + initials(item.name) + '</div>';
     }
-    return '<div class="avatar ' + cls + '" style="flex-shrink:0;background:' + esc(item.color || '#6c47ff') + '">' + initials(item.name) + '</div>';
+    return '<div class="avatar ' + cls + '" style="flex-shrink:0 !important;background:' + esc(item.color || '#6c47ff') + ' !important;color:#fff !important;">' + initials(item.name) + '</div>';
   }
 
   function snippetHtml(chat, lm) {
@@ -231,18 +231,15 @@ App.components.chatlist = (() => {
     if (q && globalUsers.length) {
       list.appendChild(App.utils.el('<div class="pin-sep">' + (en ? 'People' : 'Найденные люди') + '</div>'));
       globalUsers.forEach(u => {
-        const uRow = App.utils.el(
-          '<div class="chat" data-id="u_' + u.id + '">' +
+        const uRow = document.createElement('div');
+uRow.className = 'chat';
+uRow.style.cssText = 'display:flex !important;flex-direction:row !important;align-items:center !important;gap:12px !important;padding:10px 12px !important;cursor:pointer !important;';
+uRow.innerHTML =
 avaHtml(u, 'a50') +
 '' +
 '' + esc(u.name) + '' +
-'' +
-'' +
 '@' + esc(u.username) + '' +
-'' +
-'' +
-''
-);
+'';
 uRow.addEventListener('click', async () => {
 try {
 const d = await App.api.createChat({ type: 'dm', username: u.username });
@@ -267,18 +264,15 @@ globalRooms.forEach(r => {
 const sub = r.type === 'channel'
 ? (en ? 'Channel • Join' : 'Канал • Подписаться')
 : (en ? 'Group • Join' : 'Группа • Вступить');
-const rRow = App.utils.el(
-'' +
+const rRow = document.createElement('div');
+rRow.className = 'chat';
+rRow.style.cssText = 'display:flex !important;flex-direction:row !important;align-items:center !important;gap:12px !important;padding:10px 12px !important;cursor:pointer !important;';
+rRow.innerHTML =
 avaHtml(r, 'a50') +
 '' +
 '' + esc(r.name) + '' +
-'' +
-'' +
 '' + esc(sub) + '' +
-'' +
-'' +
-''
-);
+'';
 rRow.addEventListener('click', async () => {
 try {
 const d = await App.api.joinChat(r.id);
