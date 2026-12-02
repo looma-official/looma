@@ -1,4 +1,4 @@
-/* ================= js/api.js — Unbreakable Filter Core + Instant Sync + Error-Free Voice Delete ================= */
+/* ================= js/api.js — Unbreakable Filter Core + Instant Sync + Error-Free Media Delete ================= */
 'use strict';
 window.App = window.App || {};
 
@@ -106,7 +106,7 @@ App.api = (() => {
 
   async function fetchChatMessagesFast(chatId, myId, myUsername) {
     if (!chatId) return [];
-    const filterStr = encodeURIComponent("(k~'msg__" + chatId + "__')");
+    const filterStr = encodeURIComponent("(k~'msg__" + chatId + "__' && k!~'chunk__')");
     const res = await fetch(COL_URL + '?perPage=100&sort=-id&skipTotal=1&filter=' + filterStr + '&_t=' + Date.now());
     if (!res.ok) return [];
     const json = await res.json();
@@ -115,7 +115,7 @@ App.api = (() => {
     let needChunks = false;
 
     for (const item of items) {
-      if (!item.k || !item.v) continue;
+      if (!item.k || !item.v || !item.v.trim().startsWith('{')) continue;
       try {
         const parsed = JSON.parse(item.v);
         parsed._serverTs = item.created ? Date.parse(item.created) : (parsed.ts || 0);
@@ -147,14 +147,13 @@ App.api = (() => {
       .sort((a, b) => (a._serverTs || a.ts || 0) - (b._serverTs || b.ts || 0));
   }
 
-  /* Загружаем ТОЛЬКО user__ и chat__ — они никогда не вытеснятся старыми голосовыми */
   async function pullCore(force) {
     if (!force && _cache && Date.now() - _cacheTs < 1800) return _cache;
     if (_inFlight) return _inFlight;
     const run = (async () => {
       try {
-        const fUsers = encodeURIComponent("(k~'user__')");
-        const fChats = encodeURIComponent("(k~'chat__')");
+        const fUsers = encodeURIComponent("(k~'user__' && k!~'chunk__')");
+        const fChats = encodeURIComponent("(k~'chat__' && k!~'chunk__')");
         const [rUsers, rChats] = await Promise.all([
           fetch(COL_URL + '?perPage=300&sort=-id&skipTotal=1&filter=' + fUsers + '&_t=' + Date.now()),
           fetch(COL_URL + '?perPage=300&sort=-id&skipTotal=1&filter=' + fChats + '&_t=' + Date.now())
@@ -165,7 +164,7 @@ App.api = (() => {
 
         const map = {};
         rawItems.forEach(item => {
-          if (!item.k || !item.v) return;
+          if (!item.k || !item.v || !item.v.trim().startsWith('{')) return;
           try {
             const parsed = JSON.parse(item.v);
             parsed._serverTs = item.created ? Date.parse(item.created) : (parsed.ts || 0);
@@ -275,7 +274,7 @@ App.api = (() => {
   }
 
   function formatChatForUser(chat, me, users, msgs) {
-    const meId = me.id;
+const meId = me.id;
 const uState = (chat.userState && chat.userState[meId]) || {};
 const lastMsg = msgs.length ? msgs.slice(-1).pop() : (chat.lastMsgPreview || null);
 const lastRead = uState.lastRead || 0;
@@ -327,7 +326,7 @@ unread: unreadCount,
 lastMessage: lastMsg ? Object.assign({}, lastMsg) : null
 });
 }
-   async function req(method, path, body) {
+    async function req(method, path, body) {
     if (method === 'GET' && path.startsWith('/chats/') && path.includes('/messages')) {
       const cleanPath = path.split('?').slice(0, 1).join('');
       const chatId = cleanPath.split('/').slice(2, 3).join('');
@@ -339,11 +338,12 @@ lastMessage: lastMsg ? Object.assign({}, lastMsg) : null
       const mid = path.split('/').slice(2, 3).join('');
       const scope = (body && body.scope) || 'all';
       if (!mid || mid.startsWith('temp_')) return { ok: true };
-      const filterStr = encodeURIComponent("(k~'msg__' && k~'" + mid + "')");
-      const res = await fetch(COL_URL + '?perPage=5&sort=-id&skipTotal=1&filter=' + filterStr + '&_t=' + Date.now());
+      const filterStr = encodeURIComponent("(k~'msg__' && k!~'chunk__' && k~'" + mid + "')");
+      const res = await fetch(COL_URL + '?perPage=10&sort=-id&skipTotal=1&filter=' + filterStr + '&_t=' + Date.now());
       if (res.ok) {
         const json = await res.json();
-        const item = (json.items || []).slice(0, 1).pop();
+        const items = json.items || [];
+        const item = items.find(x => x.k && x.k.startsWith('msg__') && x.v && x.v.trim().startsWith('{'));
         if (item && item.v) {
           const data = JSON.parse(item.v);
           if (scope === 'me') {
@@ -563,9 +563,8 @@ lastMessage: lastMsg ? Object.assign({}, lastMsg) : null
           await putDoc('chat__' + room.id, room);
         }
         return { chat: formatChatForUser(room, me, users, []) };
-      }
-
-      if (body.type === 'dm') {
+}
+if (body.type === 'dm') {
 const target = users.find(u => u.username === cleanUsername(body.username) || u.id === body.userId);
 if (!target) throw new Error('Пользователь не найден');
 const existing = allChats.find(c => c.type === 'dm' && c.members.includes(me.id) && c.members.includes(target.id));
@@ -690,7 +689,7 @@ kind: msg.kind,
 text: msg.text,
 senderId: me.id,
 sender: msg.sender,
-ts: msg._serverTs || ts,
+ts: msg.serverTs || ts,
 serverTs: msg.serverTs || ts,
 time: msg.time
 };
