@@ -23,7 +23,7 @@ window.App = window.App || {};
     if (savedAcc) App.applyAccent(savedAcc);
   } catch (e) {}
 
-  /* Звук входящих уведомлений (мягкий двухтоновый сигнал Looma через Web Audio API) */
+  /* Звук входящих уведомлений (мягкий двухтоновый сигнал Looma) */
   let audioCtx = null;
   function unlockAudio() {
     try {
@@ -52,19 +52,22 @@ window.App = window.App || {};
       osc.frequency.setValueAtTime(660, now);
       osc.frequency.setValueAtTime(880, now + 0.08);
       gain.gain.setValueAtTime(0.001, now);
-      gain.gain.exponentialRampToValueAtTime(0.14, now + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+      gain.gain.exponentialRampToValueAtTime(0.16, now + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
       osc.connect(gain);
       gain.connect(audioCtx.destination);
       osc.start(now);
-      osc.stop(now + 0.25);
+      osc.stop(now + 0.26);
     } catch (e) {}
   };
 
-  /* Учёт прочитанных сообщений по чатам, чтобы однёрка появлялась на закрытых чатах и исчезала при открытии */
+  /* Учёт прочитанных сообщений по чатам и всплывающее уведомление */
   const READ_MAP_KEY = 'looma_read_map';
+  const LAST_MSG_KEY = 'looma_last_msg_map';
   let readMap = {};
+  let lastKnownMsgMap = {};
   try { readMap = JSON.parse(localStorage.getItem(READ_MAP_KEY) || '{}') || {}; } catch (e) { readMap = {}; }
+  try { lastKnownMsgMap = JSON.parse(localStorage.getItem(LAST_MSG_KEY) || '{}') || {}; } catch (e) { lastKnownMsgMap = {}; }
   const seenMsgIds = new Set();
   let firstSyncDone = false;
 
@@ -73,6 +76,54 @@ window.App = window.App || {};
     readMap[chatId] = Date.now();
     try { localStorage.setItem(READ_MAP_KEY, JSON.stringify(readMap)); } catch (e) {}
   };
+
+  function showIncomingBanner(chat, lm) {
+    const old = document.getElementById('lmNotifBanner');
+    if (old) old.remove();
+
+    const banner = document.createElement('div');
+    banner.id = 'lmNotifBanner';
+    banner.style.cssText = 'position:fixed;top:14px;right:16px;z-index:999997;max-width:320px;width:calc(100vw - 32px);background:var(--panel,#161926);border:1px solid var(--accent,#6c5ce7);border-radius:16px;padding:10px 14px;box-shadow:0 16px 40px rgba(0,0,0,0.55);display:flex;align-items:center;gap:11px;cursor:pointer;transform:translateY(-20px);opacity:0;transition:transform 0.25s cubic-bezier(0.2,0.8,0.2,1), opacity 0.22s ease;';
+
+    const ava = document.createElement('div');
+    ava.style.cssText = 'width:40px;height:40px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;color:#fff;' +
+      (chat.avatar ? ('background-image:url(' + chat.avatar + ');background-size:cover;background-position:center;color:transparent;') : ('background:' + (chat.color || '#6c5ce7') + ';'));
+    ava.textContent = initials(chat.name || 'L');
+
+    const col = document.createElement('div');
+    col.style.cssText = 'flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;';
+
+    const top = document.createElement('div');
+    top.style.cssText = 'font-size:13.5px;font-weight:700;color:var(--text,#fff);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+    top.textContent = chat.name || 'Новое сообщение';
+
+    const sub = document.createElement('div');
+    sub.style.cssText = 'font-size:12.5px;color:var(--grey,#9ca3af);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+    const preview = lm.kind === 'text' ? (lm.text || '') : ({ image: '📷 Фото', video: '🎬 Видео', file: '📎 Файл', voice: '🎤 Голосовое', sticker: lm.text || 'Стикер' }[lm.kind] || 'Сообщение');
+    sub.textContent = preview;
+
+    col.append(top, sub);
+    banner.append(ava, col);
+    document.body.appendChild(banner);
+
+    requestAnimationFrame(() => {
+      banner.style.transform = 'translateY(0)';
+      banner.style.opacity = '1';
+    });
+
+    const hide = () => {
+      banner.style.transform = 'translateY(-20px)';
+      banner.style.opacity = '0';
+      setTimeout(() => banner.remove(), 240);
+    };
+
+    const t = setTimeout(hide, 3800);
+    banner.onclick = () => {
+      clearTimeout(t);
+      hide();
+      if (App.components.chatview) App.components.chatview.open(chat.id);
+    };
+  }
 
   /* Подстройка высоты под клавиатуру на телефоне */
   function setupMobileViewport() {
@@ -143,44 +194,40 @@ window.App = window.App || {};
           '<span style="width:32px;height:32px;border-radius:9px;background:rgba(124,77,255,0.18);color:var(--accent,#8b5cf6);display:flex;align-items:center;justify-content:center;flex-shrink:0;">' + icon('edit', 'sm') + '</span>' +
           '<span>' + (en ? 'New Group / Channel' : 'Создать группу / канал') + '</span>' +
         '</button>' +
-        '<button type="button" id="drSaved" class="lm-dr-btn" style="display:flex;align-items:center;gap:12px;width:100%;padding:10px 12px;border:none;border-radius:12px;background:transparent;color:inherit;font-size:14px;font-weight:600;cursor:pointer;text-align:left;opacity:0;transform:translateX(-14px);transition:transform 0.28s cubic-bezier(0.22,1,0.36,1) 0.1s, opacity 0.25s ease 0.1s, background 0.15s ease;">' +
-          '<span style="width:32px;height:32px;border-radius:9px;background:rgba(59,130,246,0.18);color:#60a5fa;display:flex;align-items:center;justify-content:center;flex-shrink:0;">' + icon('pin', 'sm') + '</span>' +
-          '<span>' + (en ? 'Saved Messages' : 'Избранное') + '</span>' +
-        '</button>' +
-        '<button type="button" id="drSettings" class="lm-dr-btn" style="display:flex;align-items:center;gap:12px;width:100%;padding:10px 12px;border:none;border-radius:12px;background:transparent;color:inherit;font-size:14px;font-weight:600;cursor:pointer;text-align:left;opacity:0;transform:translateX(-14px);transition:transform 0.28s cubic-bezier(0.22,1,0.36,1) 0.15s, opacity 0.25s ease 0.15s, background 0.15s ease;">' +
-          '<span style="width:32px;height:32px;border-radius:9px;background:rgba(16,185,129,0.18);color:#34d399;display:flex;align-items:center;justify-content:center;flex-shrink:0;">' + icon('settings', 'sm') + '</span>' +
-          '<span>' + (en ? 'Settings' : 'Настройки') + '</span>' +
-        '</button>' +
-      '</div>';
-
-    back.appendChild(panel);
-    document.body.appendChild(back);
-
-    requestAnimationFrame(() => {
-      back.style.background = 'rgba(0,0,0,0.55)';
-      back.style.backdropFilter = 'blur(5px)';
-      panel.style.transform = 'translateX(0)';
-      panel.querySelectorAll('.lm-dr-btn').forEach(b => {
-        b.style.opacity = '1';
-        b.style.transform = 'translateX(0)';
-      });
-    });
-
-    const closeDr = () => {
-      back.style.background = 'rgba(0,0,0,0)';
-      back.style.backdropFilter = 'blur(0px)';
-      panel.style.transform = 'translateX(-100%)';
-      setTimeout(() => back.remove(), 280);
-    };
-
-    back.onclick = e => { if (e.target === back) closeDr(); };
-    panel.querySelectorAll('.lm-dr-btn').forEach(b => {
-      b.onmouseenter = () => { b.style.background = isLight ? 'rgba(0,0,0,0.05)' : 'rgba(255,255,255,0.07)'; };
-      b.onmouseleave = () => { b.style.background = 'transparent'; };
-    });
-    panel.querySelector('#drNewGrp').onclick = () => { closeDr(); setTimeout(triggerNewChatModal, 120); };
-    panel.querySelector('#drSaved').onclick = () => {
-      closeDr();
+'' +
+'' + icon('pin', 'sm') + '' +
+'' + (en ? 'Saved Messages' : 'Избранное') + '' +
+'' +
+'' +
+'' + icon('settings', 'sm') + '' +
+'' + (en ? 'Settings' : 'Настройки') + '' +
+'' +
+'';
+back.appendChild(panel);
+document.body.appendChild(back);
+requestAnimationFrame(() => {
+back.style.background = 'rgba(0,0,0,0.55)';
+back.style.backdropFilter = 'blur(5px)';
+panel.style.transform = 'translateX(0)';
+panel.querySelectorAll('.lm-dr-btn').forEach(b => {
+b.style.opacity = '1';
+b.style.transform = 'translateX(0)';
+});
+});
+const closeDr = () => {
+back.style.background = 'rgba(0,0,0,0)';
+back.style.backdropFilter = 'blur(0px)';
+panel.style.transform = 'translateX(-100%)';
+setTimeout(() => back.remove(), 280);
+};
+back.onclick = e => { if (e.target === back) closeDr(); };
+panel.querySelectorAll('.lm-dr-btn').forEach(b => {
+b.onmouseenter = () => { b.style.background = isLight ? 'rgba(0,0,0,0.05)' : 'rgba(255,255,255,0.07)'; };
+b.onmouseleave = () => { b.style.background = 'transparent'; };
+});
+panel.querySelector('#drNewGrp').onclick = () => { closeDr(); setTimeout(triggerNewChatModal, 120); };
+panel.querySelector('#drSaved').onclick = () => {
+closeDr();
 const savedId = 'c_saved_' + (App.me && App.me.id);
 if (App.components.chatview) App.components.chatview.open(savedId);
 };
@@ -223,37 +270,47 @@ const myUn = App.me && App.me.username;
 const activeId = App.store && App.store.state && App.store.state.activeId;
 const chats = (App.store && App.store.state && App.store.state.chats) || [];
 const notifOn = !App.store || !App.store.state || !App.store.state.settings || App.store.state.settings.notifications !== false;
-let shouldRing = false;
+let ringChat = null;
+let ringMsg = null;
 for (const c of chats) {
 const lm = c.lastMessage;
 if (!lm) continue;
-const msgKey = lm.mid || lm.id || (c.id + '_' + (lm.ts || lm.serverTs || 0));
-const msgTs = lm._serverTs || lm.serverTs || lm.ts || 0;
-const isFromOther = (lm.senderId && lm.senderId !== myId) || (lm.from && lm.from !== myUn);
+const msgKey = String(lm.mid || lm.id || (c.id + '_' + (lm.ts || lm.serverTs || 0)));
+const msgTs = Number(lm._serverTs || lm.serverTs || lm.ts || 0);
+const isFromOther = Boolean((lm.senderId && lm.senderId !== myId) || (lm.from && lm.from !== myUn));
 if (activeId === c.id) {
 c.unread = 0;
 c.unreadCount = 0;
 App.markChatReadLocal(c.id);
+lastKnownMsgMap[c.id] = msgKey;
 seenMsgIds.add(msgKey);
 continue;
 }
 if (isFromOther) {
-const lastReadLocal = readMap[c.id] || 0;
-if (msgTs > lastReadLocal) {
+const lastReadLocal = Number(readMap[c.id] || 0);
+const prevKnownId = lastKnownMsgMap[c.id] || '';
+const isBrandNewMsg = prevKnownId !== msgKey && !seenMsgIds.has(msgKey);
+if (isBrandNewMsg || msgTs > lastReadLocal || (c.unread && c.unread > 0)) {
 c.unread = notifOn ? Math.max(c.unread || 0, 1) : 0;
 c.unreadCount = c.unread;
 } else {
 c.unread = 0;
 c.unreadCount = 0;
 }
-if (firstSyncDone && !seenMsgIds.has(msgKey) && !c.muted) {
-shouldRing = true;
+if (firstSyncDone && isBrandNewMsg && !c.muted && notifOn) {
+ringChat = c;
+ringMsg = lm;
 }
 }
+lastKnownMsgMap[c.id] = msgKey;
 seenMsgIds.add(msgKey);
 }
+try { localStorage.setItem(LAST_MSG_KEY, JSON.stringify(lastKnownMsgMap)); } catch (e) {}
 firstSyncDone = true;
-if (shouldRing) App.playNotifSound();
+if (ringChat && ringMsg) {
+App.playNotifSound();
+showIncomingBanner(ringChat, ringMsg);
+}
 if (App.components.chatlist && App.components.chatlist.render) {
 App.components.chatlist.render(App.store && App.store.state && App.store.state.filter);
 }
@@ -274,7 +331,7 @@ if (!App.api.token) return;
 try {
 await syncChatsNow();
 } catch (e) {}
-}, 2500);
+}, 2200);
 }
 App.onAuthed = function (user) {
 App.me = user;
