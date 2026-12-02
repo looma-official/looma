@@ -20,7 +20,8 @@ App.components.infopanel = (() => {
       document.head.appendChild(st);
     }
     st.textContent = [
-      '.tg-ip-drawer { position: fixed !important; top: 0 !important; right: 0 !important; bottom: 0 !important; width: 380px !important; max-width: 100vw !important; background: var(--bg, #0f121c) !important; border-left: 1px solid var(--border, rgba(255,255,255,0.08)) !important; z-index: 120 !important; display: flex !important; flex-direction: column !important; transform: translateX(100%); transition: transform 0.28s cubic-bezier(0.2,0.8,0.2,1) !important; box-shadow: -12px 0 40px rgba(0,0,0,0.45) !important; }',
+      '.tg-ip-drawer { position: fixed !important; top: 0 !important; right: 0 !important; bottom: 0 !important; width: 380px !important; max-width: 100vw !important; background: var(--bg, #0f121c) !important; border-left: 1px solid var(--border, rgba(255,255,255,0.08)) !important; z-index: 99995 !important; display: flex !important; flex-direction: column !important; transform: translateX(100%); transition: transform 0.28s cubic-bezier(0.2,0.8,0.2,1) !important; box-shadow: -12px 0 40px rgba(0,0,0,0.45) !important; }',
+      '.tg-ip-drawer.open { transform: translateX(0) !important; }',
       '[data-theme="light"] .tg-ip-drawer { background: #f1f5f9 !important; }',
       '.tg-ip-head { display: flex !important; align-items: center !important; justify-content: space-between !important; padding: 12px 16px !important; background: var(--panel, #161926) !important; border-bottom: 1px solid var(--border, rgba(255,255,255,0.08)) !important; flex-shrink: 0 !important; }',
       '[data-theme="light"] .tg-ip-head { background: #ffffff !important; }',
@@ -73,6 +74,7 @@ App.components.infopanel = (() => {
       d.style.color = 'transparent';
     } else {
       d.style.background = (item && item.color) || '#6c5ce7';
+      d.style.color = '#ffffff';
     }
     d.textContent = initials(name);
     return d;
@@ -109,12 +111,15 @@ App.components.infopanel = (() => {
 
   async function open(chatId) {
     injectStyles();
-    const chat = App.store.getChat(chatId);
+    const targetId = chatId || (App.store && App.store.state && App.store.state.activeId);
+    if (!targetId) return;
+    const chat = App.store && App.store.getChat ? App.store.getChat(targetId) : null;
     if (!chat) return;
+
     isEditing = false;
     nextAvatar = undefined;
     memberFilter = '';
-    activeTab = chat.type === 'dm' ? 'media' : 'members';
+    activeTab = (chat.type === 'dm' || chat.id.startsWith('c_saved_')) ? 'media' : 'members';
 
     const existing = $('lmInfoDrawer');
     if (existing) existing.remove();
@@ -126,6 +131,7 @@ App.components.infopanel = (() => {
     const head = mk('div', 'tg-ip-head');
     const hLeft = mk('div', '', 'display:flex;align-items:center;gap:10px;');
     const closeBtn = mk('button', 'iconbtn');
+    closeBtn.type = 'button';
     closeBtn.innerHTML = icon('close');
     closeBtn.onclick = close;
     const hTitle = mk('strong', '', 'font-size:16px;color:var(--text);');
@@ -144,21 +150,20 @@ App.components.infopanel = (() => {
 
     panel.append(head, body);
     document.body.appendChild(panel);
-    requestAnimationFrame(() => { panel.style.transform = 'translateX(0)'; });
+
+    void panel.offsetWidth;
+    panel.classList.add('open');
 
     try {
-      const info = await App.api.chatInfo(chatId);
+      const info = await App.api.chatInfo(targetId);
       renderBody(chat, info || {});
     } catch (e) {
-      body.innerHTML = '';
-      const errBox = mk('div', '', 'text-align:center;color:var(--grey);padding:20px;');
-      errBox.textContent = en ? 'Failed to load info' : 'Не удалось загрузить данные';
-      body.append(errBox);
+      renderBody(chat, { chat, members: [], media: [], files: [], isAdmin: false });
     }
   }
 
   function renderBody(chat, info) {
-const body = $('ipBody');
+    const body = $('ipBody');
 const headActs = $('ipHeaderActions');
 if (!body) return;
 body.innerHTML = '';
@@ -169,7 +174,7 @@ const isChan = chat.type === 'channel';
 const members = Array.isArray(info.members) ? info.members : [];
 const media = Array.isArray(info.media) ? info.media : [];
 const files = Array.isArray(info.files) ? info.files : [];
-const allMsgs = App.store.getMessages(chat.id) || [];
+const allMsgs = (App.store && App.store.getMessages ? App.store.getMessages(chat.id) : []) || [];
 const voices = allMsgs.filter(m => m.kind === 'voice');
 const canManage = !isDm && !chat.id.startsWith('c_saved_') && !!info.isAdmin;
 if (isDm) {
@@ -182,7 +187,8 @@ color: chat.color,
 online: chat.online
 };
 const hero = mk('div', 'tg-ip-hero');
-const nEl = mk('div', 'tg-ip-name'); nEl.textContent = peer.name || chat.name;
+const nEl = mk('div', 'tg-ip-name');
+nEl.textContent = peer.name || chat.name;
 const sEl = mk('div', 'tg-ip-sub');
 sEl.textContent = peer.online ? (en ? 'online' : 'в сети') : (en ? 'last seen recently' : 'был(а) недавно');
 hero.append(makeAva(peer, 'a60'), nEl, sEl);
@@ -191,12 +197,14 @@ tiles.append(
 makeTile('mute', chat.muted ? (en ? 'Unmute' : 'Вкл. звук') : (en ? 'Sound' : 'Звук'), false, async () => {
 await App.store.toggleMute(chat.id);
 App.components.chatlist.render(App.store.state.filter);
-App.utils.toast(chat.muted ? 'Звук выключен' : 'Звук включён');
+App.utils.toast(chat.muted ? 'Звук включён' : 'Звук выключен');
 open(chat.id);
 }),
 makeTile('search', en ? 'Search' : 'Найти', false, () => {
 close();
+if (App.components.chatview && App.components.chatview.toggleSearch) {
 App.components.chatview.toggleSearch();
+}
 }),
 makeTile('close', en ? 'Delete' : 'Удалить', true, async () => {
 if (!confirm(en ? 'Delete this chat for both users?' : 'Удалить личную переписку у себя и у собеседника?')) return;
@@ -204,20 +212,29 @@ await App.api.deleteChat(chat.id, 'all');
 await App.store.loadChats();
 App.components.chatlist.render(App.store.state.filter);
 close();
-App.components.settings.close();
+const p = $('chatpane');
+if (p) {
+p.classList.remove('open');
+p.innerHTML = '' + icon('logo', 'lg') + '' + (en ? 'Select a chat to start messaging in Looma' : 'Выберите чат, чтобы начать общение в Looma') + '';
+}
 })
 );
 const uCard = mk('div', 'tg-ip-card');
 const uRow = mk('div', 'tg-ip-info-row');
 const uLeft = mk('div');
-const uLbl = mk('div', 'tg-ip-info-lbl'); uLbl.textContent = en ? 'Username' : 'Имя пользователя';
-const uVal = mk('div', 'tg-ip-info-val'); uVal.textContent = '@' + (peer.username || 'user');
+const uLbl = mk('div', 'tg-ip-info-lbl');
+uLbl.textContent = en ? 'Username' : 'Имя пользователя';
+const uVal = mk('div', 'tg-ip-info-val');
+uVal.textContent = '@' + (peer.username || 'user');
 uLeft.append(uLbl, uVal);
 const uCopy = mk('span', '', 'color:var(--grey);font-size:12px;');
 uCopy.textContent = en ? 'Copy' : 'Копировать';
 uRow.append(uLeft, uCopy);
 uRow.onclick = () => {
-try { navigator.clipboard.writeText('@' + peer.username); App.utils.toast('Скопировано: @' + peer.username); } catch (e) {}
+try {
+navigator.clipboard.writeText('@' + peer.username);
+App.utils.toast('Скопировано: @' + peer.username);
+} catch (e) {}
 };
 uCard.append(uRow);
 const tabsCard = buildMediaTabsCard(chat, info, false, members, media, files, voices, en);
@@ -226,6 +243,7 @@ return;
 }
 if (canManage && headActs) {
 const edBtn = mk('button', 'iconbtn');
+edBtn.type = 'button';
 edBtn.innerHTML = icon('edit');
 edBtn.onclick = () => { isEditing = !isEditing; renderBody(chat, info); };
 headActs.append(edBtn);
@@ -236,7 +254,8 @@ const adminsCount = members.filter(m => m.isOwner || m.isAdmin).length;
 const onlineCount = members.filter(m => m.online).length;
 if (!isEditing) {
 const hero = mk('div', 'tg-ip-hero');
-const nEl = mk('div', 'tg-ip-name'); nEl.textContent = rawChat.name;
+const nEl = mk('div', 'tg-ip-name');
+nEl.textContent = rawChat.name;
 const sEl = mk('div', 'tg-ip-sub');
 sEl.textContent = isChan ? (members.length + ' подписч.') : (onlineCount + ' из ' + members.length + ' в сети');
 hero.append(makeAva({ name: rawChat.name, color: chat.color, avatar: curAva }, 'a60'), nEl, sEl);
@@ -247,7 +266,8 @@ const avaRow = mk('div', '', 'display:flex;align-items:center;gap:12px;');
 const avaPick = makeAva({ name: rawChat.name, color: chat.color, avatar: curAva }, 'a60');
 avaPick.style.cursor = 'pointer';
 const avaFile = mk('input', '', 'display:none');
-avaFile.type = 'file'; avaFile.accept = 'image/*';
+avaFile.type = 'file';
+avaFile.accept = 'image/*';
 avaPick.onclick = () => avaFile.click();
 avaFile.onchange = e => {
 const f = e.target.files && e.target.files[0];
@@ -257,14 +277,20 @@ compressAva(f, url => { nextAvatar = url; renderBody(chat, info); });
 const hint = mk('div', '', 'font-size:12.5px;color:var(--grey);');
 hint.textContent = en ? 'Tap circle to change photo' : 'Нажмите на кружок, чтобы сменить фото';
 avaRow.append(avaPick, avaFile, hint);
-const inName = mk('input', 'tg-ip-search'); inName.value = rawChat.name || ''; inName.placeholder = en ? 'Name' : 'Название';
-const inBio = mk('input', 'tg-ip-search'); inBio.value = rawChat.bio || ''; inBio.placeholder = en ? 'Description' : 'Описание';
+const inName = mk('input', 'tg-ip-search');
+inName.value = rawChat.name || '';
+inName.placeholder = en ? 'Name' : 'Название';
+const inBio = mk('input', 'tg-ip-search');
+inBio.value = rawChat.bio || '';
+inBio.placeholder = en ? 'Description' : 'Описание';
 const bRow = mk('div', '', 'display:flex;justify-content:flex-end;gap:8px;');
 const cBtn = mk('button', '', 'padding:8px 12px;border-radius:10px;border:1px solid var(--border);background:transparent;color:var(--grey);cursor:pointer;');
-cBtn.type = 'button'; cBtn.textContent = en ? 'Cancel' : 'Отмена';
+cBtn.type = 'button';
+cBtn.textContent = en ? 'Cancel' : 'Отмена';
 cBtn.onclick = () => { isEditing = false; nextAvatar = undefined; renderBody(chat, info); };
 const sBtn = mk('button', '', 'padding:8px 16px;border-radius:10px;border:none;background:var(--accent,#6c5ce7);color:#fff;font-weight:700;cursor:pointer;');
-sBtn.type = 'button'; sBtn.textContent = en ? 'Save' : 'Сохранить';
+sBtn.type = 'button';
+sBtn.textContent = en ? 'Save' : 'Сохранить';
 sBtn.onclick = async () => {
 const patch = { name: inName.value.trim(), bio: inBio.value.trim() };
 if (nextAvatar !== undefined) patch.avatar = nextAvatar;
@@ -281,14 +307,17 @@ body.append(edCard);
 }
 const tiles = mk('div', 'tg-ip-tiles');
 tiles.append(
-makeTile('mute', en ? 'Sound' : 'Звук', false, async () => {
+makeTile('mute', chat.muted ? (en ? 'Unmute' : 'Вкл. звук') : (en ? 'Sound' : 'Звук'), false, async () => {
 await App.store.toggleMute(chat.id);
 App.components.chatlist.render(App.store.state.filter);
-App.utils.toast(chat.muted ? 'Звук выключен' : 'Звук включён');
+App.utils.toast(chat.muted ? 'Звук включён' : 'Звук выключен');
+open(chat.id);
 }),
 makeTile('search', en ? 'Search' : 'Найти', false, () => {
 close();
+if (App.components.chatview && App.components.chatview.toggleSearch) {
 App.components.chatview.toggleSearch();
+}
 })
 );
 if (canManage) {
@@ -298,7 +327,11 @@ await App.api.deleteChat(chat.id, 'all');
 await App.store.loadChats();
 App.components.chatlist.render(App.store.state.filter);
 close();
-App.components.settings.close();
+const p = $('chatpane');
+if (p) {
+p.classList.remove('open');
+p.innerHTML = '' + icon('logo', 'lg') + '' + (en ? 'Select a chat to start messaging in Looma' : 'Выберите чат, чтобы начать общение в Looma') + '';
+}
 }));
 } else {
 tiles.append(makeTile('more', en ? 'More' : 'Ещё', false, () => {}));
@@ -306,8 +339,10 @@ tiles.append(makeTile('more', en ? 'More' : 'Ещё', false, () => {}));
 body.append(tiles);
 if (rawChat.bio) {
 const bioCard = mk('div', 'tg-ip-card');
-const bLbl = mk('div', 'tg-ip-info-lbl'); bLbl.textContent = en ? 'Description' : 'Описание';
-const bVal = mk('div', '', 'font-size:13.5px;color:var(--text);line-height:1.4;'); bVal.textContent = rawChat.bio;
+const bLbl = mk('div', 'tg-ip-info-lbl');
+bLbl.textContent = en ? 'Description' : 'Описание';
+const bVal = mk('div', '', 'font-size:13.5px;color:var(--text);line-height:1.4;');
+bVal.textContent = rawChat.bio;
 bioCard.append(bLbl, bVal);
 body.append(bioCard);
 }
@@ -315,10 +350,13 @@ if (!chat.id.startsWith('c_saved_')) {
 const admCard = mk('div', 'tg-ip-card', 'padding:11px 14px !important;');
 const admRow = mk('div', 'tg-ip-info-row', 'cursor:default;');
 const admL = mk('div', '', 'display:flex;align-items:center;gap:10px;');
-const admIco = mk('span', '', 'font-size:17px;'); admIco.textContent = '🛡️';
-const admTxt = mk('strong', '', 'font-size:14px;color:var(--text);'); admTxt.textContent = en ? 'Administrators' : 'Администраторы';
+const admIco = mk('span', '', 'font-size:17px;');
+admIco.textContent = '🛡️';
+const admTxt = mk('strong', '', 'font-size:14px;color:var(--text);');
+admTxt.textContent = en ? 'Administrators' : 'Администраторы';
 admL.append(admIco, admTxt);
-const admCnt = mk('span', '', 'font-size:13.5px;font-weight:700;color:var(--grey);'); admCnt.textContent = String(adminsCount);
+const admCnt = mk('span', '', 'font-size:13.5px;font-weight:700;color:var(--grey);');
+admCnt.textContent = String(adminsCount);
 admRow.append(admL, admCnt);
 admCard.append(admRow);
 body.append(admCard);
@@ -360,9 +398,11 @@ content.append(sInp);
 if (canManage) {
 const addBtn = mk('button', '', 'display:flex !important;flex-direction:row !important;align-items:center !important;gap:12px !important;width:100% !important;padding:10px 6px !important;border:none !important;border-radius:10px !important;background:transparent !important;color:#7c4dff !important;font-weight:600 !important;font-size:14.5px !important;cursor:pointer !important;text-align:left !important;');
 addBtn.type = 'button';
-addBtn.innerHTML =
-'' +
-'' + (isChan ? (en ? 'Add subscribers' : 'Добавить подписчиков') : (en ? 'Add members' : 'Добавить участников')) + '';
+const plusBadge = mk('span', '', 'width:34px;height:34px;border-radius:50%;background:rgba(124,77,255,0.16);color:#7c4dff;display:flex;align-items:center;justify-content:center;font-size:19px;font-weight:700;flex-shrink:0;');
+plusBadge.textContent = '+';
+const addLabel = mk('span');
+addLabel.textContent = isChan ? (en ? 'Add subscribers' : 'Добавить подписчиков') : (en ? 'Add members' : 'Добавить участников');
+addBtn.append(plusBadge, addLabel);
 const addBox = mk('div', '', 'display:none;flex-direction:column;gap:8px;padding:10px;border-radius:13px;background:rgba(128,128,128,0.06);border:1px solid var(--border,rgba(255,255,255,0.08));');
 const addInp = mk('input', 'tg-ip-search');
 addInp.placeholder = en ? 'Enter @username or phone…' : 'Введите @username или телефон…';
@@ -393,8 +433,10 @@ candidates.forEach(u => {
 const row = mk('div', 'tg-ip-mrow', 'padding:7px 8px;border-radius:11px;background:rgba(128,128,128,0.07);border:1px solid rgba(255,255,255,0.06);');
 const left = mk('div', 'tg-ip-mleft');
 const txts = mk('div', 'tg-ip-mtexts');
-const nm = mk('div', 'tg-ip-mname'); nm.textContent = u.name;
-const un = mk('div', 'tg-ip-mstatus'); un.textContent = '@' + u.username;
+const nm = mk('div', 'tg-ip-mname');
+nm.textContent = u.name;
+const un = mk('div', 'tg-ip-mstatus');
+un.textContent = '@' + u.username;
 txts.append(nm, un);
 left.append(makeAva(u, 'a44'), txts);
 const plusBtn = mk('button', '', 'padding:7px 13px;border-radius:10px;border:none;background:var(--accent,#6c5ce7);color:#fff;font-weight:700;font-size:12.5px;cursor:pointer;flex-shrink:0;box-shadow:0 4px 12px rgba(108,92,231,0.3);');
@@ -488,8 +530,10 @@ content.append(em);
 } else {
 voices.slice(-10).forEach(v => {
 const r = mk('div', '', 'display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border-radius:10px;background:rgba(128,128,128,0.08);font-size:13px;');
-const vn = mk('span'); vn.textContent = '🎤 ' + (v.sender || 'Голосовое');
-const vd = mk('span', '', 'font-size:12px;color:var(--grey);'); vd.textContent = fmtDur(v.duration || 0);
+const vn = mk('span');
+vn.textContent = '🎤 ' + (v.sender || 'Голосовое');
+const vd = mk('span', '', 'font-size:12px;color:var(--grey);');
+vd.textContent = fmtDur(v.duration || 0);
 r.append(vn, vd);
 content.append(r);
 });
@@ -501,9 +545,15 @@ return card;
 function close() {
 const p = $('lmInfoDrawer');
 if (!p) return;
+p.classList.remove('open');
 p.style.transform = 'translateX(100%)';
 setTimeout(() => p.remove(), 260);
 }
+document.addEventListener('click', e => {
+const infoTarget = e.target.closest('#cheader [data-info], #ctitle, #cheader .avatar');
+if (infoTarget && App.store && App.store.state && App.store.state.activeId) {
+open(App.store.state.activeId);
+}
+});
 return { open, close };
 })();
-```
