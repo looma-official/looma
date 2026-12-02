@@ -1,4 +1,3 @@
-/* ================= components/chatview.js — Reference-Style Crisp Horizontal Menus ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -207,8 +206,7 @@ App.components.chatview = (() => {
         headerMenu(e, chat);
       });
     }
-    if ($('rsClose')) $('rsClose').addEventListener('click', () => App.components.inputbar.clearReply());
-
+if ($('rsClose')) $('rsClose').addEventListener('click', () => App.components.inputbar.clearReply());
 renderMessages(chat);
 App.components.inputbar.mount($('inputbar'), chat);
 App.store.clearUnread(chat.id);
@@ -224,6 +222,26 @@ stopPoll();
 const tick = async () => {
 if (App.store.state.activeId !== chat.id) { stopPoll(); return; }
 try {
+/* Живое обновление аватарки и имени собеседника в шапке без F5 */
+const freshChat = App.store.getChat(chat.id);
+if (freshChat) {
+const hAva = document.querySelector('#cheader .avatar');
+if (hAva) {
+if (freshChat.avatar) {
+hAva.style.backgroundImage = 'url(' + freshChat.avatar + ')';
+hAva.style.backgroundSize = 'cover';
+hAva.style.backgroundPosition = 'center';
+hAva.style.color = 'transparent';
+} else {
+hAva.style.backgroundImage = '';
+hAva.style.color = '#fff';
+}
+}
+const hName = document.querySelector('#ctitle .name');
+if (hName && hName.textContent !== freshChat.name) hName.textContent = freshChat.name;
+chat.status = freshChat.status;
+chat.subtitle = freshChat.subtitle;
+}
 const d = await App.api.messages(chat.id, 0);
 const serverMsgs = (d && d.messages) || [];
 const inner = $('msgsInner');
@@ -456,78 +474,73 @@ function kindText(m) {
 return { image: '📷 Фото', video: '🎬 Видео', file: '📎 ' + (m.fileName || 'Файл'),
 voice: '🎤 Голосовое сообщение', sticker: m.text || 'Стикер' }[m.kind] || '';
 }
-  function openForwardPicker(m) {
-    const back = $('modalback');
-    const en = isEn();
-    const isLight = document.documentElement.getAttribute('data-theme') === 'light';
-    const bg = isLight ? '#ffffff' : '#161926';
-    const fg = isLight ? '#111827' : '#f3f4f6';
-    const brd = isLight ? 'rgba(0,0,0,0.1)' : 'rgba(255,255,255,0.09)';
-
-    back.style.cssText = 'position:fixed !important;inset:0 !important;z-index:999998 !important;background:rgba(0,0,0,0.6) !important;backdrop-filter:blur(6px) !important;display:flex !important;align-items:center !important;justify-content:center !important;padding:16px !important;box-sizing:border-box !important;';
-    back.classList.add('open');
-
-    const rowsHtml = App.store.sortedChats().map((c, idx) => {
-      const avaStyle = c.avatar
-        ? 'background-image:url(' + c.avatar + ');background-size:cover;background-position:center;color:transparent;'
-        : 'background:' + esc(c.color || '#6c5ce7') + ';color:#fff;';
-      return (
-        '<div class="frow" data-id="' + c.id + '" style="display:flex !important;flex-direction:row !important;align-items:center !important;gap:12px !important;padding:10px 12px !important;cursor:pointer !important;border-top:' + (idx ? '1px solid ' + brd : 'none') + ' !important;transition:background 0.15s ease !important;">' +
-          '<div class="avatar a44" style="width:42px !important;height:42px !important;border-radius:50% !important;display:flex !important;align-items:center !important;justify-content:center !important;font-weight:700 !important;font-size:15px !important;flex-shrink:0 !important;' + avaStyle + '">' + App.utils.initials(c.name) + '</div>' +
-          '<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;">' +
-            '<div style="font-weight:600;font-size:14.5px;color:' + fg + ';white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + esc(c.name) + '</div>' +
-            (c.subtitle ? '<div style="font-size:12px;color:var(--grey,#8e95a5);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + esc(c.subtitle) + '</div>' : '') +
-          '</div>' +
-        '</div>'
-      );
-    }).join('');
-
-    back.innerHTML =
-      '<div id="fwdmodal" style="width:100% !important;max-width:380px !important;max-height:78vh !important;background:' + bg + ' !important;color:' + fg + ' !important;border:1px solid ' + brd + ' !important;border-radius:20px !important;box-shadow:0 24px 60px rgba(0,0,0,0.6) !important;display:flex !important;flex-direction:column !important;overflow:hidden !important;">' +
-        '<div style="display:flex !important;align-items:center !important;justify-content:space-between !important;padding:14px 16px !important;border-bottom:1px solid ' + brd + ' !important;flex-shrink:0 !important;">' +
-          '<span style="font-weight:700;font-size:16px;">' + (en ? 'Forward to…' : 'Переслать сообщение') + '</span>' +
-          '<button type="button" id="fwdCloseBtn" style="width:32px;height:32px;border:none;border-radius:50%;background:rgba(128,128,128,0.14);color:inherit;display:flex;align-items:center;justify-content:center;cursor:pointer;">' + icon('close', 'sm') + '</button>' +
-        '</div>' +
-        '<div class="flist" style="display:flex !important;flex-direction:column !important;overflow-y:auto !important;padding:4px 6px !important;">' +
-          rowsHtml +
-        '</div>' +
-      '</div>';
-
-    const closeModal = () => {
-      back.classList.remove('open');
-      back.style.display = 'none';
-      back.innerHTML = '';
-    };
-
-    const closeBtn = document.getElementById('fwdCloseBtn');
-    if (closeBtn) closeBtn.onclick = closeModal;
-
-    back.querySelectorAll('.frow').forEach(row => {
-      row.onmouseenter = () => { row.style.background = isLight ? 'rgba(0,0,0,0.04)' : 'rgba(255,255,255,0.06)'; };
-      row.onmouseleave = () => { row.style.background = 'transparent'; };
-      row.addEventListener('click', async () => {
-        const to = App.store.getChat(row.dataset.id);
-        const payload = {
-          kind: m.kind, text: m.text || '',
-          forwardedFrom: (m.from === (App.me && App.me.username)) ? (App.me.name || 'Вы') : (m.sender || 'Пользователь')
-        };
-        if (m.data) payload.data = m.data;
-        if (m.fileName) payload.fileName = m.fileName;
-        if (m.fileSize != null) payload.fileSize = m.fileSize;
-        if (m.duration != null) payload.duration = m.duration;
-        closeModal();
-        try {
-          const saved = await App.store.sendMessage(to.id, payload);
-          App.utils.toast((en ? 'Forwarded to ' : 'Переслано в ') + to.name);
-          if (App.store.state.activeId === to.id) appendMessage(to, saved);
-          App.components.chatlist.render(App.store.state.filter);
-        } catch (err) {
-          App.utils.toast(err.message);
-        }
-      });
-    });
-    back.onclick = ev => { if (ev.target === back) closeModal(); };
-  }
+function openForwardPicker(m) {
+const back = $('modalback');
+const en = isEn();
+const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+const bg = isLight ? '#ffffff' : '#161926';
+const fg = isLight ? '#111827' : '#f3f4f6';
+const brd = isLight ? 'rgba(0,0,0,0.1)' : 'rgba(255,255,255,0.09)';
+back.style.cssText = 'position:fixed !important;inset:0 !important;z-index:999998 !important;background:rgba(0,0,0,0.6) !important;backdrop-filter:blur(6px) !important;display:flex !important;align-items:center !important;justify-content:center !important;padding:16px !important;box-sizing:border-box !important;';
+back.classList.add('open');
+const rowsHtml = App.store.sortedChats().map((c, idx) => {
+const avaStyle = c.avatar
+? 'background-image:url(' + c.avatar + ');background-size:cover;background-position:center;color:transparent;'
+: 'background:' + esc(c.color || '#6c5ce7') + ';color:#fff;';
+return (
+'' +
+'' + App.utils.initials(c.name) + '' +
+'' +
+'' + esc(c.name) + '' +
+(c.subtitle ? '<div style="font-size:12px;color:var(--grey,#8e95a5);white-space:nowrap;overflow:hidden;text-
+overflow:ellipsis;">' + esc(c.subtitle) + '' : '') +
+'' +
+''
+);
+}).join('');
+back.innerHTML =
+'' +
+'' +
+'' + (en ? 'Forward to…' : 'Переслать сообщение') + '' +
+'' + icon('close', 'sm') + '' +
+'' +
+'' +
+rowsHtml +
+'' +
+'';
+const closeModal = () => {
+back.classList.remove('open');
+back.style.cssText = '';
+back.innerHTML = '';
+};
+const closeBtn = document.getElementById('fwdCloseBtn');
+if (closeBtn) closeBtn.onclick = closeModal;
+back.querySelectorAll('.frow').forEach(row => {
+row.onmouseenter = () => { row.style.background = isLight ? 'rgba(0,0,0,0.04)' : 'rgba(255,255,255,0.06)'; };
+row.onmouseleave = () => { row.style.background = 'transparent'; };
+row.addEventListener('click', async () => {
+const to = App.store.getChat(row.dataset.id);
+const payload = {
+kind: m.kind, text: m.text || '',
+forwardedFrom: (m.from === (App.me && App.me.username)) ? (App.me.name || 'Вы') : (m.sender || 'Пользователь')
+};
+if (m.data) payload.data = m.data;
+if (m.fileName) payload.fileName = m.fileName;
+if (m.fileSize != null) payload.fileSize = m.fileSize;
+if (m.duration != null) payload.duration = m.duration;
+closeModal();
+try {
+const saved = await App.store.sendMessage(to.id, payload);
+App.utils.toast((en ? 'Forwarded to ' : 'Переслано в ') + to.name);
+if (App.store.state.activeId === to.id) appendMessage(to, saved);
+App.components.chatlist.render(App.store.state.filter);
+} catch (err) {
+App.utils.toast(err.message);
+}
+});
+});
+back.onclick = ev => { if (ev.target === back) closeModal(); };
+}
 function showTyping(on, realStatus) {
 const s = $('cstatus');
 if (!s) return;
