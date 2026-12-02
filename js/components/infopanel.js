@@ -1,4 +1,4 @@
-/* ================= components/infopanel.js — Clean Add Members Row + Smooth Info Drawer ================= */
+/* ================= components/infopanel.js — Reference Add Members Row + Smooth Info Drawer ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -159,7 +159,7 @@ App.components.infopanel = (() => {
 
   function renderBody(chat, info) {
     const body = $('ipBody');
-    const headActs = $('ipHeaderActions');
+const headActs = $('ipHeaderActions');
 if (!body) return;
 body.innerHTML = '';
 if (headActs) headActs.innerHTML = '';
@@ -358,7 +358,7 @@ renderBody(chat, info);
 };
 content.append(sInp);
 if (canManage) {
-const addBtn = mk('button', '', 'display:flex !important;flex-direction:row !important;align-items:center !important;gap:12px !important;width:100% !important;padding:10px 6px !important;border:none !important;border-radius:10px !important;background:transparent !important;color:var(--accent,#6c5ce7) !important;font-weight:600 !important;font-size:14.5px !important;cursor:pointer !important;text-align:left !important;');
+const addBtn = mk('button', '', 'display:flex !important;flex-direction:row !important;align-items:center !important;gap:12px !important;width:100% !important;padding:10px 6px !important;border:none !important;border-radius:10px !important;background:transparent !important;color:#7c4dff !important;font-weight:600 !important;font-size:14.5px !important;cursor:pointer !important;text-align:left !important;');
 addBtn.type = 'button';
 addBtn.innerHTML =
 '' +
