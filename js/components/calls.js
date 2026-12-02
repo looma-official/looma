@@ -36,6 +36,45 @@ App.components.calls = (() => {
     return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
   }
 
+  function makeSvgEl(viewBox, size, elems) {
+    const ns = 'http://w3.org';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('width', String(size));
+    svg.setAttribute('height', String(size));
+    svg.setAttribute('viewBox', viewBox);
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '2.5');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    elems.forEach(item => {
+      const el = document.createElementNS(ns, item.tag);
+      Object.keys(item.attrs).forEach(k => el.setAttribute(k, String(item.attrs[k])));
+      svg.appendChild(el);
+    });
+    return svg;
+  }
+
+  function endCallIcon() {
+    return makeSvgEl('0 0 24 24', 26, [
+      { tag: 'line', attrs: { x1: 18, y1: 6, x2: 6, y2: 18 } },
+      { tag: 'line', attrs: { x1: 6, y1: 6, x2: 18, y2: 18 } }
+    ]);
+  }
+
+  function acceptCallIcon() {
+    return makeSvgEl('0 0 24 24', 26, [
+      { tag: 'polyline', attrs: { points: '20 6 9 17 4 12' } }
+    ]);
+  }
+
+  function camCallIcon() {
+    return makeSvgEl('0 0 24 24', 22, [
+      { tag: 'polygon', attrs: { points: '23 7 16 12 23 17 23 7' } },
+      { tag: 'rect', attrs: { x: 1, y: 5, width: 15, height: 14, rx: 2, ry: 2 } }
+    ]);
+  }
+
   /* ---------- Сигнальный слой через PocketBase looma_kv ---------- */
   async function getSignalDoc(callId) {
     const f = encodeURIComponent("(k='call__" + callId + "')");
@@ -66,7 +105,7 @@ App.components.calls = (() => {
     }
     const existing = await getSignalDoc(callId);
     if (existing && existing.recId) {
-      const res = await fetch(COL_URL + '/' + existing.recId, {
+      await fetch(COL_URL + '/' + existing.recId, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: payload
@@ -140,11 +179,11 @@ App.components.calls = (() => {
       '#lmCallOverlay .c-ava { width:108px;height:108px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:36px;font-weight:800;animation:lmCallPulse 1.8s infinite;position:relative;z-index:2; }',
       '#lmCallOverlay .c-name { font-size:24px;font-weight:800;margin-top:18px;text-align:center;z-index:2; }',
       '#lmCallOverlay .c-state { font-size:14.5px;color:#a5b4fc;margin-top:6px;font-weight:600;z-index:2; }',
-      '#lmCallOverlay .c-controls { display:flex;align-items:center;justify-content:center;gap:18px;z-index:3; }',
-      '#lmCallOverlay .c-btn { width:60px;height:60px;border-radius:50%;border:none;display:flex;align-items:center;justify-content:center;cursor:pointer;color:#fff;transition:transform 0.15s ease, background 0.15s ease; }',
+      '#lmCallOverlay .c-controls { display:flex;align-items:center;justify-content:center;gap:20px;z-index:3; }',
+      '#lmCallOverlay .c-btn { width:62px;height:62px;border-radius:50%;border:none;display:flex;align-items:center;justify-content:center;cursor:pointer;color:#ffffff !important;transition:transform 0.15s ease, background 0.15s ease; }',
       '#lmCallOverlay .c-btn:hover { transform:scale(1.07); }',
       '#lmCallOverlay .c-btn.glass { background:rgba(255,255,255,0.14);backdrop-filter:blur(10px); }',
-      '#lmCallOverlay .c-btn.glass.on { background:#ffffff;color:#111827; }',
+      '#lmCallOverlay .c-btn.glass.on { background:#ffffff;color:#111827 !important; }',
       '#lmCallOverlay .c-btn.accept { background:#10b981;box-shadow:0 8px 24px rgba(16,185,129,0.45); }',
       '#lmCallOverlay .c-btn.decline { background:#ef4444;box-shadow:0 8px 24px rgba(239,68,68,0.45); }',
       '#lmRemoteVideo { position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:1;display:none;background:#000; }',
@@ -209,18 +248,17 @@ App.components.calls = (() => {
     controls.className = 'c-controls';
 
     if (opts.mode === 'incoming') {
-      const btnDecline = document.createElement('button');
-      btnDecline.type = 'button';
-      btnDecline.className = 'c-btn decline';
-      btnDecline.title = en ? 'Decline' : 'Отклонить';
-      btnDecline.innerHTML = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91"/><line x1="23" y1="1" x2="1" y2="23"/></svg>';
-      btnDecline.onclick = () => declineIncoming();
-
-      const btnAccept = document.createElement('button');
-      btnAccept.type = 'button';
-      btnAccept.className = 'c-btn accept';
-      btnAccept.title = en ? 'Accept' : 'Ответить';
-btnAccept.innerHTML = '';
+const btnDecline = document.createElement('button');
+btnDecline.type = 'button';
+btnDecline.className = 'c-btn decline';
+btnDecline.title = en ? 'Decline' : 'Отклонить';
+btnDecline.appendChild(endCallIcon());
+btnDecline.onclick = () => declineIncoming();
+const btnAccept = document.createElement('button');
+btnAccept.type = 'button';
+btnAccept.className = 'c-btn accept';
+btnAccept.title = en ? 'Accept' : 'Ответить';
+btnAccept.appendChild(acceptCallIcon());
 btnAccept.onclick = () => acceptIncoming();
 controls.append(btnDecline, btnAccept);
 } else {
@@ -251,7 +289,7 @@ const btnCam = document.createElement('button');
 btnCam.type = 'button';
 btnCam.className = 'c-btn glass' + (isCamOff ? ' on' : '');
 btnCam.title = en ? 'Camera' : 'Камера';
-btnCam.innerHTML = '';
+btnCam.appendChild(camCallIcon());
 btnCam.onclick = () => {
 isCamOff = !isCamOff;
 btnCam.classList.toggle('on', isCamOff);
@@ -265,7 +303,7 @@ const btnEnd = document.createElement('button');
 btnEnd.type = 'button';
 btnEnd.className = 'c-btn decline';
 btnEnd.title = en ? 'End call' : 'Завершить';
-btnEnd.innerHTML = '';
+btnEnd.appendChild(endCallIcon());
 btnEnd.onclick = () => endCall(true);
 controls.appendChild(btnEnd);
 }
