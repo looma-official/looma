@@ -4,6 +4,14 @@ window.App = window.App || {};
 (() => {
   const { $, icon, initials } = App.utils;
 
+  /* Гарантированная загрузка модуля звонков calls.js в обход кэша */
+  if (!App.components.calls && !document.getElementById('lmCallsBootLoader')) {
+    const s = document.createElement('script');
+    s.id = 'lmCallsBootLoader';
+    s.src = 'js/components/calls.js?v=' + Date.now();
+    document.head.appendChild(s);
+  }
+
   App.applyAccent = function (hex) {
     if (!hex) return;
     document.documentElement.style.setProperty('--accent', hex);
@@ -204,9 +212,9 @@ window.App = window.App || {};
 
     const ava = document.createElement('div');
     ava.className = 'avatar a50';
-    ava.style.cssText = 'width:52px;height:52px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px;flex-shrink:0;' +
-      (me.avatar
-        ? ('background-image:url(' + me.avatar + ');background-size:cover;background-position:center;color:transparent;')
+ava.style.cssText = 'width:52px;height:52px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px;flex-shrink:0;' +
+(me.avatar
+? ('background-image:url(' + me.avatar + ');background-size:cover;background-position:center;color:transparent;')
 : 'background:linear-gradient(135deg,#10b981,#6c5ce7);color:#fff;');
 ava.textContent = initials(name);
 const pTexts = document.createElement('div');
