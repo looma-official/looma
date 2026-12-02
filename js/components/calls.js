@@ -1,4 +1,4 @@
-/* ================= components/calls.js — Real-Time WebRTC Audio & Video Calls via PocketBase Signaling ================= */
+/* ================= components/calls.js — Auto-Inject Header Call Buttons + WebRTC Audio/Video Calls ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -36,6 +36,38 @@ App.components.calls = (() => {
     return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
   }
 
+  function makeSvgEl(viewBox, size, elems) {
+    const ns = 'http://w3.org';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('width', String(size));
+    svg.setAttribute('height', String(size));
+    svg.setAttribute('viewBox', viewBox);
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '2.1');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    elems.forEach(item => {
+      const el = document.createElementNS(ns, item.tag);
+      Object.keys(item.attrs).forEach(k => el.setAttribute(k, String(item.attrs[k])));
+      svg.appendChild(el);
+    });
+    return svg;
+  }
+
+  function phoneSvg(size) {
+    return makeSvgEl('0 0 24 24', size || 20, [
+      { tag: 'path', attrs: { d: 'M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z' } }
+    ]);
+  }
+
+  function videoSvg(size) {
+    return makeSvgEl('0 0 24 24', size || 20, [
+      { tag: 'polygon', attrs: { points: '23 7 16 12 23 17 23 7' } },
+      { tag: 'rect', attrs: { x: 1, y: 5, width: 15, height: 14, rx: 2, ry: 2 } }
+    ]);
+  }
+
   function setBtnGlyph(btn, iconName, fallbackChar) {
     const raw = (typeof icon === 'function') ? icon(iconName) : '';
     if (raw && raw.includes('svg')) {
@@ -46,6 +78,64 @@ App.components.calls = (() => {
       btn.style.fontWeight = '700';
     }
   }
+
+  /* ---------- Авто-вставка кнопок звонка в шапку личного чата ---------- */
+  function injectHeaderButtons() {
+    const header = document.getElementById('cheader');
+    if (!header) return;
+    const aid = App.store && App.store.state && App.store.state.activeId;
+    const chat = aid && App.store.getChat ? App.store.getChat(aid) : null;
+    const isDm = chat && (chat.type === 'dm' || String(chat.id).startsWith('c_dm_'));
+
+    const existingAudio = document.getElementById('hAudioCall');
+    const existingVideo = document.getElementById('hVideoCall');
+
+    if (!isDm) {
+      if (existingAudio) existingAudio.remove();
+      if (existingVideo) existingVideo.remove();
+      return;
+    }
+
+    if (existingAudio && existingAudio.dataset.chatId === chat.id) return;
+    if (existingAudio) existingAudio.remove();
+    if (existingVideo) existingVideo.remove();
+
+    const en = isEn();
+    const searchBtn = document.getElementById('hSearch');
+
+    const btnAudio = document.createElement('button');
+    btnAudio.type = 'button';
+    btnAudio.className = 'iconbtn';
+    btnAudio.id = 'hAudioCall';
+    btnAudio.dataset.chatId = chat.id;
+    btnAudio.title = en ? 'Voice call' : 'Аудиозвонок';
+    btnAudio.appendChild(phoneSvg(20));
+    btnAudio.onclick = e => {
+      e.stopPropagation();
+      startCall(chat, false);
+    };
+
+    const btnVideo = document.createElement('button');
+    btnVideo.type = 'button';
+    btnVideo.className = 'iconbtn';
+    btnVideo.id = 'hVideoCall';
+    btnVideo.dataset.chatId = chat.id;
+    btnVideo.title = en ? 'Video call' : 'Видеозвонок';
+    btnVideo.appendChild(videoSvg(20));
+    btnVideo.onclick = e => {
+      e.stopPropagation();
+      startCall(chat, true);
+    };
+
+    if (searchBtn && searchBtn.parentNode === header) {
+      header.insertBefore(btnAudio, searchBtn);
+      header.insertBefore(btnVideo, searchBtn);
+    } else {
+      header.append(btnAudio, btnVideo);
+    }
+  }
+
+  setInterval(injectHeaderButtons, 450);
 
   /* ---------- Сигнальный слой через PocketBase looma_kv ---------- */
   async function getSignalDoc(callId) {
@@ -158,90 +248,75 @@ App.components.calls = (() => {
       '#lmCallOverlay .c-btn:hover { transform:scale(1.07); }',
       '#lmCallOverlay .c-btn.glass { background:rgba(255,255,255,0.16);backdrop-filter:blur(10px); }',
       '#lmCallOverlay .c-btn.glass.on { background:#ffffff;color:#111827 !important; }',
-      '#lmCallOverlay .c-btn.accept { background:#10b981;box-shadow:0 8px 24px rgba(16,185,129,0.45); }',
-      '#lmCallOverlay .c-btn.decline { background:#ef4444;box-shadow:0 8px 24px rgba(239,68,68,0.45); }',
-      '#lmRemoteVideo { position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:1;display:none;background:#000; }',
-      '#lmLocalVideo { position:absolute;right:18px;bottom:124px;width:112px;height:156px;border-radius:16px;object-fit:cover;z-index:3;display:none;border:2px solid rgba(255,255,255,0.25);box-shadow:0 12px 30px rgba(0,0,0,0.6);background:#111;transform:scaleX(-1); }'
-    ].join('\n');
-    document.head.appendChild(st);
-  }
-
-  function renderCallOverlay(opts) {
-    ensureStyles();
-    const old = document.getElementById('lmCallOverlay');
-    if (old) old.remove();
-
-    const en = isEn();
-    const ov = document.createElement('div');
-    ov.id = 'lmCallOverlay';
-
-    const remoteVid = document.createElement('video');
-    remoteVid.id = 'lmRemoteVideo';
-    remoteVid.autoplay = true;
-    remoteVid.playsInline = true;
-
-    const remoteAud = document.createElement('audio');
-    remoteAud.id = 'lmRemoteAudio';
-    remoteAud.autoplay = true;
-
-    const localVid = document.createElement('video');
-    localVid.id = 'lmLocalVideo';
-    localVid.autoplay = true;
-    localVid.muted = true;
-    localVid.playsInline = true;
-
-    const topBlock = document.createElement('div');
-    topBlock.id = 'lmCallTopInfo';
-    topBlock.style.cssText = 'display:flex;flex-direction:column;align-items:center;margin-top:24px;z-index:2;';
-
-    const ava = document.createElement('div');
-    ava.className = 'c-ava';
-    if (opts.peerAvatar) {
-      ava.style.backgroundImage = 'url(' + opts.peerAvatar + ')';
-      ava.style.backgroundSize = 'cover';
-      ava.style.backgroundPosition = 'center';
-      ava.style.color = 'transparent';
-    } else {
-      ava.style.background = opts.peerColor || 'linear-gradient(135deg,#6c5ce7,#3b82f6)';
-    }
-    ava.textContent = initials(opts.peerName || 'U');
-
-    const nm = document.createElement('div');
-    nm.className = 'c-name';
-    nm.textContent = opts.peerName || 'Собеседник';
-
-    const st = document.createElement('div');
-    st.id = 'lmCallStatus';
-    st.className = 'c-state';
-    st.textContent = opts.statusText || '';
-
-    topBlock.append(ava, nm, st);
-
-    const controls = document.createElement('div');
-    controls.id = 'lmCallControls';
-    controls.className = 'c-controls';
-
-    if (opts.mode === 'incoming') {
-      const btnDecline = document.createElement('button');
-      btnDecline.type = 'button';
-      btnDecline.className = 'c-btn decline';
-      btnDecline.title = en ? 'Decline' : 'Отклонить';
-      setBtnGlyph(btnDecline, 'close', '✕');
-      btnDecline.onclick = () => declineIncoming();
-
-      const btnAccept = document.createElement('button');
-      btnAccept.type = 'button';
-      btnAccept.className = 'c-btn accept';
-      btnAccept.title = en ? 'Accept' : 'Ответить';
-      setBtnGlyph(btnAccept, 'check', '✓');
-      btnAccept.onclick = () => acceptIncoming();
-
-      controls.append(btnDecline, btnAccept);
-    } else {
-      appendActiveControls(controls, opts.withVideo);
-    }
-
-    ov.append(remoteVid, remoteAud, localVid, topBlock, controls);
+'#lmCallOverlay .c-btn.accept { background:#10b981;box-shadow:0 8px 24px rgba(16,185,129,0.45); }',
+'#lmCallOverlay .c-btn.decline { background:#ef4444;box-shadow:0 8px 24px rgba(239,68,68,0.45); }',
+'#lmRemoteVideo { position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:1;display:none;background:#000; }',
+'#lmLocalVideo { position:absolute;right:18px;bottom:124px;width:112px;height:156px;border-radius:16px;object-fit:cover;z-index:3;display:none;border:2px solid rgba(255,255,255,0.25);box-shadow:0 12px 30px rgba(0,0,0,0.6);background:#111;transform:scaleX(-1); }'
+].join('\n');
+document.head.appendChild(st);
+}
+function renderCallOverlay(opts) {
+ensureStyles();
+const old = document.getElementById('lmCallOverlay');
+if (old) old.remove();
+const en = isEn();
+const ov = document.createElement('div');
+ov.id = 'lmCallOverlay';
+const remoteVid = document.createElement('video');
+remoteVid.id = 'lmRemoteVideo';
+remoteVid.autoplay = true;
+remoteVid.playsInline = true;
+const remoteAud = document.createElement('audio');
+remoteAud.id = 'lmRemoteAudio';
+remoteAud.autoplay = true;
+const localVid = document.createElement('video');
+localVid.id = 'lmLocalVideo';
+localVid.autoplay = true;
+localVid.muted = true;
+localVid.playsInline = true;
+const topBlock = document.createElement('div');
+topBlock.id = 'lmCallTopInfo';
+topBlock.style.cssText = 'display:flex;flex-direction:column;align-items:center;margin-top:24px;z-index:2;';
+const ava = document.createElement('div');
+ava.className = 'c-ava';
+if (opts.peerAvatar) {
+ava.style.backgroundImage = 'url(' + opts.peerAvatar + ')';
+ava.style.backgroundSize = 'cover';
+ava.style.backgroundPosition = 'center';
+ava.style.color = 'transparent';
+} else {
+ava.style.background = opts.peerColor || 'linear-gradient(135deg,#6c5ce7,#3b82f6)';
+}
+ava.textContent = initials(opts.peerName || 'U');
+const nm = document.createElement('div');
+nm.className = 'c-name';
+nm.textContent = opts.peerName || 'Собеседник';
+const st = document.createElement('div');
+st.id = 'lmCallStatus';
+st.className = 'c-state';
+st.textContent = opts.statusText || '';
+topBlock.append(ava, nm, st);
+const controls = document.createElement('div');
+controls.id = 'lmCallControls';
+controls.className = 'c-controls';
+if (opts.mode === 'incoming') {
+const btnDecline = document.createElement('button');
+btnDecline.type = 'button';
+btnDecline.className = 'c-btn decline';
+btnDecline.title = en ? 'Decline' : 'Отклонить';
+setBtnGlyph(btnDecline, 'close', '✕');
+btnDecline.onclick = () => declineIncoming();
+const btnAccept = document.createElement('button');
+btnAccept.type = 'button';
+btnAccept.className = 'c-btn accept';
+btnAccept.title = en ? 'Accept' : 'Ответить';
+setBtnGlyph(btnAccept, 'check', '✓');
+btnAccept.onclick = () => acceptIncoming();
+controls.append(btnDecline, btnAccept);
+} else {
+appendActiveControls(controls, opts.withVideo);
+}
+ov.append(remoteVid, remoteAud, localVid, topBlock, controls);
 document.body.appendChild(ov);
 }
 function appendActiveControls(controls, withVideo) {
@@ -358,7 +433,7 @@ return pc;
 }
 /* ---------- Исходящий звонок ---------- */
 async function startCall(chat, withVideo) {
-if (!chat || chat.type !== 'dm') {
+if (!chat || (chat.type !== 'dm' && !String(chat.id).startsWith('c_dm_'))) {
 App.utils.toast(isEn() ? 'Calls are available in direct chats' : 'Звонки доступны в личных чатах');
 return;
 }
@@ -588,6 +663,7 @@ break;
 } catch (e) {}
 }, 1800);
 }
+injectHeaderButtons();
 startIncomingWatcher();
 return { startCall, endCall };
 })();
