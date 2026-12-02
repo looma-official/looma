@@ -1,10 +1,66 @@
-/* ================= components/bubbles.js — Guaranteed Bubble Background + Instant Voice Playback ================= */
+/* ================= components/bubbles.js — Fullscreen Media Lightbox + Smooth Animations + Instant Voice ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
 
 App.components.bubbles = (() => {
   const { esc, icon, seeded, fmtDur, fmtSize } = App.utils;
+
+  function openLightbox(src) {
+    if (!src) return;
+    const old = document.getElementById('lmLightbox');
+    if (old) old.remove();
+
+    const overlay = document.createElement('div');
+    overlay.id = 'lmLightbox';
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:999999;background:rgba(8,10,18,0.88);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;padding:20px;box-sizing:border-box;opacity:0;transition:opacity 0.22s ease;';
+
+    const topBar = document.createElement('div');
+    topBar.style.cssText = 'position:absolute;top:16px;right:18px;display:flex;align-items:center;gap:10px;z-index:2;';
+
+    const dlBtn = document.createElement('a');
+    dlBtn.href = src;
+    dlBtn.download = 'looma_' + Date.now() + '.png';
+    dlBtn.title = 'Скачать';
+    dlBtn.style.cssText = 'height:38px;padding:0 14px;border-radius:19px;background:rgba(255,255,255,0.14);color:#fff;text-decoration:none;font-size:13px;font-weight:600;display:flex;align-items:center;justify-content:center;backdrop-filter:blur(6px);transition:background 0.15s ease;';
+    dlBtn.textContent = '⬇ Скачать';
+    dlBtn.onmouseenter = () => { dlBtn.style.background = 'rgba(255,255,255,0.24)'; };
+    dlBtn.onmouseleave = () => { dlBtn.style.background = 'rgba(255,255,255,0.14)'; };
+
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.title = 'Закрыть (Esc)';
+    closeBtn.style.cssText = 'width:38px;height:38px;border:none;border-radius:50%;background:rgba(255,255,255,0.14);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:background 0.15s ease;';
+    closeBtn.innerHTML = icon('close');
+    closeBtn.onmouseenter = () => { closeBtn.style.background = 'rgba(239,68,68,0.75)'; };
+    closeBtn.onmouseleave = () => { closeBtn.style.background = 'rgba(255,255,255,0.14)'; };
+
+    topBar.append(dlBtn, closeBtn);
+
+    const img = document.createElement('img');
+    img.src = src;
+    img.style.cssText = 'max-width:94vw;max-height:88vh;border-radius:14px;box-shadow:0 24px 64px rgba(0,0,0,0.75);object-fit:contain;transform:scale(0.94);transition:transform 0.24s cubic-bezier(0.2,0.8,0.2,1);user-select:none;';
+
+    overlay.append(topBar, img);
+    document.body.appendChild(overlay);
+
+    requestAnimationFrame(() => {
+      overlay.style.opacity = '1';
+      img.style.transform = 'scale(1)';
+    });
+
+    const close = () => {
+      document.removeEventListener('keydown', onKey);
+      overlay.style.opacity = '0';
+      img.style.transform = 'scale(0.94)';
+      setTimeout(() => overlay.remove(), 220);
+    };
+
+    const onKey = e => { if (e.key === 'Escape') close(); };
+    document.addEventListener('keydown', onKey);
+    closeBtn.onclick = close;
+    overlay.onclick = e => { if (e.target === overlay) close(); };
+  }
 
   function buildAudioSrc(raw) {
     if (!raw) return '';
@@ -28,13 +84,15 @@ App.components.bubbles = (() => {
     return '<span class="meta">' + esc(m.time) + ' ' +
       '<span class="ticks sent" data-tick>✓</span></span>';
   }
+
   function metaHtml(m) {
     return '<span class="meta">' + esc(m.time) + '</span>';
   }
 
   function quoteHtml(q) {
     if (!q || (!q.text && !q.sender)) return '';
-    return '<div class="quote" data-q><div class="qsender">' + esc(q.sender) +
+    const refMid = q.mid ? (' data-ref="' + esc(q.mid) + '"') : '';
+    return '<div class="quote" data-q' + refMid + '><div class="qsender">' + esc(q.sender) +
       '</div><div class="qtext">' + esc(q.text) + '</div></div>';
   }
 
@@ -95,6 +153,27 @@ App.components.bubbles = (() => {
     d.innerHTML = head + fwdHtml(m) + quoteHtml(m.replyTo) + bodyHtml(m) +
       (out ? ticksHtml(m) : metaHtml(m)) + '<div class="clear"></div>';
 
+    const picEl = d.querySelector('img.pic');
+    if (picEl) {
+      picEl.addEventListener('click', e => {
+        e.stopPropagation();
+        openLightbox(picEl.src);
+      });
+    }
+
+    const quoteEl = d.querySelector('[data-q]');
+    if (quoteEl && quoteEl.dataset.ref) {
+      quoteEl.addEventListener('click', e => {
+        e.stopPropagation();
+        const target = document.querySelector('#msgsInner .msg[data-mid="' + quoteEl.dataset.ref + '"]');
+        if (target) {
+          target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          target.classList.add('hl');
+          setTimeout(() => target.classList.remove('hl'), 1400);
+        }
+      });
+    }
+
     const play = d.querySelector('[data-play]');
     if (play) {
       let audioEl = null;
@@ -153,5 +232,5 @@ App.components.bubbles = (() => {
     setTimeout(() => { t.classList.remove('sent'); t.classList.add('read'); }, 1100);
   }
 
-  return { render, animateTicks };
+  return { render, animateTicks, openLightbox };
 })();
