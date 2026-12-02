@@ -1,4 +1,4 @@
-/* ================= js/api.js — Exact Time-Sorted Messages + Reliable Unread Counter ================= */
+/* ================= js/api.js — Full Account Deletion Cleanup + Time-Sorted Messages + Reliable Unread ================= */
 'use strict';
 window.App = window.App || {};
 
@@ -105,6 +105,21 @@ App.api = (() => {
         const joined = rawMap[bk].join('');
         if (joined) _chunkCache[bk] = joined;
       });
+    } catch (e) {}
+  }
+
+  async function deleteRecordsByFilter(filterExpr) {
+    try {
+      const filterStr = encodeURIComponent(filterExpr);
+      const res = await fetch(COL_URL + '?perPage=500&skipTotal=1&fields=id&filter=' + filterStr + '&_t=' + Date.now());
+      if (!res.ok) return;
+      const json = await res.json();
+      const items = json.items || [];
+      for (const item of items) {
+        if (item.id) {
+          await fetch(COL_URL + '/' + item.id, { method: 'DELETE' }).catch(() => {});
+        }
+      }
     } catch (e) {}
   }
 
@@ -252,19 +267,19 @@ App.api = (() => {
         body: payload
       });
       if (!res.ok) throw new Error('Ошибка обновления: ' + res.status);
-      const saved = await res.json();
-      obj._serverTs = saved.updated ? Date.parse(saved.updated) : Date.now();
-      _cache[docKey] = { recId: saved.id, data: obj };
-    } else {
-      const res = await fetch(COL_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: payload
-      });
-      if (!res.ok) throw new Error('Ошибка сохранения: ' + res.status);
-      const saved = await res.json();
-      obj._serverTs = saved.created ? Date.parse(saved.created) : Date.now();
-      _cache[docKey] = { recId: saved.id, data: obj };
+const saved = await res.json();
+obj._serverTs = saved.updated ? Date.parse(saved.updated) : Date.now();
+_cache[docKey] = { recId: saved.id, data: obj };
+} else {
+const res = await fetch(COL_URL, {
+method: 'POST',
+headers: { 'Content-Type': 'application/json' },
+body: payload
+});
+if (!res.ok) throw new Error('Ошибка сохранения: ' + res.status);
+const saved = await res.json();
+obj._serverTs = saved.created ? Date.parse(saved.created) : Date.now();
+_cache[docKey] = { recId: saved.id, data: obj };
 }
 return obj;
 }
@@ -329,7 +344,8 @@ let subtitle = isSaved
 : ((chat.members || []).length + ' участн.'));
 if (chat.type === 'dm') {
 const otherId = (chat.members || []).find(id => id !== meId) || meId;
-const other = users.find(u => u.id === otherId) || { name: 'Пользователь', username: 'user' };
+const other = users.find(u => u.id === otherId);
+if (!other) return null;
 title = other.name || other.username;
 initials = title.slice(0, 2).toUpperCase();
 color = other.color || getColor(other.id);
@@ -481,9 +497,24 @@ me.lastSeen = Date.now();
 putDoc('user__' + me.id, me).catch(() => {});
 }
 if (method === 'GET' && path === '/me') return { user: me, me };
+const allChats = await getChats();
 if (method === 'POST' && path === '/me/delete') {
+for (const chat of allChats) {
+const isMember = Array.isArray(chat.members) && chat.members.includes(me.id);
+const isOwner = chat.ownerId === me.id;
+if (!isMember && !isOwner && chat.id !== 'c_saved_' + me.id) continue;
+if (chat.type === 'dm' || chat.id === 'c_saved_' + me.id || isOwner) {
+await delDoc('chat__' + chat.id);
+await deleteRecordsByFilter("(k~'msg__" + chat.id + "')");
+} else {
+chat.members = (chat.members || []).filter(id => id !== me.id);
+chat.admins = (chat.admins || []).filter(id => id !== me.id);
+if (chat.userState) delete chat.userState[me.id];
+await putDoc('chat' + chat.id, chat);
+}
+}
 await delDoc('user__' + me.id);
-await delDoc('chat__c_saved_' + me.id);
+await deleteRecordsByFilter("(k~'chunk__user__" + me.id + "')");
 setToken(null);
 return { ok: true };
 }
@@ -509,7 +540,6 @@ const updated = enrichUser(me);
 await putDoc('user__' + updated.id, updated);
 return { user: updated };
 }
-const allChats = await getChats();
 if (method === 'GET' && path.startsWith('/users/search')) {
 const rawQ = decodeURIComponent(path.split('q=').slice(1).join('q=')).trim();
 const qLower = cleanUsername(rawQ);
@@ -551,7 +581,9 @@ return { users: list, rooms: publicRooms };
 if (method === 'GET' && path === '/chats') {
 const recentByChat = await fetchRecentMessagesSummary(me.id, me.username);
 const myChats = allChats.filter(c => (c.members || []).includes(me.id) && !(c.deletedFor && c.deletedFor.includes(me.id)));
-const formatted = myChats.map(c => formatChatForUser(c, me, users, recentByChat[c.id] || []));
+const formatted = myChats
+.map(c => formatChatForUser(c, me, users, recentByChat[c.id] || []))
+.filter(Boolean);
 formatted.sort((a, b) => {
 if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
 const ta = a.lastMessage ? (a.lastMessage._serverTs || a.lastMessage.ts) : 0;
@@ -629,6 +661,7 @@ chat.deletedFor = Array.from(new Set([...(chat.deletedFor || []), me.id]));
 await putDoc('chat__' + chatId, chat);
 } else {
 await delDoc('chat__' + chatId);
+await deleteRecordsByFilter("(k~'msg__" + chatId + "__')");
 }
 return { ok: true };
 }
