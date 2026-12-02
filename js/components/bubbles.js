@@ -1,4 +1,4 @@
-/* ================= components/bubbles.js — Fullscreen Media Lightbox + Smooth Animations + Instant Voice ================= */
+/* ================= components/bubbles.js — Photo Frame + Overlay Timestamp + Fullscreen Lightbox ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -80,13 +80,13 @@ App.components.bubbles = (() => {
     return h;
   }
 
-  function ticksHtml(m) {
-    return '<span class="meta">' + esc(m.time) + ' ' +
+  function ticksHtml(m, extraCls) {
+    return '<span class="meta' + (extraCls ? ' ' + extraCls : '') + '">' + esc(m.time) + ' ' +
       '<span class="ticks sent" data-tick>✓</span></span>';
   }
 
-  function metaHtml(m) {
-    return '<span class="meta">' + esc(m.time) + '</span>';
+  function metaHtml(m, extraCls) {
+    return '<span class="meta' + (extraCls ? ' ' + extraCls : '') + '">' + esc(m.time) + '</span>';
   }
 
   function quoteHtml(q) {
@@ -104,11 +104,11 @@ App.components.bubbles = (() => {
   function bodyHtml(m) {
     switch (m.kind) {
       case 'image':
-        return '<img class="pic" src="' + esc(m.src || m.data) + '" alt="photo" loading="lazy">' +
-          (m.text ? '<span class="body">' + esc(m.text) + '</span>' : '');
+        return '<div class="picwrap"><img class="pic" src="' + esc(m.src || m.data) + '" alt="photo" loading="lazy"></div>' +
+          (m.text ? '<div class="piccap"><span class="body">' + esc(m.text) + '</span></div>' : '');
       case 'video':
-        return '<video class="pic" src="' + esc(m.src || m.data) + '" controls playsinline></video>' +
-          (m.text ? '<span class="body">' + esc(m.text) + '</span>' : '');
+        return '<div class="picwrap"><video class="pic" src="' + esc(m.src || m.data) + '" controls playsinline></video></div>' +
+          (m.text ? '<div class="piccap"><span class="body">' + esc(m.text) + '</span></div>' : '');
       case 'file':
         return '<a class="file" href="' + esc(m.data || '#') + '" download="' + esc(m.fileName || 'file') + '"><div class="fic">' + icon('file') + '</div>' +
           '<div><div class="fname">' + esc(m.fileName || 'Файл') + '</div>' +
@@ -132,7 +132,16 @@ App.components.bubbles = (() => {
     const d = document.createElement('div');
     const out = m.out || (m.from === (App.me && App.me.username));
     const isSticker = m.kind === 'sticker';
-    d.className = 'msg ' + (out ? 'out' : 'in') + (isSticker ? ' stickerbox' : '');
+    const isMedia = m.kind === 'image' || m.kind === 'video';
+    const hasCaption = !!(m.text && String(m.text).trim());
+    const hasHeader = (!out && (chat.type === 'group' || chat.type === 'channel') && m.sender) || !!m.forwardedFrom || !!(m.replyTo && (m.replyTo.text || m.replyTo.sender));
+
+    let cls = 'msg ' + (out ? 'out' : 'in');
+    if (isSticker) cls += ' stickerbox';
+    if (isMedia) cls += hasCaption ? ' mediacard hascap' : ' mediacard nocap';
+    if (isMedia && hasHeader) cls += ' hashead';
+
+    d.className = cls;
     d.dataset.mid = m.mid || m.id;
     d.style.webkitTouchCallout = 'none';
 
@@ -150,8 +159,13 @@ App.components.bubbles = (() => {
       head = '<div class="sender" style="color:' + esc(m.color || '#00e5ff') + '">' +
         esc(m.sender) + '</div>';
 
-    d.innerHTML = head + fwdHtml(m) + quoteHtml(m.replyTo) + bodyHtml(m) +
-      (out ? ticksHtml(m) : metaHtml(m)) + '<div class="clear"></div>';
+    const topMeta = head + fwdHtml(m) + quoteHtml(m.replyTo);
+    const wrappedTop = (isMedia && topMeta) ? ('<div class="mediatop">' + topMeta + '</div>') : topMeta;
+    const isOverlayTime = isMedia && !hasCaption;
+
+    d.innerHTML = wrappedTop + bodyHtml(m) +
+      (out ? ticksHtml(m, isOverlayTime ? 'picmeta' : '') : metaHtml(m, isOverlayTime ? 'picmeta' : '')) +
+      '<div class="clear"></div>';
 
     const picEl = d.querySelector('img.pic');
     if (picEl) {
@@ -211,26 +225,24 @@ App.components.bubbles = (() => {
         }
         const on = play.classList.toggle('on');
         if (on) {
-          play.innerHTML = icon('check', 'sm');
-          audioEl.play().catch(() => {
-            play.classList.remove('on');
-            play.innerHTML = icon('play', 'sm');
-          });
-        } else {
-          play.innerHTML = icon('play', 'sm');
-          audioEl.pause();
-        }
-      });
-    }
-    return d;
-  }
-
-  function animateTicks(bubbleEl) {
-    const t = bubbleEl.querySelector('[data-tick]');
-    if (!t) return;
-    setTimeout(() => { t.textContent = '✓✓'; }, 350);
-    setTimeout(() => { t.classList.remove('sent'); t.classList.add('read'); }, 1100);
-  }
-
-  return { render, animateTicks, openLightbox };
+play.innerHTML = icon('check', 'sm');
+audioEl.play().catch(() => {
+play.classList.remove('on');
+play.innerHTML = icon('play', 'sm');
+});
+} else {
+play.innerHTML = icon('play', 'sm');
+audioEl.pause();
+}
+});
+}
+return d;
+}
+function animateTicks(bubbleEl) {
+const t = bubbleEl.querySelector('[data-tick]');
+if (!t) return;
+setTimeout(() => { t.textContent = '✓✓'; }, 350);
+setTimeout(() => { t.classList.remove('sent'); t.classList.add('read'); }, 1100);
+}
+return { render, animateTicks, openLightbox };
 })();
