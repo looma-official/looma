@@ -1,4 +1,3 @@
-/* ================= js/app.js — Smooth Drawer Animations + Mobile Keyboard Fix + Working NewChat ================= */
 'use strict';
 window.App = window.App || {};
 
@@ -23,6 +22,57 @@ window.App = window.App || {};
     const savedAcc = localStorage.getItem('looma_accent');
     if (savedAcc) App.applyAccent(savedAcc);
   } catch (e) {}
+
+  /* Звук входящих уведомлений (мягкий двухтоновый сигнал Looma через Web Audio API) */
+  let audioCtx = null;
+  function unlockAudio() {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!audioCtx) audioCtx = new AC();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+    } catch (e) {}
+  }
+  document.addEventListener('pointerdown', unlockAudio, { passive: true });
+  document.addEventListener('keydown', unlockAudio, { passive: true });
+
+  App.playNotifSound = function () {
+    try {
+      const st = (App.store && App.store.state && App.store.state.settings) || {};
+      if (st.sounds === false) return;
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!audioCtx) audioCtx = new AC();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(660, now);
+      osc.frequency.setValueAtTime(880, now + 0.08);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.exponentialRampToValueAtTime(0.14, now + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.25);
+    } catch (e) {}
+  };
+
+  /* Учёт прочитанных сообщений по чатам, чтобы однёрка появлялась на закрытых чатах и исчезала при открытии */
+  const READ_MAP_KEY = 'looma_read_map';
+  let readMap = {};
+  try { readMap = JSON.parse(localStorage.getItem(READ_MAP_KEY) || '{}') || {}; } catch (e) { readMap = {}; }
+  const seenMsgIds = new Set();
+  let firstSyncDone = false;
+
+  App.markChatReadLocal = function (chatId) {
+    if (!chatId) return;
+    readMap[chatId] = Date.now();
+    try { localStorage.setItem(READ_MAP_KEY, JSON.stringify(readMap)); } catch (e) {}
+  };
 
   /* Подстройка высоты под клавиатуру на телефоне */
   function setupMobileViewport() {
@@ -51,9 +101,7 @@ window.App = window.App || {};
 
   function triggerNewChatModal() {
     const back = $('modalback');
-    if (back) {
-      back.style.cssText = '';
-    }
+    if (back) back.style.cssText = '';
     if (App.components.newchat) {
       if (typeof App.components.newchat.open === 'function') App.components.newchat.open();
       else if (typeof App.components.newchat.show === 'function') App.components.newchat.show();
@@ -133,63 +181,91 @@ window.App = window.App || {};
     panel.querySelector('#drNewGrp').onclick = () => { closeDr(); setTimeout(triggerNewChatModal, 120); };
     panel.querySelector('#drSaved').onclick = () => {
       closeDr();
-      const savedId = 'c_saved_' + (App.me && App.me.id);
-      if (App.components.chatview) App.components.chatview.open(savedId);
-    };
-    panel.querySelector('#drSettings').onclick = () => { closeDr(); App.components.settings && App.components.settings.open(); };
-  }
-
-  function wireShell() {
-    const menuBtn = $('menuBtn') || $('bMenu');
-    if (menuBtn) {
-      menuBtn.innerHTML = icon('menu');
-      menuBtn.onclick = openBuiltInDrawer;
-    }
-
-    const newBtn = $('newChatBtn') || $('bNew');
-    if (newBtn) {
-      newBtn.innerHTML = icon('edit');
-      newBtn.onclick = triggerNewChatModal;
-    }
-
-    const sIco = $('sIcon');
-    if (sIco) sIco.innerHTML = icon('search');
-
-    const ball = $('welcome') && $('welcome').querySelector('.ball');
-    if (ball) ball.innerHTML = icon('logo', 'lg');
-
-    const sBox = $('search') || $('searchBox') || document.querySelector('#sidebar input');
-    if (sBox) {
-      sBox.oninput = e => App.components.chatlist && App.components.chatlist.render(e.target.value);
-    }
-
-    App.applyLang();
-  }
-
-  async function syncChatsNow() {
-    if (App.store && typeof App.store.init === 'function') {
-      await App.store.init();
-    } else if (App.store && typeof App.store.refreshChats === 'function') {
-      await App.store.refreshChats();
-    } else if (App.store && typeof App.store.load === 'function') {
-      await App.store.load();
-    } else if (App.api && typeof App.api.chats === 'function') {
-      const d = await App.api.chats();
-      if (App.store && App.store.state) App.store.state.chats = (d && d.chats) || [];
-    }
-    if (App.components.chatlist && App.components.chatlist.render) {
-      App.components.chatlist.render(App.store && App.store.state && App.store.state.filter);
-    }
-  }
-
-  async function bootApp() {
-    if (!booted) {
-      booted = true;
-      try { wireShell(); } catch (e) { console.warn('wireShell:', e); }
-    }
-    try {
-      await syncChatsNow();
-    } catch (e) {
+const savedId = 'c_saved_' + (App.me && App.me.id);
+if (App.components.chatview) App.components.chatview.open(savedId);
+};
+panel.querySelector('#drSettings').onclick = () => { closeDr(); App.components.settings && App.components.settings.open(); };
+}
+function wireShell() {
+const menuBtn = $('menuBtn') || $('bMenu');
+if (menuBtn) {
+menuBtn.innerHTML = icon('menu');
+menuBtn.onclick = openBuiltInDrawer;
+}
+const newBtn = $('newChatBtn') || $('bNew');
+if (newBtn) {
+newBtn.innerHTML = icon('edit');
+newBtn.onclick = triggerNewChatModal;
+}
+const sIco = $('sIcon');
+if (sIco) sIco.innerHTML = icon('search');
+const ball = $('welcome') && $('welcome').querySelector('.ball');
+if (ball) ball.innerHTML = icon('logo', 'lg');
+const sBox = $('search') || $('searchBox') || document.querySelector('#sidebar input');
+if (sBox) {
+sBox.oninput = e => App.components.chatlist && App.components.chatlist.render(e.target.value);
+}
+App.applyLang();
+}
+async function syncChatsNow() {
+if (App.store && typeof App.store.init === 'function') {
+await App.store.init();
+} else if (App.store && typeof App.store.refreshChats === 'function') {
+await App.store.refreshChats();
+} else if (App.store && typeof App.store.load === 'function') {
+await App.store.load();
+} else if (App.api && typeof App.api.chats === 'function') {
+const d = await App.api.chats();
+if (App.store && App.store.state) App.store.state.chats = (d && d.chats) || [];
+}
+const myId = App.me && App.me.id;
+const myUn = App.me && App.me.username;
+const activeId = App.store && App.store.state && App.store.state.activeId;
+const chats = (App.store && App.store.state && App.store.state.chats) || [];
+const notifOn = !App.store || !App.store.state || !App.store.state.settings || App.store.state.settings.notifications !== false;
+let shouldRing = false;
+for (const c of chats) {
+const lm = c.lastMessage;
+if (!lm) continue;
+const msgKey = lm.mid || lm.id || (c.id + '_' + (lm.ts || lm.serverTs || 0));
+const msgTs = lm._serverTs || lm.serverTs || lm.ts || 0;
+const isFromOther = (lm.senderId && lm.senderId !== myId) || (lm.from && lm.from !== myUn);
+if (activeId === c.id) {
+c.unread = 0;
+c.unreadCount = 0;
+App.markChatReadLocal(c.id);
+seenMsgIds.add(msgKey);
+continue;
+}
+if (isFromOther) {
+const lastReadLocal = readMap[c.id] || 0;
+if (msgTs > lastReadLocal) {
+c.unread = notifOn ? Math.max(c.unread || 0, 1) : 0;
+c.unreadCount = c.unread;
+} else {
+c.unread = 0;
+c.unreadCount = 0;
+}
+if (firstSyncDone && !seenMsgIds.has(msgKey) && !c.muted) {
+shouldRing = true;
+}
+}
+seenMsgIds.add(msgKey);
+}
+firstSyncDone = true;
+if (shouldRing) App.playNotifSound();
+if (App.components.chatlist && App.components.chatlist.render) {
+App.components.chatlist.render(App.store && App.store.state && App.store.state.filter);
+}
+}
+async function bootApp() {
+if (!booted) {
+booted = true;
+try { wireShell(); } catch (e) { console.warn('wireShell:', e); }
+}
+try {
+await syncChatsNow();
+} catch (e) {
 App.utils.toast('Ошибка загрузки чатов: ' + (e.message || ''));
 }
 if (globalPoll) clearInterval(globalPoll);
@@ -198,7 +274,7 @@ if (!App.api.token) return;
 try {
 await syncChatsNow();
 } catch (e) {}
-}, 3000);
+}, 2500);
 }
 App.onAuthed = function (user) {
 App.me = user;
