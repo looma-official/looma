@@ -1,4 +1,4 @@
-/* ================= components/bubbles.js — Guaranteed Photo Frame + Overlay Time + Fullscreen Lightbox ================= */
+/* ================= components/bubbles.js — Live Voice Counter + Scrubbing + Photo Frame + Lightbox ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -76,7 +76,7 @@ App.components.bubbles = (() => {
     const rnd = seeded(mid || 'x');
     let h = '';
     for (let i = 0; i < (bars || 28); i++)
-      h += '<i style="height:' + (5 + Math.round(rnd() * 20)) + 'px"></i>';
+      h += '<i style="height:' + (5 + Math.round(rnd() * 20)) + 'px;opacity:0.42;transition:opacity 0.1s ease, background-color 0.1s ease;"></i>';
     return h;
   }
 
@@ -115,9 +115,15 @@ App.components.bubbles = (() => {
           '<div class="fsize">' + fmtSize(m.fileSize || 0) + '</div></div></a>' +
           (m.text ? '<span class="body">' + esc(m.text) + '</span>' : '');
       case 'voice':
-        return '<div class="voice"><button type="button" class="vplay" data-play>' + icon('play', 'sm') +
-          '</button><div class="vwave">' + waveform(m.mid) + '</div>' +
-          '<span class="vdur">' + fmtDur(m.duration || 0) + '</span></div>';
+        return '<div class="voice" style="display:flex;align-items:center;gap:10px;min-width:230px;padding:4px 0;">' +
+          '<button type="button" class="vplay" data-play style="flex-shrink:0;">' + icon('play', 'sm') + '</button>' +
+          '<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;">' +
+            '<div class="vwave" data-wave style="display:flex;align-items:center;gap:2px;height:24px;cursor:pointer;">' + waveform(m.mid) + '</div>' +
+            '<div style="display:flex;align-items:center;justify-content:space-between;font-size:11px;opacity:0.85;font-variant-numeric:tabular-nums;">' +
+              '<span class="vdur" data-vdur>' + fmtDur(m.duration || 0) + '</span>' +
+            '</div>' +
+          '</div>' +
+        '</div>';
       case 'sticker': {
         const txt = String(m.text || '👍').trim();
         const isMulti = Array.from(txt).length > 2;
@@ -180,23 +186,21 @@ App.components.bubbles = (() => {
         metaEl.style.cssText = 'position:absolute;right:12px;bottom:12px;margin:0;float:none;line-height:1.2;background:rgba(12,15,26,0.72);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);color:#ffffff;opacity:1;padding:3px 8px;border-radius:11px;border:1px solid rgba(255,255,255,0.18);box-shadow:0 2px 8px rgba(0,0,0,0.32);z-index:2;display:flex;align-items:center;gap:4px;font-size:11px;';
       }
     }
-
-    const picEl = d.querySelector('img.pic');
-    if (picEl) {
-      picEl.addEventListener('click', e => {
-        e.stopPropagation();
-        openLightbox(picEl.src);
-      });
-    }
-
-    const quoteEl = d.querySelector('[data-q]');
-    if (quoteEl && quoteEl.dataset.ref) {
-      quoteEl.addEventListener('click', e => {
-        e.stopPropagation();
-        const target = document.querySelector('#msgsInner .msg[data-mid="' + quoteEl.dataset.ref + '"]');
-        if (target) {
-          target.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          target.classList.add('hl');
+const picEl = d.querySelector('img.pic');
+if (picEl) {
+picEl.addEventListener('click', e => {
+e.stopPropagation();
+openLightbox(picEl.src);
+});
+}
+const quoteEl = d.querySelector('[data-q]');
+if (quoteEl && quoteEl.dataset.ref) {
+quoteEl.addEventListener('click', e => {
+e.stopPropagation();
+const target = document.querySelector('#msgsInner .msg[data-mid="' + quoteEl.dataset.ref + '"]');
+if (target) {
+target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+target.classList.add('hl');
 setTimeout(() => target.classList.remove('hl'), 1400);
 }
 });
@@ -204,6 +208,69 @@ setTimeout(() => target.classList.remove('hl'), 1400);
 const play = d.querySelector('[data-play]');
 if (play) {
 let audioEl = null;
+const durLabel = d.querySelector('[data-vdur]');
+const waveBox = d.querySelector('[data-wave]');
+const bars = waveBox ? Array.from(waveBox.querySelectorAll('i')) : [];
+const fallbackDur = Number(m.duration || 0);
+const updateProgress = () => {
+if (!audioEl) return;
+const realTotal = (isFinite(audioEl.duration) && audioEl.duration > 0) ? audioEl.duration : fallbackDur;
+const cur = audioEl.currentTime || 0;
+const ratio = realTotal > 0 ? Math.min(1, cur / realTotal) : 0;
+const activeCount = Math.round(ratio * bars.length);
+bars.forEach((b, idx) => {
+b.style.opacity = idx < activeCount ? '1' : '0.42';
+});
+if (durLabel) {
+durLabel.textContent = fmtDur(Math.floor(cur)) + ' / ' + fmtDur(Math.max(1, Math.round(realTotal)));
+}
+};
+const resetProgress = () => {
+bars.forEach(b => { b.style.opacity = '0.42'; });
+if (durLabel) {
+const total = (audioEl && isFinite(audioEl.duration) && audioEl.duration > 0) ? Math.round(audioEl.duration) : fallbackDur;
+durLabel.textContent = fmtDur(total);
+}
+};
+const ensureAudio = () => {
+if (audioEl) return audioEl;
+const srcUrl = buildAudioSrc(m.data);
+audioEl = new Audio(srcUrl);
+audioEl.preload = 'auto';
+audioEl.volume = 1.0;
+audioEl.addEventListener('loadedmetadata', () => {
+if (durLabel && isFinite(audioEl.duration) && audioEl.duration > 0 && audioEl.paused) {
+durLabel.textContent = fmtDur(Math.round(audioEl.duration));
+}
+});
+audioEl.addEventListener('timeupdate', updateProgress);
+audioEl.addEventListener('ended', () => {
+play.classList.remove('on');
+play.innerHTML = icon('play', 'sm');
+audioEl.currentTime = 0;
+resetProgress();
+});
+audioEl.addEventListener('error', () => {
+play.classList.remove('on');
+play.innerHTML = icon('play', 'sm');
+App.utils.toast('Ошибка воспроизведения');
+});
+return audioEl;
+};
+if (waveBox) {
+waveBox.addEventListener('click', e => {
+e.stopPropagation();
+if (!m.data) return;
+const a = ensureAudio();
+const rect = waveBox.getBoundingClientRect();
+const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
+const total = (isFinite(a.duration) && a.duration > 0) ? a.duration : fallbackDur;
+if (total > 0) {
+a.currentTime = ratio * total;
+updateProgress();
+}
+});
+}
 play.addEventListener('click', e => {
 e.preventDefault();
 e.stopPropagation();
@@ -211,41 +278,17 @@ if (!m.data) {
 App.utils.toast('Аудио ещё загружается, нажмите через секунду');
 return;
 }
-if (!audioEl) {
-const srcUrl = buildAudioSrc(m.data);
-audioEl = new Audio(srcUrl);
-audioEl.volume = 1.0;
-try {
-const Ctx = window.AudioContext || window.webkitAudioContext;
-if (Ctx) {
-const ctx = new Ctx();
-const src = ctx.createMediaElementSource(audioEl);
-const gain = ctx.createGain();
-gain.gain.value = 3.0;
-src.connect(gain);
-gain.connect(ctx.destination);
-}
-} catch (err) {}
-audioEl.onended = () => {
-play.classList.remove('on');
-play.innerHTML = icon('play', 'sm');
-};
-audioEl.onerror = () => {
-play.classList.remove('on');
-play.innerHTML = icon('play', 'sm');
-App.utils.toast('Ошибка воспроизведения');
-};
-}
+const a = ensureAudio();
 const on = play.classList.toggle('on');
 if (on) {
-play.innerHTML = icon('check', 'sm');
-audioEl.play().catch(() => {
+play.innerHTML = '';
+a.play().catch(() => {
 play.classList.remove('on');
 play.innerHTML = icon('play', 'sm');
 });
 } else {
 play.innerHTML = icon('play', 'sm');
-audioEl.pause();
+a.pause();
 }
 });
 }
