@@ -1,4 +1,4 @@
-/* ================= components/calls.js — Safe ICE Config + Exact Callee ID + WebRTC Calls ================= */
+/* ================= components/calls.js — Chunk-Safe POST Signaling (<2KB per record) + WebRTC Calls ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -170,59 +170,63 @@ App.components.calls = (() => {
     return '';
   }
 
-  /* ---------- Сигнальный слой через PocketBase looma_kv ---------- */
-  async function getSignalDoc(callId) {
-    const f = encodeURIComponent("(k='call__" + callId + "')");
-    const res = await fetch(COL_URL + '?perPage=1&skipTotal=1&filter=' + f + '&_t=' + Date.now());
-    if (!res.ok) return null;
-    const json = await res.json();
-    const item = (json.items || [])[0];
-    if (!item || !item.v) return null;
-    try {
-      return { recId: item.id, created: item.created, data: JSON.parse(item.v) };
-    } catch (e) {
-      return null;
-    }
-  }
-
-  async function saveSignalDoc(callId, dataObj, knownRecId) {
-    const payload = JSON.stringify({ k: 'call__' + callId, v: JSON.stringify(dataObj) });
-    if (knownRecId) {
-      const res = await fetch(COL_URL + '/' + knownRecId, {
-        method: 'PATCH',
+  /* ---------- Короткие сигнальные пакеты (каждый < 2500 байт, без PATCH-конфликтов) ---------- */
+  async function postSignalEvent(key, dataObj) {
+    const rawStr = JSON.stringify(dataObj);
+    if (rawStr.length <= 3600) {
+      await fetch(COL_URL, {
+        method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: payload
-      });
-      if (res.ok) {
-        const j = await res.json();
-        return j.id || knownRecId;
+        body: JSON.stringify({ k: key, v: rawStr })
+      }).catch(() => {});
+    } else {
+      const step = 3400;
+      const total = Math.ceil(rawStr.length / step);
+      for (let i = 0; i < total; i++) {
+        await fetch(COL_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ k: key + '__p' + i + 'of' + total, v: rawStr.slice(i * step, (i + 1) * step) })
+        }).catch(() => {});
       }
     }
-    const existing = await getSignalDoc(callId);
-    if (existing && existing.recId) {
-      await fetch(COL_URL + '/' + existing.recId, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: payload
-      });
-      return existing.recId;
-    }
-    const res = await fetch(COL_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: payload
-    });
-    if (!res.ok) return null;
-    const saved = await res.json();
-    return saved.id;
   }
 
-  async function patchSignal(callId, mutator) {
-    const doc = await getSignalDoc(callId);
-    if (!doc) return null;
-    const next = mutator(Object.assign({}, doc.data));
-    await saveSignalDoc(callId, next, doc.recId);
-    return next;
+  async function fetchCallEvents(callId) {
+    const f = encodeURIComponent("(k~'csig__" + callId + "__')");
+    const res = await fetch(COL_URL + '?perPage=100&sort=created&skipTotal=1&filter=' + f + '&_t=' + Date.now());
+    if (!res.ok) return [];
+    const json = await res.json();
+    const items = json.items || [];
+    const singles = [];
+    const partsMap = {};
+
+    for (const item of items) {
+      if (!item.k || !item.v) continue;
+      const pMatch = item.k.match(/^(csig__[^_]+__[^_]+)__p(\d+)of(\d+)$/);
+      if (pMatch) {
+        const baseK = pMatch[1];
+        const idx = parseInt(pMatch[2], 10);
+        const tot = parseInt(pMatch[3], 10);
+        partsMap[baseK] = partsMap[baseK] || { tot, arr: [] };
+        partsMap[baseK].arr[idx] = item.v;
+      } else {
+        try {
+          singles.push({ k: item.k, created: item.created, data: JSON.parse(item.v) });
+        } catch (e) {}
+      }
+    }
+
+    Object.keys(partsMap).forEach(baseK => {
+      const entry = partsMap[baseK];
+      if (entry.arr.filter(Boolean).length === entry.tot) {
+        try {
+          singles.push({ k: baseK, data: JSON.parse(entry.arr.join('')) });
+        } catch (e) {}
+      }
+    });
+
+    return singles;
   }
 
   /* ---------- Гудки вызова ---------- */
@@ -412,6 +416,8 @@ pc = new RTCPeerConnection(getIceConfig());
 } catch (err) {
 pc = new RTCPeerConnection();
 }
+const role = isCaller ? 'caller' : 'callee';
+let candBatchIdx = 0;
 const pendingCandidates = [];
 pc.onicecandidate = e => {
 if (e.candidate) {
@@ -424,14 +430,15 @@ clearInterval(flushTimer);
 return;
 }
 if (pendingCandidates.length > 0) {
-const batch = pendingCandidates.splice(0, pendingCandidates.length);
-const field = isCaller ? 'callerCandidates' : 'calleeCandidates';
-await patchSignal(callId, d => {
-d[field] = (d[field] || []).concat(batch);
-return d;
-}).catch(() => {});
+const batch = pendingCandidates.splice(0, 8);
+candBatchIdx++;
+await postSignalEvent('csig__' + callId + '_cand' + role + '_' + candBatchIdx, {
+type: 'cand',
+from: role,
+list: batch
+});
 }
-}, 650);
+}, 600);
 pc.ontrack = e => {
 const stream = e.streams && e.streams[0];
 if (!stream) return;
@@ -493,7 +500,7 @@ return;
 }
 isMuted = false;
 isCamOff = false;
-const callId = 'call_' + Date.now() + '_' + Math.floor(Math.random() * 999);
+const callId = 'c' + Date.now() + 'x' + Math.floor(Math.random() * 999);
 handledCallIds.add(callId);
 activeCall = { id: callId, chatId: chat.id, isCaller: true, withVideo: !!withVideo };
 renderCallOverlay({
@@ -515,49 +522,59 @@ startRingtone(false);
 await createPeerConnection(callId, true, !!withVideo);
 const offer = await pc.createOffer();
 await pc.setLocalDescription(offer);
-const signalPayload = {
+/* 1. Публикуем компактное приглашение (ring) */
+await postSignalEvent('cring__' + callId, {
 id: callId,
 chatId: chat.id,
 callerId: me.id,
 callerName: me.name || me.username || 'Пользователь',
-callerAvatar: me.avatar || null,
+callerAvatar: null,
 callerColor: me.color || '#6c5ce7',
 calleeId: targetUserId,
 withVideo: !!withVideo,
-status: 'ringing',
-offer: { type: offer.type, sdp: offer.sdp },
-answer: null,
-callerCandidates: [],
-calleeCandidates: [],
 ts: Date.now()
-};
-await saveSignalDoc(callId, signalPayload, null);
+});
+/* 2. Публикуем SDP Offer (с автоматической нарезкой если длинный) */
+await postSignalEvent('csig__' + callId + '__offer', {
+type: 'offer',
+sdp: { type: offer.type, sdp: offer.sdp }
+});
 let appliedAnswer = false;
-let appliedCandCount = 0;
+const appliedEventKeys = new Set();
+const bufferedRemoteCands = [];
 signalPoll = setInterval(async () => {
 if (!activeCall || activeCall.id !== callId) return;
-const doc = await getSignalDoc(callId);
-if (!doc || !doc.data) return;
-const d = doc.data;
-if (d.status === 'declined' || d.status === 'ended') {
-App.utils.toast(d.status === 'declined' ? (en ? 'Call declined' : 'Вызов отклонён') : (en ? 'Call ended' : 'Звонок завершён'));
+const events = await fetchCallEvents(callId);
+for (const ev of events) {
+const d = ev.data;
+if (!d) continue;
+if (d.type === 'declined' || d.type === 'ended') {
+App.utils.toast(d.type === 'declined' ? (en ? 'Call declined' : 'Вызов отклонён') : (en ? 'Call ended' : 'Звонок завершён'));
 endCall(false);
 return;
 }
-if (d.answer && !appliedAnswer && pc) {
+if (d.type === 'answer' && d.sdp && !appliedAnswer && pc) {
 appliedAnswer = true;
 const st = document.getElementById('lmCallStatus');
 if (st) st.textContent = en ? 'Connecting…' : 'Соединение…';
-await pc.setRemoteDescription(new RTCSessionDescription(d.answer));
+await pc.setRemoteDescription(new RTCSessionDescription(d.sdp));
+while (bufferedRemoteCands.length > 0) {
+const c = bufferedRemoteCands.shift();
+try { await pc.addIceCandidate(new RTCIceCandidate(c)); } catch (e) {}
 }
-if (appliedAnswer && Array.isArray(d.calleeCandidates) && d.calleeCandidates.length > appliedCandCount && pc) {
-const fresh = d.calleeCandidates.slice(appliedCandCount);
-appliedCandCount = d.calleeCandidates.length;
-for (const cand of fresh) {
+}
+if (d.type === 'cand' && d.from === 'callee' && Array.isArray(d.list) && !appliedEventKeys.has(ev.k)) {
+appliedEventKeys.add(ev.k);
+for (const cand of d.list) {
+if (appliedAnswer && pc) {
 try { await pc.addIceCandidate(new RTCIceCandidate(cand)); } catch (e) {}
+} else {
+bufferedRemoteCands.push(cand);
 }
 }
-}, 900);
+}
+}
+}, 850);
 }
 /* ---------- Входящий звонок ---------- */
 async function acceptIncoming() {
@@ -591,47 +608,45 @@ lVid.style.display = 'block';
 }
 }
 await createPeerConnection(callId, false, withVideo);
-await pc.setRemoteDescription(new RTCSessionDescription(d.offer));
-const answer = await pc.createAnswer();
-await pc.setLocalDescription(answer);
-await patchSignal(callId, cur => {
-cur.status = 'answered';
-cur.answer = { type: answer.type, sdp: answer.sdp };
-return cur;
-});
-let appliedCandCount = 0;
-if (Array.isArray(d.callerCandidates)) {
-appliedCandCount = d.callerCandidates.length;
-for (const cand of d.callerCandidates) {
-try { await pc.addIceCandidate(new RTCIceCandidate(cand)); } catch (e) {}
-}
-}
-signalPoll = setInterval(async () => {
-if (!activeCall || activeCall.id !== callId) return;
-const doc = await getSignalDoc(callId);
-if (!doc || !doc.data) return;
-const cur = doc.data;
-if (cur.status === 'ended') {
+let appliedOffer = false;
+const appliedEventKeys = new Set();
+const processEvents = async () => {
+const events = await fetchCallEvents(callId);
+for (const ev of events) {
+const msg = ev.data;
+if (!msg) continue;
+if (msg.type === 'ended') {
 App.utils.toast(en ? 'Call ended' : 'Звонок завершён');
 endCall(false);
 return;
 }
-if (Array.isArray(cur.callerCandidates) && cur.callerCandidates.length > appliedCandCount && pc) {
-const fresh = cur.callerCandidates.slice(appliedCandCount);
-appliedCandCount = cur.callerCandidates.length;
-for (const cand of fresh) {
+if (msg.type === 'offer' && msg.sdp && !appliedOffer && pc) {
+appliedOffer = true;
+await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
+const answer = await pc.createAnswer();
+await pc.setLocalDescription(answer);
+await postSignalEvent('csig__' + callId + '__answer', {
+type: 'answer',
+sdp: { type: answer.type, sdp: answer.sdp }
+});
+}
+if (appliedOffer && msg.type === 'cand' && msg.from === 'caller' && Array.isArray(msg.list) && !appliedEventKeys.has(ev.k) && pc) {
+appliedEventKeys.add(ev.k);
+for (const cand of msg.list) {
 try { await pc.addIceCandidate(new RTCIceCandidate(cand)); } catch (e) {}
 }
 }
-}, 900);
+}
+};
+await processEvents();
+signalPoll = setInterval(() => {
+if (activeCall && activeCall.id === callId) processEvents().catch(() => {});
+}, 850);
 }
 async function declineIncoming() {
 if (!activeCall) return;
 const callId = activeCall.id;
-await patchSignal(callId, cur => {
-cur.status = 'declined';
-return cur;
-}).catch(() => {});
+await postSignalEvent('csig__' + callId + '__declined', { type: 'declined' });
 endCall(false);
 }
 async function endCall(notifyRemote) {
@@ -641,10 +656,7 @@ if (callTimer) { clearInterval(callTimer); callTimer = null; }
 const endingCall = activeCall;
 activeCall = null;
 if (notifyRemote && endingCall && endingCall.id) {
-patchSignal(endingCall.id, cur => {
-cur.status = 'ended';
-return cur;
-}).catch(() => {});
+postSignalEvent('csig__' + endingCall.id + '__ended', { type: 'ended' }).catch(() => {});
 }
 if (localStream) {
 localStream.getTracks().forEach(t => t.stop());
@@ -664,8 +676,8 @@ incomingPoll = setInterval(async () => {
 const myId = (App.me && App.me.id) || (App.api && App.api.token) || '';
 if (activeCall || !myId) return;
 try {
-const f = encodeURIComponent("(k~'call__')");
-const res = await fetch(COL_URL + '?perPage=20&sort=-created&skipTotal=1&filter=' + f + '&_t=' + Date.now());
+const f = encodeURIComponent("(k~'cring__')");
+const res = await fetch(COL_URL + '?perPage=15&sort=-created&skipTotal=1&filter=' + f + '&_t=' + Date.now());
 if (!res.ok) return;
 const json = await res.json();
 for (const item of (json.items || [])) {
@@ -676,18 +688,23 @@ const isRecent = (Math.abs(Date.now() - createdStamp) < 120000) || (Math.abs(Dat
 if (
 d &&
 d.calleeId === myId &&
-d.status === 'ringing' &&
 !handledCallIds.has(d.id) &&
 isRecent
 ) {
+const evs = await fetchCallEvents(d.id);
+if (evs.some(x => x.data && (x.data.type === 'ended' || x.data.type === 'declined'))) {
 handledCallIds.add(d.id);
+continue;
+}
+handledCallIds.add(d.id);
+const peerChat = App.store && App.store.getChat ? App.store.getChat(d.chatId) : null;
 activeCall = { id: d.id, chatId: d.chatId, isCaller: false, withVideo: !!d.withVideo, incomingDoc: d };
 const en = isEn();
 renderCallOverlay({
 mode: 'incoming',
-peerName: d.callerName,
-peerAvatar: d.callerAvatar,
-peerColor: d.callerColor,
+peerName: (peerChat && peerChat.name) || d.callerName,
+peerAvatar: (peerChat && peerChat.avatar) || d.callerAvatar,
+peerColor: (peerChat && peerChat.color) || d.callerColor,
 withVideo: !!d.withVideo,
 statusText: d.withVideo
 ? (en ? 'Incoming video call…' : 'Входящий видеозвонок…')
