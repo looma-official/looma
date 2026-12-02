@@ -1,1 +1,577 @@
+/* ================= components/calls.js — Real-Time WebRTC Audio & Video Calls via PocketBase Signaling ================= */
+'use strict';
+window.App = window.App || {};
+App.components = App.components || {};
 
+App.components.calls = (() => {
+  const { icon, initials } = App.utils;
+  const PB_URL = 'https://' + '45.15.126.220.sslip.io';
+  const COL_URL = PB_URL + '/api/collections/looma_kv/records';
+
+  const ICE_CFG = {
+    iceServers: [
+      { urls: 'stun:://google.com' },
+      { urls: 'stun:://google.com' },
+      { urls: 'stun:://google.com' }
+    ]
+  };
+
+  let pc = null;
+  let localStream = null;
+  let activeCall = null;
+  let callTimer = null;
+  let callSeconds = 0;
+  let signalPoll = null;
+  let incomingPoll = null;
+  let ringInterval = null;
+  let isMuted = false;
+  let isCamOff = false;
+  let handledCallIds = new Set();
+
+  function isEn() { return localStorage.getItem('looma_lang') === 'en'; }
+
+  function fmtTimer(sec) {
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+  }
+
+  /* ---------- Сигнальный слой через PocketBase looma_kv ---------- */
+  async function getSignalDoc(callId) {
+    const f = encodeURIComponent("(k='call__" + callId + "')");
+    const res = await fetch(COL_URL + '?perPage=1&skipTotal=1&filter=' + f + '&_t=' + Date.now());
+    if (!res.ok) return null;
+    const json = await res.json();
+    const item = (json.items || [])[0];
+    if (!item || !item.v) return null;
+    try {
+      return { recId: item.id, data: JSON.parse(item.v) };
+    } catch (e) {
+      return null;
+    }
+  }
+
+  async function saveSignalDoc(callId, dataObj, knownRecId) {
+    const payload = JSON.stringify({ k: 'call__' + callId, v: JSON.stringify(dataObj) });
+    if (knownRecId) {
+      const res = await fetch(COL_URL + '/' + knownRecId, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: payload
+      });
+      if (res.ok) {
+        const j = await res.json();
+        return j.id || knownRecId;
+      }
+    }
+    const existing = await getSignalDoc(callId);
+    if (existing && existing.recId) {
+      const res = await fetch(COL_URL + '/' + existing.recId, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: payload
+      });
+      return existing.recId;
+    }
+    const res = await fetch(COL_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: payload
+    });
+    if (!res.ok) return null;
+    const saved = await res.json();
+    return saved.id;
+  }
+
+  async function patchSignal(callId, mutator) {
+    const doc = await getSignalDoc(callId);
+    if (!doc) return null;
+    const next = mutator(Object.assign({}, doc.data));
+    await saveSignalDoc(callId, next, doc.recId);
+    return next;
+  }
+
+  /* ---------- Гудки вызова ---------- */
+  function startRingtone(isIncoming) {
+    stopRingtone();
+    const playTone = () => {
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        const ctx = new AC();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        if (isIncoming) {
+          osc.frequency.setValueAtTime(523.25, ctx.currentTime);
+          osc.frequency.setValueAtTime(659.25, ctx.currentTime + 0.16);
+          osc.frequency.setValueAtTime(783.99, ctx.currentTime + 0.32);
+        } else {
+          osc.frequency.setValueAtTime(425, ctx.currentTime);
+        }
+        gain.gain.setValueAtTime(0.001, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.14, ctx.currentTime + 0.04);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + (isIncoming ? 0.65 : 0.9));
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + (isIncoming ? 0.68 : 0.95));
+      } catch (e) {}
+    };
+    playTone();
+    ringInterval = setInterval(playTone, isIncoming ? 2200 : 3000);
+  }
+
+  function stopRingtone() {
+    if (ringInterval) {
+      clearInterval(ringInterval);
+      ringInterval = null;
+    }
+  }
+
+  /* ---------- Интерфейс экрана звонка ---------- */
+  function ensureStyles() {
+    if (document.getElementById('lmCallStyles')) return;
+    const st = document.createElement('style');
+    st.id = 'lmCallStyles';
+    st.textContent = [
+      '@keyframes lmCallPulse { 0% { box-shadow: 0 0 0 0 rgba(124,77,255,0.55); } 70% { box-shadow: 0 0 0 24px rgba(124,77,255,0); } 100% { box-shadow: 0 0 0 0 rgba(124,77,255,0); } }',
+      '#lmCallOverlay { position:fixed;inset:0;z-index:999999;background:radial-gradient(circle at 50% 25%, #1e1b4b 0%, #0f121c 65%, #090b12 100%);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:44px 20px 42px;box-sizing:border-box;font-family:inherit; }',
+      '#lmCallOverlay .c-ava { width:108px;height:108px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:36px;font-weight:800;animation:lmCallPulse 1.8s infinite;position:relative;z-index:2; }',
+      '#lmCallOverlay .c-name { font-size:24px;font-weight:800;margin-top:18px;text-align:center;z-index:2; }',
+      '#lmCallOverlay .c-state { font-size:14.5px;color:#a5b4fc;margin-top:6px;font-weight:600;z-index:2; }',
+      '#lmCallOverlay .c-controls { display:flex;align-items:center;justify-content:center;gap:18px;z-index:3; }',
+      '#lmCallOverlay .c-btn { width:60px;height:60px;border-radius:50%;border:none;display:flex;align-items:center;justify-content:center;cursor:pointer;color:#fff;transition:transform 0.15s ease, background 0.15s ease; }',
+      '#lmCallOverlay .c-btn:hover { transform:scale(1.07); }',
+      '#lmCallOverlay .c-btn.glass { background:rgba(255,255,255,0.14);backdrop-filter:blur(10px); }',
+      '#lmCallOverlay .c-btn.glass.on { background:#ffffff;color:#111827; }',
+      '#lmCallOverlay .c-btn.accept { background:#10b981;box-shadow:0 8px 24px rgba(16,185,129,0.45); }',
+      '#lmCallOverlay .c-btn.decline { background:#ef4444;box-shadow:0 8px 24px rgba(239,68,68,0.45); }',
+      '#lmRemoteVideo { position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:1;display:none;background:#000; }',
+      '#lmLocalVideo { position:absolute;right:18px;bottom:124px;width:112px;height:156px;border-radius:16px;object-fit:cover;z-index:3;display:none;border:2px solid rgba(255,255,255,0.25);box-shadow:0 12px 30px rgba(0,0,0,0.6);background:#111;transform:scaleX(-1); }'
+    ].join('\n');
+    document.head.appendChild(st);
+  }
+
+  function renderCallOverlay(opts) {
+    ensureStyles();
+    const old = document.getElementById('lmCallOverlay');
+    if (old) old.remove();
+
+    const en = isEn();
+    const ov = document.createElement('div');
+    ov.id = 'lmCallOverlay';
+
+    const remoteVid = document.createElement('video');
+    remoteVid.id = 'lmRemoteVideo';
+    remoteVid.autoplay = true;
+    remoteVid.playsInline = true;
+
+    const remoteAud = document.createElement('audio');
+    remoteAud.id = 'lmRemoteAudio';
+    remoteAud.autoplay = true;
+
+    const localVid = document.createElement('video');
+    localVid.id = 'lmLocalVideo';
+    localVid.autoplay = true;
+    localVid.muted = true;
+    localVid.playsInline = true;
+
+    const topBlock = document.createElement('div');
+    topBlock.id = 'lmCallTopInfo';
+    topBlock.style.cssText = 'display:flex;flex-direction:column;align-items:center;margin-top:24px;z-index:2;';
+
+    const ava = document.createElement('div');
+    ava.className = 'c-ava';
+    if (opts.peerAvatar) {
+      ava.style.backgroundImage = 'url(' + opts.peerAvatar + ')';
+      ava.style.backgroundSize = 'cover';
+      ava.style.backgroundPosition = 'center';
+      ava.style.color = 'transparent';
+    } else {
+      ava.style.background = opts.peerColor || 'linear-gradient(135deg,#6c5ce7,#3b82f6)';
+    }
+    ava.textContent = initials(opts.peerName || 'U');
+
+    const nm = document.createElement('div');
+    nm.className = 'c-name';
+    nm.textContent = opts.peerName || 'Собеседник';
+
+    const st = document.createElement('div');
+    st.id = 'lmCallStatus';
+    st.className = 'c-state';
+    st.textContent = opts.statusText || '';
+
+    topBlock.append(ava, nm, st);
+
+    const controls = document.createElement('div');
+    controls.id = 'lmCallControls';
+    controls.className = 'c-controls';
+
+    if (opts.mode === 'incoming') {
+      const btnDecline = document.createElement('button');
+      btnDecline.type = 'button';
+      btnDecline.className = 'c-btn decline';
+      btnDecline.title = en ? 'Decline' : 'Отклонить';
+      btnDecline.innerHTML = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91"/><line x1="23" y1="1" x2="1" y2="23"/></svg>';
+      btnDecline.onclick = () => declineIncoming();
+
+      const btnAccept = document.createElement('button');
+      btnAccept.type = 'button';
+      btnAccept.className = 'c-btn accept';
+      btnAccept.title = en ? 'Accept' : 'Ответить';
+btnAccept.innerHTML = '';
+btnAccept.onclick = () => acceptIncoming();
+controls.append(btnDecline, btnAccept);
+} else {
+appendActiveControls(controls, opts.withVideo);
+}
+ov.append(remoteVid, remoteAud, localVid, topBlock, controls);
+document.body.appendChild(ov);
+}
+function appendActiveControls(controls, withVideo) {
+controls.innerHTML = '';
+const en = isEn();
+const btnMute = document.createElement('button');
+btnMute.type = 'button';
+btnMute.className = 'c-btn glass' + (isMuted ? ' on' : '');
+btnMute.title = en ? 'Mute' : 'Микрофон';
+btnMute.innerHTML = icon('mic');
+btnMute.onclick = () => {
+isMuted = !isMuted;
+btnMute.classList.toggle('on', isMuted);
+if (localStream) {
+localStream.getAudioTracks().forEach(t => { t.enabled = !isMuted; });
+}
+App.utils.toast(isMuted ? (en ? 'Microphone muted' : 'Микрофон выключен') : (en ? 'Microphone on' : 'Микрофон включён'));
+};
+controls.appendChild(btnMute);
+if (withVideo) {
+const btnCam = document.createElement('button');
+btnCam.type = 'button';
+btnCam.className = 'c-btn glass' + (isCamOff ? ' on' : '');
+btnCam.title = en ? 'Camera' : 'Камера';
+btnCam.innerHTML = '';
+btnCam.onclick = () => {
+isCamOff = !isCamOff;
+btnCam.classList.toggle('on', isCamOff);
+if (localStream) {
+localStream.getVideoTracks().forEach(t => { t.enabled = !isCamOff; });
+}
+};
+controls.appendChild(btnCam);
+}
+const btnEnd = document.createElement('button');
+btnEnd.type = 'button';
+btnEnd.className = 'c-btn decline';
+btnEnd.title = en ? 'End call' : 'Завершить';
+btnEnd.innerHTML = '';
+btnEnd.onclick = () => endCall(true);
+controls.appendChild(btnEnd);
+}
+function startConnectedTimer() {
+stopRingtone();
+if (callTimer) clearInterval(callTimer);
+callSeconds = 0;
+const st = document.getElementById('lmCallStatus');
+if (st) st.textContent = '00:00';
+callTimer = setInterval(() => {
+callSeconds++;
+const el = document.getElementById('lmCallStatus');
+if (el) el.textContent = fmtTimer(callSeconds);
+}, 1000);
+}
+/* ---------- WebRTC соединение ---------- */
+async function createPeerConnection(callId, isCaller, withVideo) {
+pc = new RTCPeerConnection(ICE_CFG);
+const pendingCandidates = [];
+pc.onicecandidate = e => {
+if (e.candidate) {
+pendingCandidates.push(e.candidate.toJSON());
+}
+};
+const flushTimer = setInterval(async () => {
+if (!pc || !activeCall || activeCall.id !== callId) {
+clearInterval(flushTimer);
+return;
+}
+if (pendingCandidates.length > 0) {
+const batch = pendingCandidates.splice(0, pendingCandidates.length);
+const field = isCaller ? 'callerCandidates' : 'calleeCandidates';
+await patchSignal(callId, d => {
+d[field] = (d[field] || []).concat(batch);
+return d;
+}).catch(() => {});
+}
+}, 650);
+pc.ontrack = e => {
+const stream = e.streams && e.streams[0];
+if (!stream) return;
+const rAud = document.getElementById('lmRemoteAudio');
+if (rAud) {
+rAud.srcObject = stream;
+rAud.play().catch(() => {});
+}
+if (withVideo && stream.getVideoTracks().length > 0) {
+const rVid = document.getElementById('lmRemoteVideo');
+const topInfo = document.getElementById('lmCallTopInfo');
+if (rVid) {
+rVid.srcObject = stream;
+rVid.style.display = 'block';
+rVid.play().catch(() => {});
+}
+if (topInfo) {
+topInfo.style.marginTop = '8px';
+const avaEl = topInfo.querySelector('.c-ava');
+if (avaEl) avaEl.style.display = 'none';
+}
+}
+};
+pc.onconnectionstatechange = () => {
+if (!pc) return;
+if (pc.connectionState === 'connected') {
+startConnectedTimer();
+} else if (pc.connectionState === 'failed' || pc.connectionState === 'disconnected' || pc.connectionState === 'closed') {
+endCall(false);
+}
+};
+if (localStream) {
+localStream.getTracks().forEach(track => pc.addTrack(track, localStream));
+}
+return pc;
+}
+/* ---------- Исходящий звонок ---------- */
+async function startCall(chat, withVideo) {
+if (!chat || chat.type !== 'dm') {
+App.utils.toast(isEn() ? 'Calls are available in direct chats' : 'Звонки доступны в личных чатах');
+return;
+}
+if (activeCall) return;
+const en = isEn();
+const me = App.me || {};
+const parts = chat.id.replace('c_dm_', '').split('');
+const calleeId = parts.find(p => p && p !== me.id && p.startsWith('u')) || '';
+const fullParts = chat.id.split('u_').slice(1).map(x => 'u_' + x.replace(/_$/, ''));
+const targetUserId = fullParts.find(uid => uid !== me.id) || calleeId;
+if (!targetUserId) {
+App.utils.toast('Не удалось определить собеседника');
+return;
+}
+try {
+localStream = await navigator.mediaDevices.getUserMedia({
+audio: { echoCancellation: true, noiseSuppression: true },
+video: withVideo ? { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } } : false
+});
+} catch (err) {
+App.utils.toast(en ? 'Camera/Microphone access denied' : 'Нет доступа к микрофону или камере');
+return;
+}
+isMuted = false;
+isCamOff = false;
+const callId = 'call_' + Date.now() + '_' + Math.floor(Math.random() * 999);
+handledCallIds.add(callId);
+activeCall = { id: callId, chatId: chat.id, isCaller: true, withVideo: !!withVideo };
+renderCallOverlay({
+mode: 'outgoing',
+peerName: chat.name,
+peerAvatar: chat.avatar,
+peerColor: chat.color,
+withVideo: !!withVideo,
+statusText: en ? 'Calling…' : 'Вызов…'
+});
+if (withVideo) {
+const lVid = document.getElementById('lmLocalVideo');
+if (lVid) {
+lVid.srcObject = localStream;
+lVid.style.display = 'block';
+}
+}
+startRingtone(false);
+await createPeerConnection(callId, true, !!withVideo);
+const offer = await pc.createOffer();
+await pc.setLocalDescription(offer);
+const signalPayload = {
+id: callId,
+chatId: chat.id,
+callerId: me.id,
+callerName: me.name || me.username || 'Пользователь',
+callerAvatar: me.avatar || null,
+callerColor: me.color || '#6c5ce7',
+calleeId: targetUserId,
+withVideo: !!withVideo,
+status: 'ringing',
+offer: { type: offer.type, sdp: offer.sdp },
+answer: null,
+callerCandidates: [],
+calleeCandidates: [],
+ts: Date.now()
+};
+await saveSignalDoc(callId, signalPayload, null);
+let appliedAnswer = false;
+let appliedCandCount = 0;
+signalPoll = setInterval(async () => {
+if (!activeCall || activeCall.id !== callId) return;
+const doc = await getSignalDoc(callId);
+if (!doc || !doc.data) return;
+const d = doc.data;
+if (d.status === 'declined' || d.status === 'ended') {
+App.utils.toast(d.status === 'declined' ? (en ? 'Call declined' : 'Вызов отклонён') : (en ? 'Call ended' : 'Звонок завершён'));
+endCall(false);
+return;
+}
+if (d.answer && !appliedAnswer && pc) {
+appliedAnswer = true;
+const st = document.getElementById('lmCallStatus');
+if (st) st.textContent = en ? 'Connecting…' : 'Соединение…';
+await pc.setRemoteDescription(new RTCSessionDescription(d.answer));
+}
+if (appliedAnswer && Array.isArray(d.calleeCandidates) && d.calleeCandidates.length > appliedCandCount && pc) {
+const fresh = d.calleeCandidates.slice(appliedCandCount);
+appliedCandCount = d.calleeCandidates.length;
+for (const cand of fresh) {
+try { await pc.addIceCandidate(new RTCIceCandidate(cand)); } catch (e) {}
+}
+}
+}, 900);
+}
+/* ---------- Входящий звонок ---------- */
+async function acceptIncoming() {
+if (!activeCall || !activeCall.incomingDoc) return;
+stopRingtone();
+const en = isEn();
+const d = activeCall.incomingDoc;
+const callId = d.id;
+const withVideo = !!d.withVideo;
+try {
+localStream = await navigator.mediaDevices.getUserMedia({
+audio: { echoCancellation: true, noiseSuppression: true },
+video: withVideo ? { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } } : false
+});
+} catch (err) {
+App.utils.toast(en ? 'Microphone access denied' : 'Нет доступа к микрофону');
+declineIncoming();
+return;
+}
+isMuted = false;
+isCamOff = false;
+const controls = document.getElementById('lmCallControls');
+if (controls) appendActiveControls(controls, withVideo);
+const st = document.getElementById('lmCallStatus');
+if (st) st.textContent = en ? 'Connecting…' : 'Соединение…';
+if (withVideo) {
+const lVid = document.getElementById('lmLocalVideo');
+if (lVid) {
+lVid.srcObject = localStream;
+lVid.style.display = 'block';
+}
+}
+await createPeerConnection(callId, false, withVideo);
+await pc.setRemoteDescription(new RTCSessionDescription(d.offer));
+const answer = await pc.createAnswer();
+await pc.setLocalDescription(answer);
+await patchSignal(callId, cur => {
+cur.status = 'answered';
+cur.answer = { type: answer.type, sdp: answer.sdp };
+return cur;
+});
+let appliedCandCount = 0;
+if (Array.isArray(d.callerCandidates)) {
+appliedCandCount = d.callerCandidates.length;
+for (const cand of d.callerCandidates) {
+try { await pc.addIceCandidate(new RTCIceCandidate(cand)); } catch (e) {}
+}
+}
+signalPoll = setInterval(async () => {
+if (!activeCall || activeCall.id !== callId) return;
+const doc = await getSignalDoc(callId);
+if (!doc || !doc.data) return;
+const cur = doc.data;
+if (cur.status === 'ended') {
+App.utils.toast(en ? 'Call ended' : 'Звонок завершён');
+endCall(false);
+return;
+}
+if (Array.isArray(cur.callerCandidates) && cur.callerCandidates.length > appliedCandCount && pc) {
+const fresh = cur.callerCandidates.slice(appliedCandCount);
+appliedCandCount = cur.callerCandidates.length;
+for (const cand of fresh) {
+try { await pc.addIceCandidate(new RTCIceCandidate(cand)); } catch (e) {}
+}
+}
+}, 900);
+}
+async function declineIncoming() {
+if (!activeCall) return;
+const callId = activeCall.id;
+await patchSignal(callId, cur => {
+cur.status = 'declined';
+return cur;
+}).catch(() => {});
+endCall(false);
+}
+async function endCall(notifyRemote) {
+stopRingtone();
+if (signalPoll) { clearInterval(signalPoll); signalPoll = null; }
+if (callTimer) { clearInterval(callTimer); callTimer = null; }
+const endingCall = activeCall;
+activeCall = null;
+if (notifyRemote && endingCall && endingCall.id) {
+patchSignal(endingCall.id, cur => {
+cur.status = 'ended';
+return cur;
+}).catch(() => {});
+}
+if (localStream) {
+localStream.getTracks().forEach(t => t.stop());
+localStream = null;
+}
+if (pc) {
+try { pc.close(); } catch (e) {}
+pc = null;
+}
+const ov = document.getElementById('lmCallOverlay');
+if (ov) ov.remove();
+}
+/* ---------- Фоновое ожидание входящих звонков ---------- */
+function startIncomingWatcher() {
+if (incomingPoll) return;
+incomingPoll = setInterval(async () => {
+if (activeCall || !App.me || !App.me.id) return;
+try {
+const f = encodeURIComponent("(k~'call__')");
+const res = await fetch(COL_URL + '?perPage=15&sort=-created&skipTotal=1&filter=' + f + '&_t=' + Date.now());
+if (!res.ok) return;
+const json = await res.json();
+for (const item of (json.items || [])) {
+if (!item.v) continue;
+const d = JSON.parse(item.v);
+if (
+d &&
+d.calleeId === App.me.id &&
+d.status === 'ringing' &&
+!handledCallIds.has(d.id) &&
+Date.now() - (d.ts || 0) < 35000
+) {
+handledCallIds.add(d.id);
+activeCall = { id: d.id, chatId: d.chatId, isCaller: false, withVideo: !!d.withVideo, incomingDoc: d };
+const en = isEn();
+renderCallOverlay({
+mode: 'incoming',
+peerName: d.callerName,
+peerAvatar: d.callerAvatar,
+peerColor: d.callerColor,
+withVideo: !!d.withVideo,
+statusText: d.withVideo
+? (en ? 'Incoming video call…' : 'Входящий видеозвонок…')
+: (en ? 'Incoming audio call…' : 'Входящий аудиозвонок…')
+});
+startRingtone(true);
+break;
+}
+}
+} catch (e) {}
+}, 1800);
+}
+startIncomingWatcher();
+return { startCall, endCall };
+})();
