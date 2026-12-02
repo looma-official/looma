@@ -1,4 +1,4 @@
-/* ================= js/api.js — Fast Cache + Instant Chat Load + Unbreakable Filter Core ================= */
+/* ================= js/api.js — Fast Cache + Accurate Unread Timestamps + Unbreakable Filter Core ================= */
 'use strict';
 window.App = window.App || {};
 
@@ -50,7 +50,7 @@ App.api = (() => {
 
   function normMsg(m, myId, myUsername) {
     if (!m) return m;
-    const realTs = m._serverTs || m.ts;
+    const realTs = m._serverTs || m.serverTs || m.ts;
     if (realTs != null && !m.time) {
       const d = new Date(realTs);
       m.time = pad(d.getHours()) + ':' + pad(d.getMinutes());
@@ -152,12 +152,12 @@ App.api = (() => {
   }
 
   async function pullCore(force) {
-    if (!force && _cache && Date.now() - _cacheTs < 2200) return _cache;
+    if (!force && _cache && Date.now() - _cacheTs < 1800) return _cache;
     if (_inFlight) return _inFlight;
     const run = (async () => {
       try {
         const fBoth = encodeURIComponent("((k~'user__' || k~'chat__') && k!~'chunk__')");
-        const res = await fetch(COL_URL + '?perPage=500&sort=-id&skipTotal=1&fields=id,k,v,created&filter=' + fBoth + '&_t=' + Date.now());
+        const res = await fetch(COL_URL + '?perPage=500&sort=-id&skipTotal=1&fields=id,k,v,created,updated&filter=' + fBoth + '&_t=' + Date.now());
         if (!res.ok) throw new Error('Сервер отвечает кодом: ' + res.status);
         const json = await res.json();
         const rawItems = json.items || [];
@@ -167,7 +167,7 @@ App.api = (() => {
           if (!item.k || !item.v || !item.v.trim().startsWith('{')) return;
           try {
             const parsed = JSON.parse(item.v);
-            parsed._serverTs = item.created ? Date.parse(item.created) : (parsed.ts || 0);
+            parsed._serverTs = item.updated ? Date.parse(item.updated) : (item.created ? Date.parse(item.created) : (parsed.ts || 0));
             if (parsed && parsed._chunked) {
               if (_chunkCache[item.k]) parsed.avatar = _chunkCache[item.k];
               delete parsed._chunked;
@@ -224,7 +224,7 @@ App.api = (() => {
       });
       if (!res.ok) throw new Error('Ошибка обновления: ' + res.status);
       const saved = await res.json();
-      obj._serverTs = saved.created ? Date.parse(saved.created) : Date.now();
+      obj._serverTs = saved.updated ? Date.parse(saved.updated) : Date.now();
       _cache[docKey] = { recId: saved.id, data: obj };
     } else {
       const res = await fetch(COL_URL, {
@@ -276,11 +276,14 @@ App.api = (() => {
   function formatChatForUser(chat, me, users, msgs) {
     const meId = me.id;
     const uState = (chat.userState && chat.userState[meId]) || {};
-    const lastMsg = msgs.length ? msgs.slice(-1).pop() : (chat.lastMsgPreview || null);
+const lastMsg = msgs.length ? msgs.slice(-1).pop() : (chat.lastMsgPreview || null);
+if (lastMsg && !lastMsg._serverTs) {
+lastMsg._serverTs = lastMsg.serverTs || lastMsg.ts || chat._serverTs || 0;
+}
 const lastRead = uState.lastRead || 0;
 const unreadCount = msgs.length
 ? msgs.filter(m => m.senderId !== meId && (m._serverTs || m.ts || 0) > lastRead).length
-: (chat.lastMsgPreview && chat.lastMsgPreview.senderId !== meId && (chat.lastMsgPreview.serverTs || chat.lastMsgPreview.ts || 0) > lastRead ? 1 : 0);
+: (lastMsg && lastMsg.senderId !== meId && (lastMsg._serverTs || lastMsg.serverTs || lastMsg.ts || 0) > lastRead ? 1 : 0);
 const isSaved = chat.id.startsWith('c_saved');
 let title = isSaved ? 'Избранное' : (chat.name || chat.title || 'Чат');
 let initials = isSaved ? '★' : title.slice(0, 2).toUpperCase();
@@ -655,6 +658,7 @@ forwardedFrom: body.forwardedFrom || null,
 status: 'read'
 }, me.id, me.username);
 await putDoc('msg__' + chatId + '__' + mid, msg);
+const realStamp = msg.serverTs || ts;
 chat.lastMsgPreview = {
 id: mid,
 mid: mid,
@@ -662,11 +666,12 @@ kind: msg.kind,
 text: msg.text,
 senderId: me.id,
 sender: msg.sender,
-ts: msg.serverTs || ts,
-serverTs: msg.serverTs || ts,
+ts: realStamp,
+serverTs: realStamp,
+serverTs: realStamp,
 time: msg.time
 };
-putDoc('chat' + chatId, chat).catch(() => {});
+await putDoc('chat' + chatId, chat);
 return { message: msg };
 }
 if (method === 'POST' && sub === '/read') {
