@@ -1,3 +1,4 @@
+/* ================= components/chatview.js — Clean Syntax + Live Header Avatar Sync + Smooth Modals ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -206,8 +207,9 @@ App.components.chatview = (() => {
         headerMenu(e, chat);
       });
     }
-if ($('rsClose')) $('rsClose').addEventListener('click', () => App.components.inputbar.clearReply());
-renderMessages(chat);
+    if ($('rsClose')) $('rsClose').addEventListener('click', () => App.components.inputbar.clearReply());
+
+    renderMessages(chat);
 App.components.inputbar.mount($('inputbar'), chat);
 App.store.clearUnread(chat.id);
 chat.unread = 0;
@@ -222,7 +224,6 @@ stopPoll();
 const tick = async () => {
 if (App.store.state.activeId !== chat.id) { stopPoll(); return; }
 try {
-/* Живое обновление аватарки и имени собеседника в шапке без F5 */
 const freshChat = App.store.getChat(chat.id);
 if (freshChat) {
 const hAva = document.querySelector('#cheader .avatar');
@@ -492,8 +493,7 @@ return (
 '' + App.utils.initials(c.name) + '' +
 '' +
 '' + esc(c.name) + '' +
-(c.subtitle ? '<div style="font-size:12px;color:var(--grey,#8e95a5);white-space:nowrap;overflow:hidden;text-
-overflow:ellipsis;">' + esc(c.subtitle) + '' : '') +
+(c.subtitle ? '' + esc(c.subtitle) + '' : '') +
 '' +
 ''
 );
