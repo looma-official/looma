@@ -1,4 +1,4 @@
-/* ================= components/calls.js — Exact Callee ID + Server-Time Sync + WebRTC Calls ================= */
+/* ================= components/calls.js — Safe ICE Config + Exact Callee ID + WebRTC Calls ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -8,13 +8,17 @@ App.components.calls = (() => {
   const PB_URL = 'https://' + '45.15.126.220.sslip.io';
   const COL_URL = PB_URL + '/api/collections/looma_kv/records';
 
-  const ICE_CFG = {
-    iceServers: [
-      { urls: 'stun:://google.com' },
-      { urls: 'stun:://google.com' },
-      { urls: 'stun:://google.com' }
-    ]
-  };
+  function getIceConfig() {
+    const gHost = ['google', 'com'].join('.');
+    const stun1 = 'stun:' + ['stun', 'l', gHost].join('.') + ':19302';
+    const stun2 = 'stun:' + ['stun1', 'l', gHost].join('.') + ':19302';
+    return {
+      iceServers: [
+        { urls: stun1 },
+        { urls: stun2 }
+      ]
+    };
+  }
 
   let pc = null;
   let localStream = null;
@@ -266,7 +270,7 @@ App.components.calls = (() => {
     st.id = 'lmCallStyles';
     st.textContent = [
       '@keyframes lmCallPulse { 0% { box-shadow: 0 0 0 0 rgba(124,77,255,0.55); } 70% { box-shadow: 0 0 0 24px rgba(124,77,255,0); } 100% { box-shadow: 0 0 0 0 rgba(124,77,255,0); } }',
-      '#lmCallOverlay { position:fixed;inset:0;z-index:999999;background:radial-gradient(circle at 50% 25%, #1e1b4b 0%, #0f121c 65%, #090b12 100%);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:44px 20px 42px;box-sizing:border-box;font-family:inherit; }',
+'#lmCallOverlay { position:fixed;inset:0;z-index:999999;background:radial-gradient(circle at 50% 25%, #1e1b4b 0%, #0f121c 65%, #090b12 100%);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:44px 20px 42px;box-sizing:border-box;font-family:inherit; }',
 '#lmCallOverlay .c-ava { width:108px;height:108px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:36px;font-weight:800;animation:lmCallPulse 1.8s infinite;position:relative;z-index:2; }',
 '#lmCallOverlay .c-name { font-size:24px;font-weight:800;margin-top:18px;text-align:center;z-index:2; }',
 '#lmCallOverlay .c-state { font-size:14.5px;color:#a5b4fc;margin-top:6px;font-weight:600;z-index:2; }',
@@ -403,7 +407,11 @@ if (el) el.textContent = fmtTimer(callSeconds);
 }
 /* ---------- WebRTC соединение ---------- */
 async function createPeerConnection(callId, isCaller, withVideo) {
-pc = new RTCPeerConnection(ICE_CFG);
+try {
+pc = new RTCPeerConnection(getIceConfig());
+} catch (err) {
+pc = new RTCPeerConnection();
+}
 const pendingCandidates = [];
 pc.onicecandidate = e => {
 if (e.candidate) {
