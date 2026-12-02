@@ -206,12 +206,12 @@ App.components.chatview = (() => {
       $('csInput').addEventListener('keydown', e => { if (e.key === 'Enter') nextMatch(1); });
     }
     if ($('hMore')) {
-$('hMore').addEventListener('click', e => {
-e.preventDefault();
-e.stopPropagation();
-headerMenu(e, chat);
-});
-}
+      $('hMore').addEventListener('click', e => {
+        e.preventDefault();
+        e.stopPropagation();
+        headerMenu(e, chat);
+      });
+    }
 if ($('rsClose')) $('rsClose').addEventListener('click', () => App.components.inputbar.clearReply());
 renderMessages(chat);
 App.components.inputbar.mount($('inputbar'), chat);
@@ -506,20 +506,24 @@ card.style.cssText = 'width:100%;max-width:390px;height:80vh;max-height:640px;ba
 const topWrap = document.createElement('div');
 topWrap.style.cssText = 'display:flex;flex-direction:column;gap:10px;padding:14px 16px 0;border-bottom:1px solid ' + brd + ';flex-shrink:0;';
 const headRow = document.createElement('div');
-headRow.style.cssText = 'display:flex;flex-direction:row;align-items:center;justify-content:space-between;';
-headRow.innerHTML = '' + (en ? 'Forward message' : 'Переслать сообщение') + '';
+headRow.style.cssText = 'display:flex;flex-direction:row;align-items:center;justify-content:space-between;font-weight:700;font-size:16px;';
+const titleSpan = document.createElement('span');
+titleSpan.textContent = en ? 'Forward message' : 'Переслать сообщение';
+headRow.appendChild(titleSpan);
 const closeBtn = document.createElement('button');
 closeBtn.type = 'button';
 closeBtn.style.cssText = 'width:30px;height:30px;border:none;border-radius:50%;background:rgba(128,128,128,0.16);color:inherit;display:flex;align-items:center;justify-content:center;cursor:pointer;';
 closeBtn.innerHTML = icon('close', 'sm');
 headRow.appendChild(closeBtn);
 const searchBox = document.createElement('div');
-searchBox.style.cssText = 'position:relative;display:flex;align-items:center;';
-searchBox.innerHTML = '' + icon('search', 'sm') + '';
+searchBox.style.cssText = 'position:relative;display:flex;align-items:center;width:100%;';
+const searchIc = document.createElement('span');
+searchIc.style.cssText = 'position:absolute;left:12px;top:50%;transform:translateY(-50%);display:flex;align-items:center;justify-content:center;color:' + subFg + ';pointer-events:none;z-index:2;';
+searchIc.innerHTML = icon('search', 'sm');
 const sInp = document.createElement('input');
 sInp.placeholder = en ? 'Search chat or channel' : 'Найти чат или канал';
-sInp.style.cssText = 'width:100%;padding:9px 12px 9px 34px;border-radius:11px;border:1px solid ' + brd + ';background:' + inpBg + ';color:' + fg + ';font-size:13.5px;outline:none;box-sizing:border-box;';
-searchBox.appendChild(sInp);
+sInp.style.cssText = 'width:100%;height:38px;padding:0 12px 0 36px;border-radius:11px;border:1px solid ' + brd + ';background:' + inpBg + ';color:' + fg + ';font-size:13.5px;line-height:38px;font-family:inherit;outline:none;box-sizing:border-box;';
+searchBox.append(searchIc, sInp);
 const tabsRow = document.createElement('div');
 tabsRow.style.cssText = 'display:flex;flex-direction:row;gap:18px;padding-top:2px;';
 const mkTab = (id, label) => {
