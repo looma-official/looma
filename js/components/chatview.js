@@ -1,7 +1,17 @@
-/* ================= components/chatview.js — Standalone Forward Modal + Exact Avatar Sync ================= */
+/* ================= components/chatview.js — Built-in Audio/Video Call Buttons + Forward Modal ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
+
+/* Автоподгрузка модуля звонков calls.js без правки index.html */
+(() => {
+  if (!App.components.calls && !document.getElementById('lmCallsLoader')) {
+    const s = document.createElement('script');
+    s.id = 'lmCallsLoader';
+    s.src = 'js/components/calls.js?v=' + Date.now();
+    document.head.appendChild(s);
+  }
+})();
 
 App.components.chatview = (() => {
   const { $, esc, icon } = App.utils;
@@ -166,6 +176,16 @@ App.components.chatview = (() => {
     searchState = null;
 
     const avaStyle = buildHeaderAvaStyle(chat);
+    const isDm = chat.type === 'dm';
+
+    const callBtnsHtml = isDm
+      ? ('<button type="button" class="iconbtn" id="hAudioCall" title="' + (en ? 'Voice call' : 'Аудиозвонок') + '">' +
+          '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>' +
+        '</button>' +
+        '<button type="button" class="iconbtn" id="hVideoCall" title="' + (en ? 'Video call' : 'Видеозвонок') + '">' +
+          '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>' +
+        '</button>')
+      : '';
 
     pane().innerHTML =
       '<div id="cheader">' +
@@ -173,45 +193,55 @@ App.components.chatview = (() => {
         '<div class="avatar a44" data-info style="' + avaStyle + '">' + App.utils.initials(chat.name) + '</div>' +
         '<div id="ctitle" data-info><div class="name">' + esc(chat.name) + '</div>' +
         '<div class="status" id="cstatus">' + esc(chat.status || chat.subtitle || '') + '</div></div>' +
+        callBtnsHtml +
         '<button type="button" class="iconbtn" id="hSearch" title="' + (en ? 'Search in chat' : 'Поиск в чате') + '">' + icon('search') + '</button>' +
         '<button type="button" class="iconbtn" id="hMore" title="' + (en ? 'Menu' : 'Меню') + '">' + icon('more') + '</button>' +
       '</div>' +
       '<div id="chatsearch"><input id="csInput" placeholder="' + (en ? 'Search in conversation…' : 'Поиск по сообщениям…') + '">' +
       '<span class="count" id="csCount"></span>' +
-      '<button class="iconbtn" id="csClose" title="' + (en ? 'Close' : 'Закрыть') + '">' + icon('close') + '</button></div>' +
-      '<div id="messages"><div id="msgsInner"></div></div>' +
-      '<div id="replybar"><div style="flex:1;min-width:0">' +
-        '<div class="rsender" id="rsSender"></div><div class="rtext" id="rsText"></div></div>' +
-        '<button class="iconbtn" id="rsClose" title="' + (en ? 'Cancel reply' : 'Отменить ответ') + '">' + icon('close') + '</button></div>' +
-      '<div id="inputbar"></div>';
-
-    pane().classList.remove('closing');
-    pane().classList.add('open');
-
-    if ($('mobBackBtn')) {
-      $('mobBackBtn').addEventListener('click', () => {
-        closeChatPaneAnimated();
-        App.components.chatlist.render(App.store.state.filter);
-      });
-    }
-
-    document.querySelectorAll('[data-info]').forEach(el =>
-      el.addEventListener('click', () => {
-        if (App.components.infopanel && App.components.infopanel.open) App.components.infopanel.open(chat.id);
-      }));
-    if ($('hSearch')) $('hSearch').addEventListener('click', toggleSearch);
-    if ($('csClose')) $('csClose').addEventListener('click', toggleSearch);
-    if ($('csInput')) {
-      $('csInput').addEventListener('input', e => runSearch(chat, e.target.value));
-      $('csInput').addEventListener('keydown', e => { if (e.key === 'Enter') nextMatch(1); });
-    }
-    if ($('hMore')) {
-      $('hMore').addEventListener('click', e => {
-        e.preventDefault();
-        e.stopPropagation();
-        headerMenu(e, chat);
-      });
-    }
+'' + icon('close') + '' +
+'' +
+'' +
+'' +
+'' + icon('close') + '' +
+'';
+pane().classList.remove('closing');
+pane().classList.add('open');
+if ($('hAudioCall')) {
+$('hAudioCall').addEventListener('click', () => {
+if (App.components.calls) App.components.calls.startCall(chat, false);
+else App.utils.toast('Модуль звонков загружается…');
+});
+}
+if ($('hVideoCall')) {
+$('hVideoCall').addEventListener('click', () => {
+if (App.components.calls) App.components.calls.startCall(chat, true);
+else App.utils.toast('Модуль звонков загружается…');
+});
+}
+if ($('mobBackBtn')) {
+$('mobBackBtn').addEventListener('click', () => {
+closeChatPaneAnimated();
+App.components.chatlist.render(App.store.state.filter);
+});
+}
+document.querySelectorAll('[data-info]').forEach(el =>
+el.addEventListener('click', () => {
+if (App.components.infopanel && App.components.infopanel.open) App.components.infopanel.open(chat.id);
+}));
+if ($('hSearch')) $('hSearch').addEventListener('click', toggleSearch);
+if ($('csClose')) $('csClose').addEventListener('click', toggleSearch);
+if ($('csInput')) {
+$('csInput').addEventListener('input', e => runSearch(chat, e.target.value));
+$('csInput').addEventListener('keydown', e => { if (e.key === 'Enter') nextMatch(1); });
+}
+if ($('hMore')) {
+$('hMore').addEventListener('click', e => {
+e.preventDefault();
+e.stopPropagation();
+headerMenu(e, chat);
+});
+}
 if ($('rsClose')) $('rsClose').addEventListener('click', () => App.components.inputbar.clearReply());
 renderMessages(chat);
 App.components.inputbar.mount($('inputbar'), chat);
@@ -484,7 +514,6 @@ function kindText(m) {
 return { image: '📷 Фото', video: '🎬 Видео', file: '📎 ' + (m.fileName || 'Файл'),
 voice: '🎤 Голосовое сообщение', sticker: m.text || 'Стикер' }[m.kind] || '';
 }
-/* Отдельное модальное окно пересылки прямо в body (без конфликтов со стилями #modalback) */
 function openForwardPicker(m) {
 const old = document.getElementById('lmForwardOverlay');
 if (old) old.remove();
