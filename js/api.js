@@ -1,4 +1,4 @@
-/* ================= js/api.js — Full Account Deletion Cleanup + Time-Sorted Messages + Reliable Unread ================= */
+/* ================= js/api.js — Instant Cache + Fast Chats + Full Cleanup ================= */
 'use strict';
 window.App = window.App || {};
 
@@ -7,6 +7,7 @@ App.api = (() => {
   const COL_URL = PB_URL + '/api/collections/looma_kv/records';
   const KEY = 'tg_token';
   const CHATS_CACHE_KEY = 'looma_chats_cache_v1';
+  const MSGS_CACHE_KEY = 'looma_msgs_cache_v1';
   let token = null;
   try { token = localStorage.getItem(KEY); } catch (e) {}
 
@@ -77,13 +78,43 @@ App.api = (() => {
       if (token) localStorage.setItem(KEY, token);
       else {
         localStorage.removeItem(KEY);
-        localStorage.removeItem(CHATS_CACHE_KEY);
+        Object.keys(localStorage).forEach(k => {
+          if (k.startsWith(CHATS_CACHE_KEY) || k.startsWith(MSGS_CACHE_KEY)) localStorage.removeItem(k);
+        });
       }
     } catch (e) {}
   }
 
   let _cache = null, _cacheTs = 0, _inFlight = null;
   const _chunkCache = {};
+  const _memMsgsCache = {};
+
+  function saveMsgsCache(chatId, msgs) {
+    if (!chatId || !Array.isArray(msgs)) return;
+    _memMsgsCache[chatId] = msgs;
+    try {
+      const light = msgs.slice(-60).map(m => {
+        if (m.data && typeof m.data === 'string' && m.data.length > 20000) {
+          return Object.assign({}, m, { data: null });
+        }
+        return m;
+      });
+      localStorage.setItem(MSGS_CACHE_KEY + '_' + chatId, JSON.stringify(light));
+    } catch (e) {}
+  }
+
+  function getCachedMsgs(chatId) {
+    if (_memMsgsCache[chatId]) return _memMsgsCache[chatId];
+    try {
+      const raw = localStorage.getItem(MSGS_CACHE_KEY + '_' + chatId);
+      if (raw) {
+        const parsed = JSON.parse(raw).map(m => normMsg(m, token, App.me && App.me.username));
+        _memMsgsCache[chatId] = parsed;
+        return parsed;
+      }
+    } catch (e) {}
+    return [];
+  }
 
   async function hydrateChunksForPrefix(prefix) {
     try {
@@ -126,8 +157,8 @@ App.api = (() => {
   async function fetchChatMessagesFast(chatId, myId, myUsername) {
     if (!chatId) return [];
     const filterStr = encodeURIComponent("(k~'msg__" + chatId + "__' && k!~'chunk__')");
-    const res = await fetch(COL_URL + '?perPage=150&sort=-created&skipTotal=1&filter=' + filterStr + '&_t=' + Date.now());
-    if (!res.ok) return [];
+    const res = await fetch(COL_URL + '?perPage=120&sort=-created&skipTotal=1&fields=k,v,created&filter=' + filterStr + '&_t=' + Date.now());
+    if (!res.ok) return getCachedMsgs(chatId);
     const json = await res.json();
     const items = json.items || [];
     const msgs = [];
@@ -160,16 +191,19 @@ App.api = (() => {
       }
     }
 
-    return msgs
+    const result = msgs
       .map(entry => normMsg(entry.data, myId, myUsername))
       .filter(m => !m.deleted && !(m.hiddenFor && m.hiddenFor.includes(myId)))
       .sort((a, b) => (a._serverTs || a.ts || 0) - (b._serverTs || b.ts || 0));
+
+    saveMsgsCache(chatId, result);
+    return result;
   }
 
   async function fetchRecentMessagesSummary(myId, myUsername) {
     try {
       const filterStr = encodeURIComponent("(k~'msg__' && k!~'chunk__')");
-      const res = await fetch(COL_URL + '?perPage=120&sort=-created&skipTotal=1&fields=k,v,created&filter=' + filterStr + '&_t=' + Date.now());
+      const res = await fetch(COL_URL + '?perPage=60&sort=-created&skipTotal=1&fields=k,v,created&filter=' + filterStr + '&_t=' + Date.now());
       if (!res.ok) return {};
       const json = await res.json();
       const byChat = {};
@@ -196,7 +230,7 @@ App.api = (() => {
   }
 
   async function pullCore(force) {
-    if (!force && _cache && Date.now() - _cacheTs < 1500) return _cache;
+    if (!force && _cache && Date.now() - _cacheTs < 3500) return _cache;
     if (_inFlight) return _inFlight;
     const run = (async () => {
       try {
@@ -234,39 +268,36 @@ App.api = (() => {
   async function saveChunkedField(docKey, copy, fieldName) {
     const fullData = copy[fieldName];
     if (!fullData || typeof fullData !== 'string' || fullData.length <= 4200) return;
-    _chunkCache[docKey] = fullData;
-    const step = 4200;
-    const total = Math.ceil(fullData.length / step);
-    for (let i = 0; i < total; i++) {
-      const partStr = fullData.slice(i * step, (i + 1) * step);
-      const cRes = await fetch(COL_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ k: 'chunk__' + docKey + '__' + i, v: partStr })
-      });
-      if (!cRes.ok) throw new Error('Ошибка загрузки файла: ' + cRes.status);
-    }
-    copy[fieldName] = '';
-    copy._chunked = total;
-    copy._chunkField = fieldName;
-  }
-
-  async function putDoc(docKey, obj) {
-    if (!_cache) _cache = {};
-    const copy = Object.assign({}, obj);
-
-    await saveChunkedField(docKey, copy, 'data');
-    await saveChunkedField(docKey, copy, 'avatar');
-
-    const existing = _cache[docKey];
-    const payload = JSON.stringify({ k: docKey, v: JSON.stringify(copy) });
-    if (existing && existing.recId) {
-      const res = await fetch(COL_URL + '/' + existing.recId, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: payload
-      });
-      if (!res.ok) throw new Error('Ошибка обновления: ' + res.status);
+chunkCache[docKey] = fullData;
+const step = 4200;
+const total = Math.ceil(fullData.length / step);
+for (let i = 0; i < total; i++) {
+const partStr = fullData.slice(i * step, (i + 1) * step);
+const cRes = await fetch(COL_URL, {
+method: 'POST',
+headers: { 'Content-Type': 'application/json' },
+body: JSON.stringify({ k: 'chunk_' + docKey + '__' + i, v: partStr })
+});
+if (!cRes.ok) throw new Error('Ошибка загрузки файла: ' + cRes.status);
+}
+copy[fieldName] = '';
+copy._chunked = total;
+copy._chunkField = fieldName;
+}
+async function putDoc(docKey, obj) {
+if (!_cache) _cache = {};
+const copy = Object.assign({}, obj);
+await saveChunkedField(docKey, copy, 'data');
+await saveChunkedField(docKey, copy, 'avatar');
+const existing = _cache[docKey];
+const payload = JSON.stringify({ k: docKey, v: JSON.stringify(copy) });
+if (existing && existing.recId) {
+const res = await fetch(COL_URL + '/' + existing.recId, {
+method: 'PATCH',
+headers: { 'Content-Type': 'application/json' },
+body: payload
+});
+if (!res.ok) throw new Error('Ошибка обновления: ' + res.status);
 const saved = await res.json();
 obj._serverTs = saved.updated ? Date.parse(saved.updated) : Date.now();
 _cache[docKey] = { recId: saved.id, data: obj };
@@ -446,6 +477,8 @@ phone,
 passwordHash: await sha256(password),
 bio: '',
 avatar,
+agreed_to_terms: !!data.agreed_to_terms,
+agreed_at: data.agreed_at || new Date().toISOString(),
 lastSeen: Date.now()
 });
 await putDoc('user__' + user.id, user);
@@ -510,7 +543,7 @@ await deleteRecordsByFilter("(k~'msg__" + chat.id + "')");
 chat.members = (chat.members || []).filter(id => id !== me.id);
 chat.admins = (chat.admins || []).filter(id => id !== me.id);
 if (chat.userState) delete chat.userState[me.id];
-await putDoc('chat' + chat.id, chat);
+await putDoc('chat__' + chat.id, chat);
 }
 }
 await delDoc('user__' + me.id);
@@ -579,10 +612,11 @@ membersCount: (c.members || []).length
 return { users: list, rooms: publicRooms };
 }
 if (method === 'GET' && path === '/chats') {
-const recentByChat = await fetchRecentMessagesSummary(me.id, me.username);
 const myChats = allChats.filter(c => (c.members || []).includes(me.id) && !(c.deletedFor && c.deletedFor.includes(me.id)));
+const needsSummary = myChats.some(c => !c.lastMsgPreview && !c.id.startsWith('c_saved_'));
+const recentByChat = needsSummary ? await fetchRecentMessagesSummary(me.id, me.username) : {};
 const formatted = myChats
-.map(c => formatChatForUser(c, me, users, recentByChat[c.id] || []))
+.map(c => formatChatForUser(c, me, users, recentByChat[c.id] || getCachedMsgs(c.id)))
 .filter(Boolean);
 formatted.sort((a, b) => {
 if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
@@ -633,7 +667,7 @@ const picked = (body.memberUsernames || [])
 .map(u => u.id);
 const members = Array.from(new Set([me.id, ...picked]));
 const grp = {
-id: (isChan ? 'c_chn' : 'c_grp_') + Date.now(),
+id: (isChan ? 'c_chn_' : 'c_grp_') + Date.now(),
 type: isChan ? 'channel' : 'group',
 name: gName,
 bio: String(body.bio || '').trim(),
@@ -663,6 +697,7 @@ await putDoc('chat__' + chatId, chat);
 await delDoc('chat__' + chatId);
 await deleteRecordsByFilter("(k~'msg__" + chatId + "__')");
 }
+try { localStorage.removeItem(MSGS_CACHE_KEY + '_' + chatId); } catch (e) {}
 return { ok: true };
 }
 if (method === 'POST' && sub === '/update') {
@@ -723,7 +758,7 @@ replyTo: body.replyTo || null,
 forwardedFrom: body.forwardedFrom || null,
 status: 'read'
 }, me.id, me.username);
-await putDoc('msg__' + chatId + '__' + mid, msg);
+await putDoc('msg__' + chatId + '_' + mid, msg);
 const realStamp = msg.serverTs || ts;
 chat.lastMsgPreview = {
 id: mid,
@@ -735,10 +770,12 @@ senderId: me.id,
 sender: msg.sender,
 ts: realStamp,
 serverTs: realStamp,
-serverTs: realStamp,
 time: msg.time
 };
 await putDoc('chat' + chatId, chat);
+const cachedList = getCachedMsgs(chatId);
+cachedList.push(msg);
+saveMsgsCache(chatId, cachedList);
 return { message: msg };
 }
 if (method === 'POST' && sub === '/read') {
@@ -808,6 +845,7 @@ const raw = localStorage.getItem(CHATS_CACHE_KEY + '_' + token);
 return raw ? JSON.parse(raw).map(normChat) : [];
 } catch (e) { return []; }
 },
+getCachedMessages: (chatId) => getCachedMsgs(chatId),
 signup: (payload) => req('POST', '/auth/signup', payload),
 login: (username, password) => req('POST', '/auth/login', { username, password }),
 me: () => req('GET', '/me'),
