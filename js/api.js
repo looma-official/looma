@@ -1,4 +1,4 @@
-/* ================= js/api.js — Instant Cache + Private Invite Links + Full Cleanup ================= */
+/* ================= js/api.js — Fixed Message Persistence + Private Invite Links ================= */
 'use strict';
 window.App = window.App || {};
 
@@ -20,6 +20,15 @@ App.api = (() => {
   const COLORS = ['#6c5ce7', '#5b7cfa', '#3b82f6', '#0ea5e9', '#14b8a6', '#10b981', '#8b5cf6'];
   const getColor = s => COLORS[Math.abs(String(s).split('').reduce((a, c) => a + c.charCodeAt(0), 0)) % COLORS.length];
 
+  function makeInviteCode() {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+    let code = 'lm_';
+    for (let i = 0; i < 14; i++) {
+      code += chars.charAt(Math.floor(Math.random() * chars.length));
+    }
+    return code;
+  }
+
   function normPhone(p) {
     const digits = String(p || '').split('').filter(ch => ch >= '0' && ch <= '9').join('');
     if (!digits) return '';
@@ -32,10 +41,6 @@ App.api = (() => {
     let s = String(u || '').trim().toLowerCase();
     while (s.startsWith('@')) s = s.slice(1);
     return s;
-  }
-
-  function makeInviteCode() {
-    return 'lm_' + Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4);
   }
 
   function enrichUser(u) {
@@ -149,8 +154,11 @@ App.api = (() => {
       const res = await fetch(COL_URL + '?perPage=500&skipTotal=1&fields=id&filter=' + filterStr + '&_t=' + Date.now());
       if (!res.ok) return;
       const json = await res.json();
-      for (const item of (json.items || [])) {
-        if (item.id) await fetch(COL_URL + '/' + item.id, { method: 'DELETE' }).catch(() => {});
+      const items = json.items || [];
+      for (const item of items) {
+        if (item.id) {
+          await fetch(COL_URL + '/' + item.id, { method: 'DELETE' }).catch(() => {});
+        }
       }
     } catch (e) {}
   }
@@ -158,13 +166,14 @@ App.api = (() => {
   async function fetchChatMessagesFast(chatId, myId, myUsername) {
     if (!chatId) return [];
     const filterStr = encodeURIComponent("(k~'msg__" + chatId + "__' && k!~'chunk__')");
-    const res = await fetch(COL_URL + '?perPage=120&sort=-created&skipTotal=1&fields=k,v,created&filter=' + filterStr + '&_t=' + Date.now());
+    const res = await fetch(COL_URL + '?perPage=150&sort=-created&skipTotal=1&fields=k,v,created&filter=' + filterStr + '&_t=' + Date.now());
     if (!res.ok) return getCachedMsgs(chatId);
     const json = await res.json();
+    const items = json.items || [];
     const msgs = [];
     let needChunks = false;
 
-    for (const item of (json.items || [])) {
+    for (const item of items) {
       if (!item.k || !item.v || !item.v.trim().startsWith('{')) continue;
       try {
         const parsed = JSON.parse(item.v);
@@ -191,19 +200,32 @@ App.api = (() => {
       }
     }
 
-    const result = msgs
+    const serverSorted = msgs
       .map(entry => normMsg(entry.data, myId, myUsername))
       .filter(m => !m.deleted && !(m.hiddenFor && m.hiddenFor.includes(myId)))
       .sort((a, b) => (a._serverTs || a.ts || 0) - (b._serverTs || b.ts || 0));
 
-    saveMsgsCache(chatId, result);
-    return result;
+    // Защита от исчезновения только что отправленных сообщений, если индекс БД ещё не обновился
+    const cached = getCachedMsgs(chatId);
+    const serverIds = new Set(serverSorted.map(m => m.mid || m.id));
+    const now = Date.now();
+    for (const cm of cached) {
+      const cmId = cm.mid || cm.id;
+      const cmTs = cm._serverTs || cm.ts || 0;
+      if (cmId && !serverIds.has(cmId) && !cm.deleted && (now - cmTs < 12000)) {
+        serverSorted.push(cm);
+      }
+    }
+    serverSorted.sort((a, b) => (a._serverTs || a.ts || 0) - (b._serverTs || b.ts || 0));
+
+    saveMsgsCache(chatId, serverSorted);
+    return serverSorted;
   }
 
   async function fetchRecentMessagesSummary(myId, myUsername) {
     try {
       const filterStr = encodeURIComponent("(k~'msg__' && k!~'chunk__')");
-      const res = await fetch(COL_URL + '?perPage=60&sort=-created&skipTotal=1&fields=k,v,created&filter=' + filterStr + '&_t=' + Date.now());
+      const res = await fetch(COL_URL + '?perPage=80&sort=-created&skipTotal=1&fields=k,v,created&filter=' + filterStr + '&_t=' + Date.now());
       if (!res.ok) return {};
       const json = await res.json();
       const byChat = {};
@@ -215,8 +237,9 @@ App.api = (() => {
           parsed._serverTs = item.created ? Date.parse(item.created) : (parsed.ts || 0);
           const cid = parsed.chatId || item.k.split('__')[1];
           if (!cid) continue;
+          const norm = normMsg(parsed, myId, myUsername);
           byChat[cid] = byChat[cid] || [];
-          byChat[cid].push(normMsg(parsed, myId, myUsername));
+          byChat[cid].push(norm);
         } catch (e) {}
       }
       Object.keys(byChat).forEach(cid => {
@@ -229,7 +252,7 @@ App.api = (() => {
   }
 
   async function pullCore(force) {
-    if (!force && _cache && Date.now() - _cacheTs < 3500) return _cache;
+    if (!force && _cache && Date.now() - _cacheTs < 2500) return _cache;
     if (_inFlight) return _inFlight;
     const run = (async () => {
       try {
@@ -237,33 +260,34 @@ App.api = (() => {
         const res = await fetch(COL_URL + '?perPage=500&sort=-updated&skipTotal=1&fields=id,k,v,created,updated&filter=' + fBoth + '&_t=' + Date.now());
         if (!res.ok) throw new Error('Сервер отвечает кодом: ' + res.status);
         const json = await res.json();
-        const map = {};
-        (json.items || []).forEach(item => {
-          if (!item.k || !item.v || !item.v.trim().startsWith('{')) return;
-          try {
-            const parsed = JSON.parse(item.v);
-            parsed._serverTs = item.updated ? Date.parse(item.updated) : (item.created ? Date.parse(item.created) : (parsed.ts || 0));
-            if (parsed && parsed._chunked) {
-              if (_chunkCache[item.k]) parsed.avatar = _chunkCache[item.k];
-              delete parsed._chunked;
-            }
-            map[item.k] = { recId: item.id, data: parsed };
-          } catch (e) {}
-        });
-        _cache = map;
-        _cacheTs = Date.now();
-        return map;
-      } finally {
-        _inFlight = null;
-      }
-    })();
-    _inFlight = run;
-    return run;
-  }
+        const rawItems = json.items || [];
 
-  async function saveChunkedField(docKey, copy, fieldName) {
-    const fullData = copy[fieldName];
-    if (!fullData || typeof fullData !== 'string' || fullData.length <= 4200) return;
+        const map = {};
+        rawItems.forEach(item => {
+if (!item.k || !item.v || !item.v.trim().startsWith('{')) return;
+try {
+const parsed = JSON.parse(item.v);
+parsed._serverTs = item.updated ? Date.parse(item.updated) : (item.created ? Date.parse(item.created) : (parsed.ts || 0));
+if (parsed && parsed._chunked) {
+if (_chunkCache[item.k]) parsed.avatar = _chunkCache[item.k];
+delete parsed._chunked;
+}
+map[item.k] = { recId: item.id, data: parsed };
+} catch (e) {}
+});
+_cache = map;
+_cacheTs = Date.now();
+return map;
+} finally {
+_inFlight = null;
+}
+})();
+_inFlight = run;
+return run;
+}
+async function saveChunkedField(docKey, copy, fieldName) {
+const fullData = copy[fieldName];
+if (!fullData || typeof fullData !== 'string' || fullData.length <= 4200) return;
 chunkCache[docKey] = fullData;
 const step = 4200;
 const total = Math.ceil(fullData.length / step);
@@ -421,9 +445,11 @@ const filterStr = encodeURIComponent("(k~'msg__' && k!~'chunk__' && k~'" + mid +
 const res = await fetch(COL_URL + '?perPage=10&sort=-created&skipTotal=1&filter=' + filterStr + '&t=' + Date.now());
 if (res.ok) {
 const json = await res.json();
-const item = (json.items || []).find(x => x.k && x.k.startsWith('msg_') && x.v && x.v.trim().startsWith('{'));
+const items = json.items || [];
+const item = items.find(x => x.k && x.k.startsWith('msg_') && x.v && x.v.trim().startsWith('{'));
 if (item && item.v) {
 const data = JSON.parse(item.v);
+const cid = data.chatId || item.k.split('__')[1];
 if (scope === 'me') {
 data.hiddenFor = Array.from(new Set([...(data.hiddenFor || []), token]));
 delete data.data;
@@ -440,6 +466,10 @@ method: 'PATCH',
 headers: { 'Content-Type': 'application/json' },
 body: JSON.stringify({ k: item.k, v: JSON.stringify(data) })
 });
+if (cid) {
+const nextCached = getCachedMsgs(cid).filter(x => (x.mid || x.id) !== mid);
+saveMsgsCache(cid, nextCached);
+}
 }
 }
 return { ok: true };
@@ -577,7 +607,9 @@ const qPhone = normPhone(rawQ);
 const qDigits = rawQ.split('').filter(ch => ch >= '0' && ch <= '9').join('');
 const hasTextQuery = qLower.length >= 3;
 const hasPhoneQuery = qDigits.length >= 4;
-if (!hasTextQuery && !hasPhoneQuery) return { users: [], rooms: [] };
+if (!hasTextQuery && !hasPhoneQuery) {
+return { users: [], rooms: [] };
+}
 const list = users
 .filter(u => u.id !== me.id && (
 (hasTextQuery && (u.username.includes(qLower) || (u.name || '').toLowerCase().includes(qLower))) ||
@@ -592,7 +624,7 @@ initials: u.initials,
 color: u.color,
 online: Date.now() - (u.lastSeen || 0) < 45000
 }));
-/* ПРИВАТНЫЕ ГРУППЫ И КАНАЛЫ (c.isPrivate) ПОЛНОСТЬЮ СКРЫТЫ ИЗ ПОИСКА */
+// Приватные группы и каналы (isPrivate === true) НЕ показываются в общем поиске!
 const publicRooms = !hasTextQuery ? [] : allChats
 .filter(c => !c.isPrivate && !c.id.startsWith('c_saved_') && (c.type === 'channel' || c.type === 'group') && !(c.members || []).includes(me.id) &&
 (c.name || '').toLowerCase().includes(qLower))
@@ -626,9 +658,11 @@ localStorage.setItem(CHATS_CACHE_KEY + '' + me.id, JSON.stringify(formatted));
 return { chats: formatted };
 }
 if (method === 'POST' && path === '/chats') {
-if (body.type === 'join_invite' && body.inviteCode) {
-const cleanCode = String(body.inviteCode).trim();
-const room = allChats.find(c => c.inviteCode && c.inviteCode === cleanCode);
+// Вход по реферальной (пригласительной) ссылке
+if (body.type === 'invite' && body.code) {
+const rawCode = String(body.code).trim();
+const code = rawCode.includes('invite=') ? rawCode.split('invite=').pop().split('&')[0] : rawCode;
+const room = allChats.find(c => c.inviteCode && c.inviteCode === code);
 if (!room) throw new Error('Пригласительная ссылка недействительна или устарела');
 if (!room.members.includes(me.id)) {
 room.members.push(me.id);
@@ -639,8 +673,8 @@ return { chat: formatChatForUser(room, me, users, []) };
 if (body.type === 'join' && body.chatId) {
 const room = allChats.find(c => c.id === body.chatId);
 if (!room) throw new Error('Канал или группа не найдены');
-if (room.isPrivate && !(room.members || []).includes(me.id)) {
-throw new Error('Это приватный чат. Вход возможен только по пригласительной ссылке');
+if (room.isPrivate && !room.members.includes(me.id)) {
+throw new Error('Это приватный чат — войти можно только по пригласительной ссылке');
 }
 if (!room.members.includes(me.id)) {
 room.members.push(me.id);
@@ -669,6 +703,7 @@ return { chat: formatChatForUser(dm, me, users, []) };
 }
 if (body.type === 'group' || body.type === 'channel') {
 const isChan = body.type === 'channel';
+const isPriv = !!body.isPrivate;
 const gName = String(body.name || (isChan ? 'Новый канал' : 'Новая группа')).trim();
 const picked = (body.memberUsernames || [])
 .map(un => users.find(u => u.username === cleanUsername(un)))
@@ -678,7 +713,7 @@ const members = Array.from(new Set([me.id, ...picked]));
 const grp = {
 id: (isChan ? 'c_chn_' : 'c_grp_') + Date.now(),
 type: isChan ? 'channel' : 'group',
-isPrivate: !!body.isPrivate,
+isPrivate: isPriv,
 inviteCode: makeInviteCode(),
 name: gName,
 bio: String(body.bio || '').trim(),
@@ -699,11 +734,6 @@ const rest = parts.slice(3).join('/');
 const sub = rest ? '/' + rest : '';
 const chat = allChats.find(c => c.id === chatId);
 if (!chat) throw new Error('Чат не найден');
-if (method === 'POST' && sub === '/reset_invite') {
-chat.inviteCode = makeInviteCode();
-await putDoc('chat__' + chatId, chat);
-return { inviteCode: chat.inviteCode };
-}
 if (method === 'POST' && sub === '/delete') {
 const scope = (body && body.scope) || 'all';
 if (chat.type === 'dm' && scope === 'me') {
@@ -726,6 +756,11 @@ if (!chat.inviteCode) chat.inviteCode = makeInviteCode();
 }
 await putDoc('chat__' + chatId, chat);
 return { ok: true };
+}
+if (method === 'POST' && sub === '/reset-invite') {
+chat.inviteCode = makeInviteCode();
+await putDoc('chat__' + chatId, chat);
+return { inviteCode: chat.inviteCode };
 }
 if (method === 'POST' && sub === '/members') {
 const target = users.find(u => u.username === cleanUsername(body.username) || u.id === body.userId);
@@ -823,9 +858,9 @@ if (d && d.userId !== me.id && Date.now() - (d.ts || 0) < 3500) activeTypers.pus
 return { typing: activeTypers };
 }
 if (method === 'GET' && sub === '/info') {
-if (!chat.inviteCode && chat.type !== 'dm' && !chat.id.startsWith('c_saved_')) {
+if (!chat.inviteCode && (chat.type === 'group' || chat.type === 'channel') && !chat.id.startsWith('c_saved_')) {
 chat.inviteCode = makeInviteCode();
-await putDoc('chat__' + chatId, chat).catch(() => {});
+putDoc('chat__' + chatId, chat).catch(() => {});
 }
 const admins = chat.admins || (chat.ownerId ? [chat.ownerId] : []);
 const members = (chat.members || [])
@@ -878,8 +913,8 @@ updateProfile: (patch) => req('POST', '/me/update', patch),
 chats: async () => ({ chats: (await req('GET', '/chats')).chats.map(normChat) }),
 createChat: async (payload) => ({ chat: normChat((await req('POST', '/chats', payload)).chat) }),
 joinChat: async (chatId) => ({ chat: normChat((await req('POST', '/chats', { type: 'join', chatId })).chat) }),
-joinByInvite: async (inviteCode) => ({ chat: normChat((await req('POST', '/chats', { type: 'join_invite', inviteCode })).chat) }),
-resetInvite: (chatId) => req('POST', '/chats/' + chatId + '/reset_invite'),
+joinByInvite: async (code) => ({ chat: normChat((await req('POST', '/chats', { type: 'invite', code })).chat) }),
+resetInvite: (chatId) => req('POST', '/chats/' + chatId + '/reset-invite'),
 updateChat: (chatId, patch) => req('POST', '/chats/' + chatId + '/update', patch),
 deleteChat: (chatId, scope) => req('POST', '/chats/' + chatId + '/delete', { scope }),
 addMember: (chatId, username) => req('POST', '/chats/' + chatId + '/members', { username }),
@@ -888,7 +923,8 @@ messages: async (id, after) => {
 const d = await req('GET', '/chats/' + id + '/messages' + (after ? '?after=' + after : ''));
 const myId = token;
 const myUn = App.me && App.me.username;
-return { messages: (d.messages || []).map(m => normMsg(m, myId, myUn)), now: d.now };
+const list = (d.messages || []).map(m => normMsg(m, myId, myUn));
+return { messages: list, now: d.now };
 },
 send: async (id, msg) => ({ message: normMsg((await req('POST', '/chats/' + id + '/messages', msg)).message, token, App.me && App.me.username) }),
 markRead: (id) => req('POST', '/chats/' + id + '/read'),
