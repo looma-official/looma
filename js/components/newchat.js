@@ -42,18 +42,17 @@ App.components.newchat = (() => {
             '<input id="ncBio" placeholder="' + (en ? 'Description (optional)' : 'Описание (необязательно)') + '" maxlength="120" style="width:100%;box-sizing:border-box;padding:7px 10px;border-radius:10px;border:1px solid var(--border);background:rgba(0,0,0,.15);color:inherit;font-size:13px;">' +
           '</div>' +
         '</div>' +
-        /* Переключатель Публичный / Приватный (по ссылке) */
-        '<div style="padding:4px 14px 8px;">' +
-          '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;background:rgba(0,0,0,0.18);padding:4px;border-radius:11px;">' +
-            '<button type="button" class="nc-priv-btn" data-p="0" style="padding:7px 6px;border:none;border-radius:8px;font-weight:700;font-size:12.5px;cursor:pointer;background:rgba(255,255,255,0.12);color:var(--text,#fff);">🌐 ' + (en ? 'Public' : 'Публичный') + '</button>' +
-            '<button type="button" class="nc-priv-btn" data-p="1" style="padding:7px 6px;border:none;border-radius:8px;font-weight:700;font-size:12.5px;cursor:pointer;background:transparent;color:var(--grey);">🔒 ' + (en ? 'Private (link)' : 'Приватный (по ссылке)') + '</button>' +
+        '<div style="padding:2px 14px 8px;">' +
+          '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;background:rgba(128,128,128,0.12);padding:4px;border-radius:11px;">' +
+            '<button type="button" class="nc-priv-btn" data-p="0" style="padding:7px 6px;border:none;border-radius:8px;font-weight:700;font-size:12px;cursor:pointer;background:var(--accent,#7c4dff);color:#fff;">' + (en ? '🌐 Public' : '🌐 Публичный') + '</button>' +
+            '<button type="button" class="nc-priv-btn" data-p="1" style="padding:7px 6px;border:none;border-radius:8px;font-weight:700;font-size:12px;cursor:pointer;background:transparent;color:var(--grey);">' + (en ? '🔒 Private (Link)' : '🔒 Приватный (по ссылке)') + '</button>' +
           '</div>' +
           '<div id="ncPrivHint" style="font-size:11.5px;color:var(--grey,#8e95a5);margin-top:5px;padding:0 2px;">' +
-            (en ? 'Visible in global search for all Looma users' : 'Виден в общем поиске, любой пользователь сможет вступить') +
+            (en ? 'Anyone can find it in search and join' : 'Виден в общем поиске, вступить может любой пользователь') +
           '</div>' +
         '</div>' +
         '<div class="ncsearch"><input id="ncSearch" placeholder="' + (en ? 'Add people (optional)…' : 'Добавить участников по @username (необязательно)…') + '" autocomplete="off"></div>' +
-        '<div class="flist" id="ncResults"><div class="ncempty">' + (en ? 'You can create it alone and add people later' : 'Можно создать одному, а людей добавить позже по + или ссылке') + '</div></div>' +
+        '<div class="flist" id="ncResults"><div class="ncempty">' + (en ? 'You can create it alone and add people later' : 'Можно создать одному, а людей добавить позже по +') + '</div></div>' +
         '<div class="ncfoot" id="ncFoot">' +
           '<span id="ncCount">' + (en ? '0 selected' : 'Выбрано: 0') + '</span>' +
           '<button class="authbtn" id="ncCreate">' + (en ? 'Create group' : 'Создать группу') + '</button>' +
@@ -96,12 +95,12 @@ App.components.newchat = (() => {
         isPrivate = btn.dataset.p === '1';
         back.querySelectorAll('.nc-priv-btn').forEach(b => {
           const active = (b.dataset.p === '1') === isPrivate;
-          b.style.background = active ? 'rgba(124,77,255,0.24)' : 'transparent';
+          b.style.background = active ? 'var(--accent,#7c4dff)' : 'transparent';
           b.style.color = active ? '#fff' : 'var(--grey)';
         });
         $('ncPrivHint').textContent = isPrivate
-          ? (en ? 'Hidden from search. Join only via unique invite link' : 'Скрыт из общего поиска. Вход только по уникальной пригласительной ссылке')
-          : (en ? 'Visible in global search for all Looma users' : 'Виден в общем поиске, любой пользователь сможет вступить');
+          ? (en ? 'Hidden from search. Join only via unique invite link' : 'Скрыт из поиска. Вход только по уникальной пригласительной ссылке')
+          : (en ? 'Anyone can find it in search and join' : 'Виден в общем поиске, вступить может любой пользователь');
       });
     });
 
