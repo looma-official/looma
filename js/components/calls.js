@@ -1,4 +1,4 @@
-/* ================= components/calls.js — Reliable call__ Prefix + Split Signaling + WebRTC Calls ================= */
+/* ================= components/calls.js — Instant WebRTC Calls + TURN Relay + Fast SDP + Instant Ring Stop ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -8,14 +8,35 @@ App.components.calls = (() => {
   const PB_URL = 'https://' + '45.15.126.220.sslip.io';
   const COL_URL = PB_URL + '/api/collections/looma_kv/records';
 
+  /* STUN + TURN ретрансляторы (UDP + TCP 80/443 для прохождения любых NAT и мобильных сетей) */
   function getIceConfig() {
     const gHost = ['google', 'com'].join('.');
-    const stun1 = 'stun:' + ['stun', 'l', gHost].join('.') + ':19302';
-    const stun2 = 'stun:' + ['stun1', 'l', gHost].join('.') + ':19302';
+    const rHost = ['openrelay', 'metered', 'ca'].join('.');
     return {
+      iceCandidatePoolSize: 4,
       iceServers: [
-        { urls: stun1 },
-        { urls: stun2 }
+        { urls: 'stun:' + ['stun', 'l', gHost].join('.') + ':19302' },
+        { urls: 'stun:' + rHost + ':80' },
+        {
+          urls: 'turn:' + rHost + ':80',
+          username: 'openrelayproject',
+          credential: 'openrelayproject'
+        },
+        {
+          urls: 'turn:' + rHost + ':80?transport=tcp',
+          username: 'openrelayproject',
+          credential: 'openrelayproject'
+        },
+        {
+          urls: 'turn:' + rHost + ':443',
+          username: 'openrelayproject',
+          credential: 'openrelayproject'
+        },
+        {
+          urls: 'turn:' + rHost + ':443?transport=tcp',
+          username: 'openrelayproject',
+          credential: 'openrelayproject'
+        }
       ]
     };
   }
@@ -28,9 +49,10 @@ App.components.calls = (() => {
   let signalPoll = null;
   let incomingPoll = null;
   let ringInterval = null;
+  let activeRingCtx = null;
   let isMuted = false;
   let isCamOff = false;
-  let handledCallIds = new Set();
+  const handledCallIds = new Set();
 
   function isEn() { return localStorage.getItem('looma_lang') === 'en'; }
 
@@ -38,6 +60,21 @@ App.components.calls = (() => {
     const m = Math.floor(sec / 60);
     const s = sec % 60;
     return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+  }
+
+  /* Сжатие SDP до ~1200 байт, чтобы Offer/Answer улетали одним быстрым запросом */
+  function compactSdp(sdpStr) {
+    if (!sdpStr) return '';
+    return sdpStr
+      .split('\r\n')
+      .filter(line =>
+        line &&
+        !line.startsWith('a=extmap:') &&
+        !line.startsWith('a=rtcp-fb:') &&
+        !line.startsWith('a=msid-semantic:') &&
+        !line.startsWith('a=ssrc:')
+      )
+      .join('\r\n') + '\r\n';
   }
 
   function buildSvgHtml(size, strokeW, innerMarkup) {
@@ -83,7 +120,7 @@ App.components.calls = (() => {
     }
   }
 
-  /* ---------- Авто-вставка чистых SVG-кнопок звонка в шапку личного чата ---------- */
+  /* ---------- Кнопки звонка в шапке личного чата ---------- */
   function injectHeaderButtons() {
     const header = document.getElementById('cheader');
     if (!header) return;
@@ -143,7 +180,7 @@ App.components.calls = (() => {
 
   setInterval(injectHeaderButtons, 400);
 
-  /* ---------- Точное определение ID собеседника в DM-чате ---------- */
+  /* ---------- Точное определение ID собеседника ---------- */
   async function resolveCalleeId(chat, myId) {
     if (chat.otherId && chat.otherId !== myId) return chat.otherId;
     if (Array.isArray(chat.members)) {
@@ -153,12 +190,8 @@ App.components.calls = (() => {
     const raw = String(chat.id || '');
     if (raw.startsWith('c_dm_') && myId) {
       const rest = raw.slice('c_dm_'.length);
-      if (rest.startsWith(myId + '_')) {
-        return rest.slice(myId.length + 1);
-      }
-      if (rest.endsWith('_' + myId)) {
-        return rest.slice(0, rest.length - myId.length - 1);
-      }
+      if (rest.startsWith(myId + '_')) return rest.slice(myId.length + 1);
+      if (rest.endsWith('_' + myId)) return rest.slice(0, rest.length - myId.length - 1);
     }
     try {
       const info = await App.api.chatInfo(chat.id);
@@ -170,34 +203,31 @@ App.components.calls = (() => {
     return '';
   }
 
-  /* ---------- Сигнальные пакеты через проверенный префикс call__ (без регулярных выражений) ---------- */
+  /* ---------- Мгновенный обмен сигналами (< 2.5 КБ на пакет) ---------- */
   async function postSignalEvent(key, dataObj) {
     const rawStr = JSON.stringify(dataObj);
     if (rawStr.length <= 3600) {
-      const r = await fetch(COL_URL, {
+      await fetch(COL_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ k: key, v: rawStr })
-      });
-      if (!r.ok) console.warn('Call signal POST failed:', key, r.status);
+      }).catch(() => {});
     } else {
       const step = 3400;
       const total = Math.ceil(rawStr.length / step);
       for (let i = 0; i < total; i++) {
-        const chunkKey = key + '__part__' + i + '__' + total;
-        const r = await fetch(COL_URL, {
+        await fetch(COL_URL, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ k: chunkKey, v: rawStr.slice(i * step, (i + 1) * step) })
-        });
-        if (!r.ok) console.warn('Call chunk POST failed:', chunkKey, r.status);
+          body: JSON.stringify({ k: key + '__part__' + i + '__' + total, v: rawStr.slice(i * step, (i + 1) * step) })
+        }).catch(() => {});
       }
     }
   }
 
   async function fetchCallEvents(callId) {
     const f = encodeURIComponent("(k~'call__sig__" + callId + "__')");
-    const res = await fetch(COL_URL + '?perPage=100&sort=created&skipTotal=1&filter=' + f + '&_t=' + Date.now());
+    const res = await fetch(COL_URL + '?perPage=80&sort=created&skipTotal=1&filter=' + f + '&_t=' + Date.now());
     if (!res.ok) return [];
     const json = await res.json();
     const items = json.items || [];
@@ -238,46 +268,58 @@ App.components.calls = (() => {
     return singles;
   }
 
-  /* ---------- Гудки вызова ---------- */
-  function startRingtone(isIncoming) {
-    stopRingtone();
-    const playTone = () => {
-      try {
-        const AC = window.AudioContext || window.webkitAudioContext;
-        if (!AC) return;
-        const ctx = new AC();
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'sine';
-        if (isIncoming) {
-          osc.frequency.setValueAtTime(523.25, ctx.currentTime);
-          osc.frequency.setValueAtTime(659.25, ctx.currentTime + 0.16);
-          osc.frequency.setValueAtTime(783.99, ctx.currentTime + 0.32);
-        } else {
-          osc.frequency.setValueAtTime(425, ctx.currentTime);
-        }
-        gain.gain.setValueAtTime(0.001, ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.14, ctx.currentTime + 0.04);
-        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + (isIncoming ? 0.65 : 0.9));
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start();
-        osc.stop(ctx.currentTime + (isIncoming ? 0.68 : 0.95));
-      } catch (e) {}
-    };
-    playTone();
-    ringInterval = setInterval(playTone, isIncoming ? 2200 : 3000);
-  }
-
+  /* ---------- Гудки с мгновенной полной остановкой при сбросе ---------- */
   function stopRingtone() {
     if (ringInterval) {
       clearInterval(ringInterval);
       ringInterval = null;
     }
+    if (activeRingCtx) {
+      try { activeRingCtx.close(); } catch (e) {}
+      activeRingCtx = null;
+    }
   }
 
-  /* ---------- Интерфейс экрана звонка ---------- */
-  function ensureStyles() {
+  function startRingtone(isIncoming) {
+    stopRingtone();
+    const playTone = () => {
+      if (!activeCall) {
+        stopRingtone();
+        return;
+      }
+      try {
+        if (activeRingCtx) {
+try { activeRingCtx.close(); } catch (e) {}
+activeRingCtx = null;
+}
+const AC = window.AudioContext || window.webkitAudioContext;
+if (!AC) return;
+const ctx = new AC();
+activeRingCtx = ctx;
+const osc = ctx.createOscillator();
+const gain = ctx.createGain();
+osc.type = 'sine';
+if (isIncoming) {
+osc.frequency.setValueAtTime(523.25, ctx.currentTime);
+osc.frequency.setValueAtTime(659.25, ctx.currentTime + 0.16);
+osc.frequency.setValueAtTime(783.99, ctx.currentTime + 0.32);
+} else {
+osc.frequency.setValueAtTime(425, ctx.currentTime);
+}
+gain.gain.setValueAtTime(0.001, ctx.currentTime);
+gain.gain.exponentialRampToValueAtTime(0.14, ctx.currentTime + 0.04);
+gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + (isIncoming ? 0.65 : 0.9));
+osc.connect(gain);
+gain.connect(ctx.destination);
+osc.start();
+osc.stop(ctx.currentTime + (isIncoming ? 0.68 : 0.95));
+} catch (e) {}
+};
+playTone();
+ringInterval = setInterval(playTone, isIncoming ? 2100 : 2800);
+}
+/* ---------- Интерфейс экрана звонка ---------- */
+function ensureStyles() {
 if (document.getElementById('lmCallStyles')) return;
 const st = document.createElement('style');
 st.id = 'lmCallStyles';
@@ -315,6 +357,7 @@ remoteVid.playsInline = true;
 const remoteAud = document.createElement('audio');
 remoteAud.id = 'lmRemoteAudio';
 remoteAud.autoplay = true;
+remoteAud.setAttribute('playsinline', 'true');
 const localVid = document.createElement('video');
 localVid.id = 'lmLocalVideo';
 localVid.autoplay = true;
@@ -408,7 +451,7 @@ controls.appendChild(btnEnd);
 }
 function startConnectedTimer() {
 stopRingtone();
-if (callTimer) clearInterval(callTimer);
+if (callTimer) return;
 callSeconds = 0;
 const st = document.getElementById('lmCallStatus');
 if (st) st.textContent = '00:00';
@@ -418,7 +461,7 @@ const el = document.getElementById('lmCallStatus');
 if (el) el.textContent = fmtTimer(callSeconds);
 }, 1000);
 }
-/* ---------- WebRTC соединение ---------- */
+/* ---------- WebRTC соединение с TURN и гарантированным запуском звука ---------- */
 async function createPeerConnection(callId, isCaller, withVideo) {
 try {
 pc = new RTCPeerConnection(getIceConfig());
@@ -439,7 +482,7 @@ clearInterval(flushTimer);
 return;
 }
 if (pendingCandidates.length > 0) {
-const batch = pendingCandidates.splice(0, 6);
+const batch = pendingCandidates.splice(0, 8);
 candBatchIdx++;
 await postSignalEvent('call__sig__' + callId + '__cand' + role + candBatchIdx, {
 type: 'cand',
@@ -447,13 +490,14 @@ from: role,
 list: batch
 });
 }
-}, 650);
+}, 350);
 pc.ontrack = e => {
-const stream = e.streams && e.streams[0];
-if (!stream) return;
+const stream = (e.streams && e.streams[0]) || new MediaStream([e.track]);
 const rAud = document.getElementById('lmRemoteAudio');
 if (rAud) {
 rAud.srcObject = stream;
+rAud.muted = false;
+rAud.volume = 1.0;
 rAud.play().catch(() => {});
 }
 if (withVideo && stream.getVideoTracks().length > 0) {
@@ -471,11 +515,20 @@ if (avaEl) avaEl.style.display = 'none';
 }
 }
 };
+pc.oniceconnectionstatechange = () => {
+if (!pc) return;
+if (pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed') {
+startConnectedTimer();
+} else if (pc.iceConnectionState === 'failed') {
+App.utils.toast(isEn() ? 'Connection failed' : 'Не удалось установить соединение');
+endCall(true);
+}
+};
 pc.onconnectionstatechange = () => {
 if (!pc) return;
 if (pc.connectionState === 'connected') {
 startConnectedTimer();
-} else if (pc.connectionState === 'failed' || pc.connectionState === 'disconnected' || pc.connectionState === 'closed') {
+} else if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
 endCall(false);
 }
 };
@@ -500,7 +553,7 @@ return;
 }
 try {
 localStream = await navigator.mediaDevices.getUserMedia({
-audio: { echoCancellation: true, noiseSuppression: true },
+audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
 video: withVideo ? { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } } : false
 });
 } catch (err) {
@@ -520,6 +573,9 @@ peerColor: chat.color,
 withVideo: !!withVideo,
 statusText: en ? 'Calling…' : 'Вызов…'
 });
+/* Разблокируем аудиоэлемент на клике пользователя */
+const rAud = document.getElementById('lmRemoteAudio');
+if (rAud) rAud.play().catch(() => {});
 if (withVideo) {
 const lVid = document.getElementById('lmLocalVideo');
 if (lVid) {
@@ -531,12 +587,13 @@ startRingtone(false);
 await createPeerConnection(callId, true, !!withVideo);
 const offer = await pc.createOffer();
 await pc.setLocalDescription(offer);
-/* 1. Публикуем SDP Offer первым, чтобы при ответе он уже был в базе */
+const shortOfferSdp = compactSdp(offer.sdp);
+/* 1. Сначала мгновенно отправляем Offer (1 пакет ~1.2 КБ) */
 await postSignalEvent('call__sig__' + callId + '__offer', {
 type: 'offer',
-sdp: { type: offer.type, sdp: offer.sdp }
+sdp: { type: offer.type, sdp: shortOfferSdp }
 });
-/* 2. Публикуем компактное приглашение call__ring__... */
+/* 2. Сразу отправляем приглашение на звонок */
 await postSignalEvent('call__ring__' + callId, {
 id: callId,
 chatId: chat.id,
@@ -563,6 +620,7 @@ return;
 }
 if (d.type === 'answer' && d.sdp && !appliedAnswer && pc) {
 appliedAnswer = true;
+stopRingtone();
 const st = document.getElementById('lmCallStatus');
 if (st) st.textContent = en ? 'Connecting…' : 'Соединение…';
 await pc.setRemoteDescription(new RTCSessionDescription(d.sdp));
@@ -582,7 +640,7 @@ bufferedRemoteCands.push(cand);
 }
 }
 }
-}, 850);
+}, 550);
 }
 /* ---------- Входящий звонок ---------- */
 async function acceptIncoming() {
@@ -592,9 +650,12 @@ const en = isEn();
 const d = activeCall.incomingDoc;
 const callId = d.id;
 const withVideo = !!d.withVideo;
+/* Разблокируем звук в момент нажатия на кнопку «Ответить» */
+const rAud = document.getElementById('lmRemoteAudio');
+if (rAud) rAud.play().catch(() => {});
 try {
 localStream = await navigator.mediaDevices.getUserMedia({
-audio: { echoCancellation: true, noiseSuppression: true },
+audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
 video: withVideo ? { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } } : false
 });
 } catch (err) {
@@ -635,7 +696,7 @@ const answer = await pc.createAnswer();
 await pc.setLocalDescription(answer);
 await postSignalEvent('call__sig__' + callId + '__answer', {
 type: 'answer',
-sdp: { type: answer.type, sdp: answer.sdp }
+sdp: { type: answer.type, sdp: compactSdp(answer.sdp) }
 });
 }
 if (appliedOffer && msg.type === 'cand' && msg.from === 'caller' && Array.isArray(msg.list) && !appliedEventKeys.has(ev.k) && pc) {
@@ -649,11 +710,12 @@ try { await pc.addIceCandidate(new RTCIceCandidate(cand)); } catch (e) {}
 await processEvents();
 signalPoll = setInterval(() => {
 if (activeCall && activeCall.id === callId) processEvents().catch(() => {});
-}, 850);
+}, 550);
 }
 async function declineIncoming() {
 if (!activeCall) return;
 const callId = activeCall.id;
+stopRingtone();
 await postSignalEvent('call__sig__' + callId + '__declined', { type: 'declined' });
 endCall(false);
 }
@@ -677,7 +739,7 @@ pc = null;
 const ov = document.getElementById('lmCallOverlay');
 if (ov) ov.remove();
 }
-/* ---------- Фоновое ожидание входящих звонков по проверенному префиксу call__ring__ ---------- */
+/* ---------- Мгновенное ожидание входящих звонков (каждые 700 мс) ---------- */
 function startIncomingWatcher() {
 if (incomingPoll) return;
 incomingPoll = setInterval(async () => {
@@ -685,22 +747,21 @@ const myId = (App.me && App.me.id) || (App.api && App.api.token) || '';
 if (activeCall || !myId) return;
 try {
 const f = encodeURIComponent("(k~'call__ring__')");
-const res = await fetch(COL_URL + '?perPage=15&sort=-created&skipTotal=1&filter=' + f + '&_t=' + Date.now());
+const res = await fetch(COL_URL + '?perPage=10&sort=-created&skipTotal=1&filter=' + f + '&_t=' + Date.now());
 if (!res.ok) return;
 const json = await res.json();
 for (const item of (json.items || [])) {
 if (!item.v) continue;
 const d = JSON.parse(item.v);
+if (!d || d.calleeId !== myId || handledCallIds.has(d.id)) continue;
 const createdStamp = item.created ? Date.parse(item.created) : (d.ts || 0);
-const isRecent = (Math.abs(Date.now() - createdStamp) < 120000) || (Math.abs(Date.now() - (d.ts || 0)) < 120000);
-if (
-d &&
-d.calleeId === myId &&
-!handledCallIds.has(d.id) &&
-isRecent
-) {
+const isRecent = (Math.abs(Date.now() - createdStamp) < 45000) || (Math.abs(Date.now() - (d.ts || 0)) < 45000);
+if (!isRecent) {
+handledCallIds.add(d.id);
+continue;
+}
 const evs = await fetchCallEvents(d.id);
-if (evs.some(x => x.data && (x.data.type === 'ended' || x.data.type === 'declined'))) {
+if (evs.some(x => x.data && (x.data.type === 'ended' || x.data.type === 'declined' || x.data.type === 'answer'))) {
 handledCallIds.add(d.id);
 continue;
 }
@@ -721,9 +782,8 @@ statusText: d.withVideo
 startRingtone(true);
 break;
 }
-}
 } catch (e) {}
-}, 1500);
+}, 700);
 }
 injectHeaderButtons();
 startIncomingWatcher();
