@@ -1,4 +1,4 @@
-/* ================= js/api.js — Chat Payload Guard + 4000-char Limit + Private Invite Links ================= */
+/* ================= js/api.js — Exact 400 Diagnostic + Chat Guard + Invite Links ================= */
 'use strict';
 window.App = window.App || {};
 
@@ -338,6 +338,9 @@ const saved = await res.json();
 obj._serverTs = saved.updated ? Date.parse(saved.updated) : Date.now();
 _cache[docKey] = { recId: saved.id, data: obj };
 return obj;
+} else {
+const patchErr = await res.text().catch(() => '');
+console.error('[Looma PATCH 400]', docKey, 'len=' + jsonStr.length, patchErr);
 }
 }
 const res = await fetch(COL_URL, {
@@ -346,6 +349,8 @@ headers: { 'Content-Type': 'application/json' },
 body: payload
 });
 if (!res.ok) {
+const postErr = await res.text().catch(() => '');
+console.error('[Looma POST 400]', docKey, 'k_len=' + docKey.length, 'v_len=' + jsonStr.length, postErr);
 const existingId = await findRecordIdByKey(docKey);
 if (existingId) {
 const patchRes = await fetch(COL_URL + '/' + existingId, {
@@ -360,8 +365,7 @@ _cache[docKey] = { recId: saved.id, data: obj };
 return obj;
 }
 }
-const errDetail = await res.text().catch(() => '');
-throw new Error('Ошибка сохранения: ' + res.status + ' ' + errDetail.slice(0, 80));
+throw new Error('400 [' + docKey.slice(0, 15) + ' k=' + docKey.length + ' v=' + jsonStr.length + ']: ' + postErr);
 }
 const saved = await res.json();
 obj._serverTs = saved.created ? Date.parse(saved.created) : Date.now();
