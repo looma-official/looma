@@ -4,6 +4,19 @@ window.App = window.App || {};
 (() => {
   const { $, icon, initials } = App.utils;
 
+  /* Запоминаем пригласительную ссылку из URL (?invite=lm_...), даже если пользователь ещё не вошёл */
+  const PENDING_INVITE_KEY = 'looma_pending_invite';
+  try {
+    const params = new URLSearchParams(window.location.search || '');
+    const inv = params.get('invite');
+    if (inv && inv.trim()) {
+      localStorage.setItem(PENDING_INVITE_KEY, inv.trim());
+      if (window.history && window.history.replaceState) {
+        window.history.replaceState({}, document.title, window.location.pathname);
+      }
+    }
+  } catch (e) {}
+
   /* Гарантированная загрузка модуля звонков calls.js в обход кэша */
   if (!App.components.calls && !document.getElementById('lmCallsBootLoader')) {
     const s = document.createElement('script');
@@ -205,13 +218,11 @@ window.App = window.App || {};
     back.style.cssText = 'position:fixed;inset:0;z-index:99990;background:rgba(0,0,0,0);backdrop-filter:blur(0px);display:flex;transition:background 0.28s ease, backdrop-filter 0.28s ease;';
 
     const panel = document.createElement('div');
-    panel.style.cssText = 'width:285px;max-width:82vw;height:100%;background:' + bg + ';border-right:1px solid rgba(128,128,128,0.14);padding:22px 16px;box-sizing:border-box;display:flex;flex-direction:column;gap:16px;color:' + fg + ';transform:translateX(-100%);transition:transform 0.3s cubic-bezier(0.22,1,0.36,1);box-shadow:16px 0 44px rgba(0,0,0,0.45);';
-
-    const topProfile = document.createElement('div');
-    topProfile.style.cssText = 'display:flex;flex-direction:row;align-items:center;gap:12px;padding-bottom:14px;border-bottom:1px solid rgba(128,128,128,0.14);';
-
-    const ava = document.createElement('div');
-    ava.className = 'avatar a50';
+panel.style.cssText = 'width:285px;max-width:82vw;height:100%;background:' + bg + ';border-right:1px solid rgba(128,128,128,0.14);padding:22px 16px;box-sizing:border-box;display:flex;flex-direction:column;gap:16px;color:' + fg + ';transform:translateX(-100%);transition:transform 0.3s cubic-bezier(0.22,1,0.36,1);box-shadow:16px 0 44px rgba(0,0,0,0.45);';
+const topProfile = document.createElement('div');
+topProfile.style.cssText = 'display:flex;flex-direction:row;align-items:center;gap:12px;padding-bottom:14px;border-bottom:1px solid rgba(128,128,128,0.14);';
+const ava = document.createElement('div');
+ava.className = 'avatar a50';
 ava.style.cssText = 'width:52px;height:52px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px;flex-shrink:0;' +
 (me.avatar
 ? ('background-image:url(' + me.avatar + ');background-size:cover;background-position:center;color:transparent;')
@@ -284,108 +295,22 @@ sBox.oninput = e => App.components.chatlist && App.components.chatlist.render(e.
 }
 App.applyLang();
 }
-async function syncChatsNow() {
-if (App.store && typeof App.store.init === 'function') {
-await App.store.init();
-} else if (App.store && typeof App.store.refreshChats === 'function') {
-await App.store.refreshChats();
-} else if (App.store && typeof App.store.load === 'function') {
-await App.store.load();
-} else if (App.api && typeof App.api.chats === 'function') {
-const d = await App.api.chats();
-if (App.store && App.store.state) App.store.state.chats = (d && d.chats) || [];
-}
-const myId = App.me && App.me.id;
-const myUn = App.me && App.me.username;
-const activeId = App.store && App.store.state && App.store.state.activeId;
-const chats = (App.store && App.store.state && App.store.state.chats) || [];
-const notifOn = !App.store || !App.store.state || !App.store.state.settings || App.store.state.settings.notifications !== false;
-let ringChat = null;
-let ringMsg = null;
-for (const c of chats) {
-const lm = c.lastMessage;
-if (!lm) continue;
-const msgKey = String(lm.mid || lm.id || (c.id + '_' + (lm.ts || lm.serverTs || 0)));
-const msgTs = Number(lm._serverTs || lm.serverTs || lm.ts || 0);
-const isFromOther = Boolean((lm.senderId && lm.senderId !== myId) || (lm.from && lm.from !== myUn));
-if (activeId === c.id) {
-c.unread = 0;
-c.unreadCount = 0;
-App.markChatReadLocal(c.id);
-lastKnownMsgMap[c.id] = msgKey;
-seenMsgIds.add(msgKey);
-continue;
-}
-if (isFromOther) {
-const lastReadLocal = Number(readMap[c.id] || 0);
-const prevKnownId = lastKnownMsgMap[c.id] || '';
-const isBrandNewMsg = prevKnownId !== msgKey && !seenMsgIds.has(msgKey);
-if (isBrandNewMsg) {
-unreadSetByChat[c.id] = unreadSetByChat[c.id] || new Set();
-unreadSetByChat[c.id].add(msgKey);
-}
-const trackedCount = unreadSetByChat[c.id] ? unreadSetByChat[c.id].size : 0;
-if (trackedCount > 0 || msgTs > lastReadLocal || (c.unread && c.unread > 0)) {
-const finalCount = Math.max(trackedCount, c.unread || 0, 1);
-c.unread = notifOn ? finalCount : 0;
-c.unreadCount = c.unread;
-} else {
-c.unread = 0;
-c.unreadCount = 0;
-}
-if (firstSyncDone && isBrandNewMsg && !c.muted && notifOn) {
-ringChat = c;
-ringMsg = lm;
-}
-}
-lastKnownMsgMap[c.id] = msgKey;
-seenMsgIds.add(msgKey);
-}
-try { localStorage.setItem(LAST_MSG_KEY, JSON.stringify(lastKnownMsgMap)); } catch (e) {}
-firstSyncDone = true;
-if (ringChat && ringMsg) {
-App.playNotifSound();
-showIncomingBanner(ringChat, ringMsg);
-}
-if (App.components.chatlist && App.components.chatlist.render) {
-App.components.chatlist.render(App.store && App.store.state && App.store.state.filter);
-}
-}
-async function bootApp() {
-if (!booted) {
-booted = true;
-try { wireShell(); } catch (e) { console.warn('wireShell:', e); }
-}
+async function processPendingInvite() {
+let code = '';
 try {
-await syncChatsNow();
-} catch (e) {
-App.utils.toast('Ошибка загрузки чатов: ' + (e.message || ''));
-}
-if (globalPoll) clearInterval(globalPoll);
-globalPoll = setInterval(async () => {
-if (!App.api.token) return;
-try {
-await syncChatsNow();
+code = localStorage.getItem(PENDING_INVITE_KEY) || '';
+if (code) localStorage.removeItem(PENDING_INVITE_KEY);
 } catch (e) {}
-}, 2000);
-}
-App.onAuthed = function (user) {
-App.me = user;
-bootApp();
-};
-async function start() {
-if (!App.api.token) {
-if (App.auth) App.auth.show();
-return;
-}
+if (!code) return;
 try {
-const res = await App.api.me();
-App.me = res.user;
-await bootApp();
-} catch (e) {
-App.api.setToken(null);
-if (App.auth) App.auth.show('Войдите в аккаунт Looma');
+const res = await App.api.joinByInvite(code);
+if (res && res.chat) {
+await App.store.loadChats();
+if (App.components.chatlist) App.components.chatlist.render(App.store.state.filter);
+if (App.components.chatview) App.components.chatview.open(res.chat.id);
+App.utils.toast('Вы присоединились: ' + res.chat.name);
+}
+} catch (err) {
+App.utils.toast(err.message || 'Не удалось войти по ссылке');
 }
 }
-start();
-})();
