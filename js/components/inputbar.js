@@ -1,10 +1,11 @@
-/* ================= components/inputbar.js — Pure DOM Inputbar + No Autofill + Lossless Voice ================= */
+/* ================= components/inputbar.js — Pure DOM Inputbar + 4000-char Telegram Limit + Lossless Voice ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
 
 App.components.inputbar = (() => {
   const { $, esc, icon } = App.utils;
+  const MAX_MSG_LEN = 4000;
   let currentChat = null;
   let recTimer = null, recSecs = 0, recStartAt = 0, mediaRec = null, audioChunks = [];
   let lastTypePing = 0;
@@ -25,7 +26,7 @@ App.components.inputbar = (() => {
     fab.title = isEn() ? 'Scroll to bottom' : 'В конец чата';
     fab.style.cssText = 'position:absolute;right:18px;bottom:74px;width:40px;height:40px;border-radius:50%;border:1px solid var(--border);background:var(--panel,#161926);color:var(--text,#fff);box-shadow:0 6px 20px rgba(0,0,0,0.38);display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:45;opacity:0;transform:translateY(12px) scale(0.85);pointer-events:none;transition:opacity 0.2s ease, transform 0.22s cubic-bezier(0.2,0.8,0.2,1);';
 
-    const ns = 'http://www.w3.org/2000/svg';
+    const ns = 'http://w3.org';
     const svg = document.createElementNS(ns, 'svg');
     svg.setAttribute('width', '20');
     svg.setAttribute('height', '20');
@@ -64,6 +65,19 @@ App.components.inputbar = (() => {
     el.style.height = Math.max(40, nextH) + 'px';
   }
 
+  function updateCharCounter(len) {
+    const counter = $('lmCharCounter');
+    if (!counter) return;
+    const left = MAX_MSG_LEN - len;
+    if (left <= 350) {
+      counter.style.display = 'block';
+      counter.textContent = String(left);
+      counter.style.color = left <= 0 ? '#ef4444' : (left <= 100 ? '#f59e0b' : 'var(--grey, #8e95a5)');
+    } else {
+      counter.style.display = 'none';
+    }
+  }
+
   function mount(container, chat) {
     if (!container) return;
     currentChat = chat;
@@ -80,6 +94,11 @@ App.components.inputbar = (() => {
     }
 
     container.style.alignItems = 'flex-end';
+    container.style.position = 'relative';
+
+    const charCounter = document.createElement('div');
+    charCounter.id = 'lmCharCounter';
+    charCounter.style.cssText = 'display:none;position:absolute;right:16px;top:-22px;padding:2px 8px;border-radius:10px;background:var(--panel,#161926);border:1px solid var(--border);font-size:11.5px;font-weight:700;pointer-events:none;z-index:20;box-shadow:0 4px 12px rgba(0,0,0,0.3);';
 
     const bAttach = document.createElement('button');
     bAttach.type = 'button';
@@ -116,6 +135,7 @@ App.components.inputbar = (() => {
     input.id = 'msgInput';
     input.name = 'lm_chat_msg_' + Date.now();
     input.rows = 1;
+    input.maxLength = MAX_MSG_LEN;
     input.placeholder = en ? 'Write a message...' : 'Написать сообщение…';
     input.setAttribute('autocomplete', 'one-time-code');
     input.setAttribute('autocorrect', 'on');
@@ -181,7 +201,7 @@ App.components.inputbar = (() => {
 
     attachmenu.append(btnPhoto, btnFile);
 
-    container.append(bAttach, recorder, input, bEmoji, bMic, sendBtn, emojipick, attachmenu);
+    container.append(charCounter, bAttach, recorder, input, bEmoji, bMic, sendBtn, emojipick, attachmenu);
 
     buildEmojiPicker();
 
@@ -208,6 +228,11 @@ App.components.inputbar = (() => {
     });
 
     input.addEventListener('input', () => {
+      if (input.value.length > MAX_MSG_LEN) {
+        input.value = input.value.slice(0, MAX_MSG_LEN);
+        App.utils.toast(en ? 'Maximum 4000 characters' : 'Максимум 4000 символов');
+      }
+      updateCharCounter(input.value.length);
       autoResizeInput(input);
       const has = input.value.trim().length > 0;
       sendBtn.style.display = has ? 'flex' : 'none';
@@ -221,44 +246,44 @@ App.components.inputbar = (() => {
 
     sendBtn.addEventListener('click', sendText);
     bEmoji.addEventListener('click', e => {
-      e.stopPropagation();
-      attachmenu.classList.remove('open');
-      emojipick.classList.toggle('open');
-    });
-    bAttach.addEventListener('click', e => {
-      e.stopPropagation();
-      emojipick.classList.remove('open');
-      attachmenu.classList.toggle('open');
-    });
-    document.addEventListener('click', e => {
-      if (!e.target.closest('#emojipick') && !e.target.closest('#attachmenu')) {
-        emojipick.classList.remove('open');
-        attachmenu.classList.remove('open');
-      }
-    });
-    attachmenu.addEventListener('click', e => {
-      const btn = e.target.closest('button');
-      const a = btn && btn.dataset.a;
-      if (a) sendAttachment(a);
-      attachmenu.classList.remove('open');
-    });
-    bMic.addEventListener('click', toggleRecorder);
-    if (App.store.state.replyTo) showReplyBar(App.store.state.replyTo);
-  }
-
-  function basePayload(kind) {
-    const r = App.store.state.replyTo;
-    const p = { kind: kind || 'text', text: '' };
+e.stopPropagation();
+attachmenu.classList.remove('open');
+emojipick.classList.toggle('open');
+});
+bAttach.addEventListener('click', e => {
+e.stopPropagation();
+emojipick.classList.remove('open');
+attachmenu.classList.toggle('open');
+});
+document.addEventListener('click', e => {
+if (!e.target.closest('#emojipick') && !e.target.closest('#attachmenu')) {
+emojipick.classList.remove('open');
+attachmenu.classList.remove('open');
+}
+});
+attachmenu.addEventListener('click', e => {
+const btn = e.target.closest('button');
+const a = btn && btn.dataset.a;
+if (a) sendAttachment(a);
+attachmenu.classList.remove('open');
+});
+bMic.addEventListener('click', toggleRecorder);
+if (App.store.state.replyTo) showReplyBar(App.store.state.replyTo);
+}
+function basePayload(kind) {
+const r = App.store.state.replyTo;
+const p = { kind: kind || 'text', text: '' };
 if (r && r.mid) p.replyTo = { mid: r.mid, sender: r.sender, text: r.text };
 return p;
 }
 function sendText() {
 const input = $('msgInput');
 if (!input) return;
-const text = input.value.trim();
+const text = input.value.trim().slice(0, MAX_MSG_LEN);
 if (!text || !currentChat) return;
 input.value = '';
 input.style.height = '40px';
+updateCharCounter(0);
 if ($('sendBtn')) $('sendBtn').style.display = 'none';
 if ($('bMic')) $('bMic').style.display = 'flex';
 const p = basePayload('text');
@@ -307,6 +332,7 @@ previewEl.textContent = '📎 ' + file.name;
 }
 const cap = document.createElement('input');
 cap.id = 'pvCaption';
+cap.maxLength = 1000;
 cap.setAttribute('autocomplete', 'one-time-code');
 cap.placeholder = en ? 'Add a caption…' : 'Добавить подпись…';
 cap.style.cssText = 'width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:rgba(0,0,0,.15);color:inherit;margin-bottom:12px;font-size:16px;';
@@ -331,7 +357,7 @@ const doSend = () => {
 const msgKind = isImg ? 'image' : (isVid ? 'video' : 'file');
 const p = basePayload(msgKind);
 p.data = dataUrl;
-p.text = cap.value.trim();
+p.text = cap.value.trim().slice(0, 1000);
 if (msgKind === 'file') { p.fileName = file.name; p.fileSize = file.size; }
 closePv();
 deliver(p);
@@ -438,6 +464,7 @@ grid.appendChild(b);
 function insertAtCursor(emoji) {
 const input = $('msgInput');
 if (!input) return;
+if (input.value.length + emoji.length > MAX_MSG_LEN) return;
 const s = input.selectionStart || 0, e = input.selectionEnd || 0;
 input.value = input.value.slice(0, s) + emoji + input.value.slice(e);
 input.focus();
