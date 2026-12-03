@@ -1,4 +1,4 @@
-/* ================= components/infopanel.js — Profile Drawer + Invite Link Card ================= */
+/* ================= components/infopanel.js — Invite Link + Privacy Toggle + Smooth Info Drawer ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -8,155 +8,145 @@ App.components.infopanel = (() => {
   let isEditing = false;
   let nextAvatar = undefined;
   let activeTab = 'members';
-  let memberFilter = '';
-
-  function isEn() { return localStorage.getItem('looma_lang') === 'en'; }
-
-  function buildInviteUrl(code) {
-    const base = window.location.origin + window.location.pathname;
-    return base + '?invite=' + encodeURIComponent(code);
-  }
-
-  function injectStyles() {
-    let st = document.getElementById('tg-ip-styles');
-    if (!st) {
-      st = document.createElement('style');
-      st.id = 'tg-ip-styles';
-      document.head.appendChild(st);
-    }
-    st.textContent = [
-      '.tg-ip-drawer { position: fixed !important; top: 0 !important; right: 0 !important; bottom: 0 !important; width: 380px !important; max-width: 100vw !important; background: var(--bg, #0f121c) !important; border-left: 1px solid var(--border, rgba(255,255,255,0.08)) !important; z-index: 99995 !important; display: flex !important; flex-direction: column !important; transform: translateX(100%); transition: transform 0.28s cubic-bezier(0.2,0.8,0.2,1) !important; box-shadow: -12px 0 40px rgba(0,0,0,0.45) !important; }',
-      '.tg-ip-drawer.open { transform: translateX(0) !important; }',
-      '[data-theme="light"] .tg-ip-drawer { background: #f1f5f9 !important; }',
-      '.tg-ip-head { display: flex !important; align-items: center !important; justify-content: space-between !important; padding: 12px 16px !important; background: var(--panel, #161926) !important; border-bottom: 1px solid var(--border, rgba(255,255,255,0.08)) !important; flex-shrink: 0 !important; }',
-      '[data-theme="light"] .tg-ip-head { background: #ffffff !important; }',
-      '.tg-ip-body { flex: 1 !important; overflow-y: auto !important; padding: 16px !important; display: flex !important; flex-direction: column !important; gap: 12px !important; }',
-      '.tg-ip-hero { display: flex !important; flex-direction: column !important; align-items: center !important; text-align: center !important; padding: 8px 0 4px !important; }',
-      '.tg-ip-name { font-size: 19px !important; font-weight: 800 !important; color: var(--text, #fff) !important; margin-top: 10px !important; }',
-      '.tg-ip-sub { font-size: 13px !important; color: var(--grey, #8e95a5) !important; margin-top: 3px !important; }',
-      '.tg-ip-tiles { display: grid !important; grid-template-columns: repeat(3, 1fr) !important; gap: 8px !important; }',
-      '.tg-ip-tile { background: var(--panel, #161926) !important; border: 1px solid var(--border, rgba(255,255,255,0.08)) !important; border-radius: 14px !important; padding: 11px 6px !important; display: flex !important; flex-direction: column !important; align-items: center !important; justify-content: center !important; gap: 5px !important; cursor: pointer !important; color: var(--accent, #6c5ce7) !important; }',
-      '[data-theme="light"] .tg-ip-tile { background: #ffffff !important; border-color: #e2e8f0 !important; }',
-      '.tg-ip-tile span { font-size: 12px !important; font-weight: 600 !important; color: var(--text, #fff) !important; }',
-      '[data-theme="light"] .tg-ip-tile span { color: #111827 !important; }',
-      '.tg-ip-tile.danger { color: #ef4444 !important; }',
-      '.tg-ip-tile.danger span { color: #ef4444 !important; }',
-      '.tg-ip-card { background: var(--panel, #161926) !important; border: 1px solid var(--border, rgba(255,255,255,0.08)) !important; border-radius: 16px !important; padding: 12px 14px !important; display: flex !important; flex-direction: column !important; gap: 10px !important; }',
-      '[data-theme="light"] .tg-ip-card { background: #ffffff !important; border-color: #e2e8f0 !important; }',
-      '.tg-ip-info-row { display: flex !important; align-items: center !important; justify-content: space-between !important; gap: 10px !important; cursor: pointer !important; }',
-      '.tg-ip-info-lbl { font-size: 12px !important; color: var(--grey, #8e95a5) !important; }',
-      '.tg-ip-info-val { font-size: 14px !important; font-weight: 600 !important; color: var(--accent, #6c5ce7) !important; margin-top: 2px !important; }',
-      '.tg-ip-tabs { display: flex !important; align-items: center !important; gap: 14px !important; border-bottom: 1px solid var(--border, rgba(255,255,255,0.08)) !important; padding-bottom: 8px !important; overflow-x: auto !important; }',
-      '.tg-ip-tab { background: none !important; border: none !important; padding: 4px 2px !important; font-size: 13.5px !important; font-weight: 700 !important; color: var(--grey, #8e95a5) !important; cursor: pointer !important; position: relative !important; white-space: nowrap !important; }',
-      '.tg-ip-tab.on { color: var(--accent, #6c5ce7) !important; }',
-      '.tg-ip-tab.on::after { content: "" !important; position: absolute !important; left: 0 !important; right: 0 !important; bottom: -9px !important; height: 2.5px !important; border-radius: 2px !important; background: var(--accent, #6c5ce7) !important; }',
-      '.tg-ip-search { width: 100% !important; box-sizing: border-box !important; padding: 8px 12px !important; border-radius: 10px !important; border: 1px solid var(--border, rgba(255,255,255,0.08)) !important; background: rgba(128,128,128,0.08) !important; color: var(--text, #fff) !important; font-size: 13.5px !important; outline: none !important; }',
-      '.tg-ip-mrow { display: flex !important; align-items: center !important; justify-content: space-between !important; gap: 10px !important; padding: 6px 2px !important; }',
-      '.tg-ip-mleft { display: flex !important; align-items: center !important; gap: 10px !important; min-width: 0 !important; flex: 1 !important; }',
-      '.tg-ip-mtexts { display: flex !important; flex-direction: column !important; gap: 1px !important; min-width: 0 !important; text-align: left !important; }',
-      '.tg-ip-mname { font-size: 14px !important; font-weight: 700 !important; color: var(--text, #fff) !important; white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; }',
-      '[data-theme="light"] .tg-ip-mname { color: #111827 !important; }',
-      '.tg-ip-mrole { font-weight: 500 !important; font-size: 12.5px !important; color: var(--grey, #8e95a5) !important; }',
-      '.tg-ip-mstatus { font-size: 12px !important; color: var(--grey, #8e95a5) !important; }',
-      '.tg-ip-mstatus.on { color: var(--accent, #6c5ce7) !important; }'
-    ].join('\n');
-  }
-
-  function mk(tag, cls, css) {
-    const el = document.createElement(tag);
-    if (cls) el.className = cls;
-    if (css) el.style.cssText = css;
-    return el;
-  }
-
-  function makeAva(item, cls) {
-    const d = mk('div', 'avatar ' + cls, 'flex-shrink:0;');
-    const name = (item && item.name) || 'U';
-    if (item && item.avatar) {
-      d.style.backgroundImage = 'url(' + item.avatar + ')';
-      d.style.backgroundSize = 'cover';
-      d.style.backgroundPosition = 'center';
-      d.style.color = 'transparent';
-    } else {
-      d.style.background = (item && item.color) || '#6c5ce7';
-      d.style.color = '#ffffff';
-    }
-    d.textContent = initials(name);
-    return d;
-  }
-
-  function makeTile(icoName, label, isDanger, onClick) {
-    const btn = mk('button', 'tg-ip-tile' + (isDanger ? ' danger' : ''));
-    btn.type = 'button';
-    const ic = mk('span');
-    ic.innerHTML = icon(icoName);
-    const tx = mk('span');
-    tx.textContent = label;
-    btn.append(ic, tx);
-    btn.onclick = onClick;
-    return btn;
-  }
-
-  function compressAva(file, cb) {
-    const reader = new FileReader();
-    reader.onload = e => {
-      const img = new Image();
-      img.onload = () => {
-        const canvas = document.createElement('canvas');
-        const scale = Math.min(1, 140 / Math.max(img.width, img.height));
-        canvas.width = Math.round(img.width * scale);
-        canvas.height = Math.round(img.height * scale);
-        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-        cb(canvas.toDataURL('image/jpeg', 0.7));
-      };
-      img.src = e.target.result;
-    };
-    reader.readAsDataURL(file);
-  }
-
-  async function open(chatId) {
-    injectStyles();
-    const targetId = chatId || (App.store && App.store.state && App.store.state.activeId);
-    if (!targetId) return;
-    const chat = App.store && App.store.getChat ? App.store.getChat(targetId) : null;
-    if (!chat) return;
-
-    isEditing = false;
-    nextAvatar = undefined;
-    memberFilter = '';
-    activeTab = (chat.type === 'dm' || chat.id.startsWith('c_saved_')) ? 'media' : 'members';
-
-    const existing = $('lmInfoDrawer');
-    if (existing) existing.remove();
-
-    const en = isEn();
-    const panel = mk('aside', 'tg-ip-drawer');
-    panel.id = 'lmInfoDrawer';
-
-    const head = mk('div', 'tg-ip-head');
-    const hLeft = mk('div', '', 'display:flex;align-items:center;gap:10px;');
-    const closeBtn = mk('button', 'iconbtn');
-    closeBtn.type = 'button';
-    closeBtn.innerHTML = icon('close');
-    closeBtn.onclick = close;
-    const hTitle = mk('strong', '', 'font-size:16px;color:var(--text);');
-    hTitle.textContent = en ? 'Info' : 'Инфо';
-    hLeft.append(closeBtn, hTitle);
-
-    const headActs = mk('div');
-    headActs.id = 'ipHeaderActions';
-    head.append(hLeft, headActs);
-
-    const body = mk('div', 'tg-ip-body');
-    body.id = 'ipBody';
-    const loader = mk('div', '', 'text-align:center;color:var(--grey);padding:30px;');
-    loader.textContent = en ? 'Loading…' : 'Загрузка…';
-    body.append(loader);
-
-    panel.append(head, body);
-    document.body.appendChild(panel);
-
-    void panel.offsetWidth;
+  
+let memberFilter = '';
+function isEn() { return localStorage.getItem('looma_lang') === 'en'; }
+function buildInviteUrl(code) {
+if (!code) return '';
+try {
+const base = window.location.origin + window.location.pathname;
+return base + '?invite=' + encodeURIComponent(code);
+} catch (e) {
+return '?invite=' + encodeURIComponent(code);
+}
+}
+function injectStyles() {
+let st = document.getElementById('tg-ip-styles');
+if (!st) {
+st = document.createElement('style');
+st.id = 'tg-ip-styles';
+document.head.appendChild(st);
+}
+st.textContent = [
+'.tg-ip-drawer { position: fixed !important; top: 0 !important; right: 0 !important; bottom: 0 !important; width: 380px !important; max-width: 100vw !important; background: var(--bg, #0f121c) !important; border-left: 1px solid var(--border, rgba(255,255,255,0.08)) !important; z-index: 99995 !important; display: flex !important; flex-direction: column !important; transform: translateX(100%); transition: transform 0.28s cubic-bezier(0.2,0.8,0.2,1) !important; box-shadow: -12px 0 40px rgba(0,0,0,0.45) !important; }',
+'.tg-ip-drawer.open { transform: translateX(0) !important; }',
+'[data-theme="light"] .tg-ip-drawer { background: #f1f5f9 !important; }',
+'.tg-ip-head { display: flex !important; align-items: center !important; justify-content: space-between !important; padding: 12px 16px !important; background: var(--panel, #161926) !important; border-bottom: 1px solid var(--border, rgba(255,255,255,0.08)) !important; flex-shrink: 0 !important; }',
+'[data-theme="light"] .tg-ip-head { background: #ffffff !important; }',
+'.tg-ip-body { flex: 1 !important; overflow-y: auto !important; padding: 16px !important; display: flex !important; flex-direction: column !important; gap: 12px !important; }',
+'.tg-ip-hero { display: flex !important; flex-direction: column !important; align-items: center !important; text-align: center !important; padding: 8px 0 4px !important; }',
+'.tg-ip-name { font-size: 19px !important; font-weight: 800 !important; color: var(--text, #fff) !important; margin-top: 10px !important; }',
+'.tg-ip-sub { font-size: 13px !important; color: var(--grey, #8e95a5) !important; margin-top: 3px !important; }',
+'.tg-ip-tiles { display: grid !important; grid-template-columns: repeat(3, 1fr) !important; gap: 8px !important; }',
+'.tg-ip-tile { background: var(--panel, #161926) !important; border: 1px solid var(--border, rgba(255,255,255,0.08)) !important; border-radius: 14px !important; padding: 11px 6px !important; display: flex !important; flex-direction: column !important; align-items: center !important; justify-content: center !important; gap: 5px !important; cursor: pointer !important; color: var(--accent, #6c5ce7) !important; }',
+'[data-theme="light"] .tg-ip-tile { background: #ffffff !important; border-color: #e2e8f0 !important; }',
+'.tg-ip-tile span { font-size: 12px !important; font-weight: 600 !important; color: var(--text, #fff) !important; }',
+'[data-theme="light"] .tg-ip-tile span { color: #111827 !important; }',
+'.tg-ip-tile.danger { color: #ef4444 !important; }',
+'.tg-ip-tile.danger span { color: #ef4444 !important; }',
+'.tg-ip-card { background: var(--panel, #161926) !important; border: 1px solid var(--border, rgba(255,255,255,0.08)) !important; border-radius: 16px !important; padding: 12px 14px !important; display: flex !important; flex-direction: column !important; gap: 10px !important; }',
+'[data-theme="light"] .tg-ip-card { background: #ffffff !important; border-color: #e2e8f0 !important; }',
+'.tg-ip-info-row { display: flex !important; align-items: center !important; justify-content: space-between !important; gap: 10px !important; cursor: pointer !important; }',
+'.tg-ip-info-lbl { font-size: 12px !important; color: var(--grey, #8e95a5) !important; }',
+'.tg-ip-info-val { font-size: 14px !important; font-weight: 600 !important; color: var(--accent, #6c5ce7) !important; margin-top: 2px !important; }',
+'.tg-ip-tabs { display: flex !important; align-items: center !important; gap: 14px !important; border-bottom: 1px solid var(--border, rgba(255,255,255,0.08)) !important; padding-bottom: 8px !important; overflow-x: auto !important; }',
+'.tg-ip-tab { background: none !important; border: none !important; padding: 4px 2px !important; font-size: 13.5px !important; font-weight: 700 !important; color: var(--grey, #8e95a5) !important; cursor: pointer !important; position: relative !important; white-space: nowrap !important; }',
+'.tg-ip-tab.on { color: var(--accent, #6c5ce7) !important; }',
+'.tg-ip-tab.on::after { content: "" !important; position: absolute !important; left: 0 !important; right: 0 !important; bottom: -9px !important; height: 2.5px !important; border-radius: 2px !important; background: var(--accent, #6c5ce7) !important; }',
+'.tg-ip-search { width: 100% !important; box-sizing: border-box !important; padding: 8px 12px !important; border-radius: 10px !important; border: 1px solid var(--border, rgba(255,255,255,0.08)) !important; background: rgba(128,128,128,0.08) !important; color: var(--text, #fff) !important; font-size: 13.5px !important; outline: none !important; }',
+'.tg-ip-mrow { display: flex !important; align-items: center !important; justify-content: space-between !important; gap: 10px !important; padding: 6px 2px !important; }',
+'.tg-ip-mleft { display: flex !important; align-items: center !important; gap: 10px !important; min-width: 0 !important; flex: 1 !important; }',
+'.tg-ip-mtexts { display: flex !important; flex-direction: column !important; gap: 1px !important; min-width: 0 !important; text-align: left !important; }',
+'.tg-ip-mname { font-size: 14px !important; font-weight: 700 !important; color: var(--text, #fff) !important; white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; }',
+'[data-theme="light"] .tg-ip-mname { color: #111827 !important; }',
+'.tg-ip-mrole { font-weight: 500 !important; font-size: 12.5px !important; color: var(--grey, #8e95a5) !important; }',
+'.tg-ip-mstatus { font-size: 12px !important; color: var(--grey, #8e95a5) !important; }',
+'.tg-ip-mstatus.on { color: var(--accent, #6c5ce7) !important; }'
+].join('\n');
+}
+function mk(tag, cls, css) {
+const el = document.createElement(tag);
+if (cls) el.className = cls;
+if (css) el.style.cssText = css;
+return el;
+}
+function makeAva(item, cls) {
+const d = mk('div', 'avatar ' + cls, 'flex-shrink:0;');
+const name = (item && item.name) || 'U';
+if (item && item.avatar) {
+d.style.backgroundImage = 'url(' + item.avatar + ')';
+d.style.backgroundSize = 'cover';
+d.style.backgroundPosition = 'center';
+d.style.color = 'transparent';
+} else {
+d.style.background = (item && item.color) || '#6c5ce7';
+d.style.color = '#ffffff';
+}
+d.textContent = initials(name);
+return d;
+}
+function makeTile(icoName, label, isDanger, onClick) {
+const btn = mk('button', 'tg-ip-tile' + (isDanger ? ' danger' : ''));
+btn.type = 'button';
+const ic = mk('span');
+ic.innerHTML = icon(icoName);
+const tx = mk('span');
+tx.textContent = label;
+btn.append(ic, tx);
+btn.onclick = onClick;
+return btn;
+}
+function compressAva(file, cb) {
+const reader = new FileReader();
+reader.onload = e => {
+const img = new Image();
+img.onload = () => {
+const canvas = document.createElement('canvas');
+const scale = Math.min(1, 140 / Math.max(img.width, img.height));
+canvas.width = Math.round(img.width * scale);
+canvas.height = Math.round(img.height * scale);
+canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+cb(canvas.toDataURL('image/jpeg', 0.7));
+};
+img.src = e.target.result;
+};
+reader.readAsDataURL(file);
+}
+async function open(chatId) {
+injectStyles();
+const targetId = chatId || (App.store && App.store.state && App.store.state.activeId);
+if (!targetId) return;
+const chat = App.store && App.store.getChat ? App.store.getChat(targetId) : null;
+if (!chat) return;
+isEditing = false;
+nextAvatar = undefined;
+memberFilter = '';
+activeTab = (chat.type === 'dm' || chat.id.startsWith('c_saved_')) ? 'media' : 'members';
+const existing = $('lmInfoDrawer');
+if (existing) existing.remove();
+const en = isEn();
+const panel = mk('aside', 'tg-ip-drawer');
+panel.id = 'lmInfoDrawer';
+const head = mk('div', 'tg-ip-head');
+const hLeft = mk('div', '', 'display:flex;align-items:center;gap:10px;');
+const closeBtn = mk('button', 'iconbtn');
+closeBtn.type = 'button';
+closeBtn.innerHTML = icon('close');
+closeBtn.onclick = close;
+const hTitle = mk('strong', '', 'font-size:16px;color:var(--text);');
+hTitle.textContent = en ? 'Info' : 'Инфо';
+hLeft.append(closeBtn, hTitle);
+const headActs = mk('div');
+headActs.id = 'ipHeaderActions';
+head.append(hLeft, headActs);
+const body = mk('div', 'tg-ip-body');
+body.id = 'ipBody';
+const loader = mk('div', '', 'text-align:center;color:var(--grey);padding:30px;');
+loader.textContent = en ? 'Loading…' : 'Загрузка…';
+body.append(loader);
+panel.append(head, body);
+document.body.appendChild(panel);
+void panel.offsetWidth;
 panel.classList.add('open');
 try {
 const info = await App.api.chatInfo(targetId);
@@ -258,10 +248,10 @@ const onlineCount = members.filter(m => m.online).length;
 if (!isEditing) {
 const hero = mk('div', 'tg-ip-hero');
 const nEl = mk('div', 'tg-ip-name');
-nEl.textContent = (rawChat.isPrivate ? '🔒 ' : '') + rawChat.name;
+nEl.textContent = rawChat.name;
 const sEl = mk('div', 'tg-ip-sub');
-const typeTag = rawChat.isPrivate ? (en ? 'Private • ' : 'Приватный • ') : '';
-sEl.textContent = typeTag + (isChan ? (members.length + ' подписч.') : (onlineCount + ' из ' + members.length + ' в сети'));
+const typeLabel = rawChat.isPrivate ? (en ? 'Private • ' : '🔒 Приватный • ') : '';
+sEl.textContent = typeLabel + (isChan ? (members.length + ' подписч.') : (onlineCount + ' из ' + members.length + ' в сети'));
 hero.append(makeAva({ name: rawChat.name, color: chat.color, avatar: curAva }, 'a60'), nEl, sEl);
 body.append(hero);
 } else {
@@ -287,13 +277,14 @@ inName.placeholder = en ? 'Name' : 'Название';
 const inBio = mk('input', 'tg-ip-search');
 inBio.value = rawChat.bio || '';
 inBio.placeholder = en ? 'Description' : 'Описание';
-const privLabel = mk('label', '', 'display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text);cursor:pointer;');
+const privRow = mk('label', '', 'display:flex;align-items:center;gap:9px;font-size:13px;color:var(--text);cursor:pointer;padding:4px 2px;');
 const privChk = mk('input');
 privChk.type = 'checkbox';
 privChk.checked = !!rawChat.isPrivate;
+privChk.style.accentColor = '#6c5ce7';
 const privTxt = mk('span');
-privTxt.textContent = en ? 'Private (hidden from search, invite link only)' : 'Приватный (скрыть из поиска, вход только по ссылке)';
-privLabel.append(privChk, privTxt);
+privTxt.textContent = en ? 'Private (hidden from search, join by link only)' : 'Приватный (скрыт из поиска, вход только по ссылке)';
+privRow.append(privChk, privTxt);
 const bRow = mk('div', '', 'display:flex;justify-content:flex-end;gap:8px;');
 const cBtn = mk('button', '', 'padding:8px 12px;border-radius:10px;border:1px solid var(--border);background:transparent;color:var(--grey);cursor:pointer;');
 cBtn.type = 'button';
@@ -313,7 +304,7 @@ open(chat.id);
 App.utils.toast(en ? 'Saved' : 'Сохранено');
 };
 bRow.append(cBtn, sBtn);
-edCard.append(avaRow, inName, inBio, privLabel, bRow);
+edCard.append(avaRow, inName, inBio, privRow, bRow);
 body.append(edCard);
 }
 const tiles = mk('div', 'tg-ip-tiles');
@@ -348,38 +339,45 @@ p.innerHTML = '' + icon('logo', 'lg') + '' + (en ? 'Select a chat to start messa
 tiles.append(makeTile('more', en ? 'More' : 'Ещё', false, () => {}));
 }
 body.append(tiles);
-/* Карточка пригласительной (реферальной) ссылки */
+// Карточка пригласительной (реферальной) ссылки для групп и каналов
 if (!chat.id.startsWith('c_saved_') && rawChat.inviteCode) {
-const invUrl = buildInviteUrl(rawChat.inviteCode);
+const inviteUrl = buildInviteUrl(rawChat.inviteCode);
 const invCard = mk('div', 'tg-ip-card');
 const invTop = mk('div', 'tg-ip-info-row');
 const invLeft = mk('div', '', 'min-width:0;flex:1;');
 const invLbl = mk('div', 'tg-ip-info-lbl');
-invLbl.textContent = en ? 'Invite Link' : 'Пригласительная ссылка';
-const invVal = mk('div', 'tg-ip-info-val', 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px;');
-invVal.textContent = invUrl;
+invLbl.textContent = rawChat.isPrivate
+? (en ? 'Private Invite Link' : '🔒 Пригласительная ссылка (вход только по ней)')
+: (en ? 'Invite Link' : '🔗 Реферальная ссылка для приглашения');
+const invVal = mk('div', 'tg-ip-info-val', 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px !important;');
+invVal.textContent = inviteUrl;
 invLeft.append(invLbl, invVal);
-const copyTag = mk('span', '', 'padding:6px 10px;border-radius:9px;background:rgba(124,77,255,0.16);color:var(--accent,#8b5cf6);font-size:12px;font-weight:700;flex-shrink:0;');
-copyTag.textContent = en ? 'Copy' : 'Копировать';
-invTop.append(invLeft, copyTag);
-invTop.onclick = () => {
+const copyBtn = mk('button', '', 'padding:6px 11px;border-radius:9px;border:none;background:var(--accent,#6c5ce7);color:#fff;font-size:12px;font-weight:700;cursor:pointer;flex-shrink:0;');
+copyBtn.type = 'button';
+copyBtn.textContent = en ? 'Copy' : 'Копировать';
+copyBtn.onclick = e => {
+e.stopPropagation();
 try {
-navigator.clipboard.writeText(invUrl);
+navigator.clipboard.writeText(inviteUrl);
 App.utils.toast(en ? 'Invite link copied!' : 'Пригласительная ссылка скопирована!');
-} catch (e) {}
+} catch (err) {
+prompt(en ? 'Copy link:' : 'Скопируйте ссылку:', inviteUrl);
+}
 };
+invTop.append(invLeft, copyBtn);
+invTop.onclick = () => copyBtn.click();
 invCard.append(invTop);
 if (canManage) {
-const resetBtn = mk('button', '', 'align-self:flex-start;background:none;border:none;padding:0;color:var(--grey);font-size:12px;cursor:pointer;text-decoration:underline;');
+const resetBtn = mk('button', '', 'align-self:flex-start;background:none;border:none;padding:0;color:var(--grey,#8e95a5);font-size:12px;text-decoration:underline;cursor:pointer;');
 resetBtn.type = 'button';
-resetBtn.textContent = en ? 'Reset link' : 'Сбросить ссылку (старая перестанет работать)';
+resetBtn.textContent = en ? 'Reset invite link' : 'Сбросить и создать новую ссылку';
 resetBtn.onclick = async () => {
-if (!confirm(en ? 'Reset invite link?' : 'Сгенерировать новую ссылку? Старая ссылка перестанет работать.')) return;
+if (!confirm(en ? 'Old invite link will stop working. Continue?' : 'Старая ссылка перестанет работать. Создать новую?')) return;
 const res = await App.api.resetInvite(chat.id);
 if (res && res.inviteCode) {
 rawChat.inviteCode = res.inviteCode;
 renderBody(chat, info);
-App.utils.toast(en ? 'Link reset' : 'Новая ссылка создана');
+App.utils.toast(en ? 'New link generated' : 'Новая ссылка создана');
 }
 };
 invCard.append(resetBtn);
@@ -488,7 +486,7 @@ const un = mk('div', 'tg-ip-mstatus');
 un.textContent = '@' + u.username;
 txts.append(nm, un);
 left.append(makeAva(u, 'a44'), txts);
-const plusBtn = mk('button', '', 'padding:7px 13px;border-radius:10px;border:none;background:var(--accent,#6c5ce7);color:#fff;font-weight:700;font-size:12.5px;cursor:pointer;flex-shrink:0;');
+const plusBtn = mk('button', '', 'padding:7px 13px;border-radius:10px;border:none;background:var(--accent,#6c5ce7);color:#fff;font-weight:700;font-size:12.5px;cursor:pointer;flex-shrink:0;box-shadow:0 4px 12px rgba(108,92,231,0.3);');
 plusBtn.type = 'button';
 plusBtn.textContent = en ? '+ Add' : '+ Добавить';
 plusBtn.onclick = async () => {
