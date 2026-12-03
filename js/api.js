@@ -1,4 +1,4 @@
-/* ================= js/api.js — Fixed PocketBase Query (No sort=-created) + Invite Links ================= */
+/* ================= js/api.js — Full Pagination for Messages (>200 msgs) + Invite Links ================= */
 'use strict';
 window.App = window.App || {};
 
@@ -97,7 +97,7 @@ App.api = (() => {
     if (!chatId || !Array.isArray(msgs)) return;
     _memMsgsCache[chatId] = msgs;
     try {
-      const light = msgs.slice(-60).map(m => {
+      const light = msgs.slice(-80).map(m => {
         if (m.data && typeof m.data === 'string' && m.data.length > 20000) {
           return Object.assign({}, m, { data: null });
         }
@@ -120,14 +120,28 @@ App.api = (() => {
     return [];
   }
 
+  async function fetchAllPagesByFilter(filterExpr, fieldsParam) {
+    const filterStr = encodeURIComponent(filterExpr);
+    const allItems = [];
+    let page = 1;
+    while (page <= 15) {
+      const url = COL_URL + '?page=' + page + '&perPage=500&skipTotal=1' + (fieldsParam ? '&fields=' + fieldsParam : '') + '&filter=' + filterStr + '&_t=' + Date.now();
+      const res = await fetch(url);
+      if (!res.ok) break;
+      const json = await res.json();
+      const batch = json.items || [];
+      allItems.push(...batch);
+      if (batch.length < 500) break;
+      page++;
+    }
+    return allItems;
+  }
+
   async function hydrateChunksForPrefix(prefix) {
     try {
-      const filterStr = encodeURIComponent("(k~'chunk__" + prefix + "')");
-      const res = await fetch(COL_URL + '?perPage=500&skipTotal=1&filter=' + filterStr + '&_t=' + Date.now());
-      if (!res.ok) return;
-      const json = await res.json();
+      const items = await fetchAllPagesByFilter("(k~'chunk__" + prefix + "')", 'k,v');
       const rawMap = {};
-      (json.items || []).forEach(item => {
+      items.forEach(item => {
         const parts = item.k.split('__');
         const idx = parseInt(parts.slice(-1).join(''), 10);
         const baseKey = parts.slice(1, -1).join('__');
@@ -145,11 +159,7 @@ App.api = (() => {
 
   async function deleteRecordsByFilter(filterExpr) {
     try {
-      const filterStr = encodeURIComponent(filterExpr);
-      const res = await fetch(COL_URL + '?perPage=500&skipTotal=1&fields=id&filter=' + filterStr + '&_t=' + Date.now());
-      if (!res.ok) return;
-      const json = await res.json();
-      const items = json.items || [];
+      const items = await fetchAllPagesByFilter(filterExpr, 'id');
       for (const item of items) {
         if (item.id) {
           await fetch(COL_URL + '/' + item.id, { method: 'DELETE' }).catch(() => {});
@@ -160,11 +170,11 @@ App.api = (() => {
 
   async function fetchChatMessagesFast(chatId, myId, myUsername) {
     if (!chatId) return [];
-    const filterStr = encodeURIComponent("(k~'msg__" + chatId + "__' && k!~'chunk__')");
-    const res = await fetch(COL_URL + '?perPage=200&skipTotal=1&filter=' + filterStr + '&_t=' + Date.now());
-    if (!res.ok) return getCachedMsgs(chatId);
-    const json = await res.json();
-    const items = json.items || [];
+    const items = await fetchAllPagesByFilter("(k~'msg__" + chatId + "__' && k!~'chunk__')", 'k,v');
+    if (!items.length) {
+      const cached = getCachedMsgs(chatId);
+      if (cached.length) return cached;
+    }
     const msgs = [];
     let needChunks = false;
 
@@ -172,7 +182,7 @@ App.api = (() => {
       if (!item.k || !item.v || !item.v.trim().startsWith('{')) continue;
       try {
         const parsed = JSON.parse(item.v);
-        parsed._serverTs = item.created ? Date.parse(item.created) : (parsed.ts || 0);
+        parsed._serverTs = parsed.ts || parsed._serverTs || 0;
         if (parsed._chunked && !parsed.deleted) {
           if (_chunkCache[item.k]) {
             parsed.data = _chunkCache[item.k];
@@ -206,17 +216,14 @@ App.api = (() => {
 
   async function fetchRecentMessagesSummary(myId, myUsername) {
     try {
-      const filterStr = encodeURIComponent("(k~'msg__' && k!~'chunk__')");
-      const res = await fetch(COL_URL + '?perPage=100&skipTotal=1&filter=' + filterStr + '&_t=' + Date.now());
-      if (!res.ok) return {};
-      const json = await res.json();
+      const items = await fetchAllPagesByFilter("(k~'msg__' && k!~'chunk__')", 'k,v');
       const byChat = {};
-      for (const item of (json.items || [])) {
+      for (const item of items) {
         if (!item.k || !item.v || !item.v.trim().startsWith('{')) continue;
         try {
           const parsed = JSON.parse(item.v);
           if (parsed.deleted || (parsed.hiddenFor && parsed.hiddenFor.includes(myId))) continue;
-          parsed._serverTs = item.created ? Date.parse(item.created) : (parsed.ts || 0);
+          parsed._serverTs = parsed.ts || parsed._serverTs || 0;
           const cid = parsed.chatId || item.k.split('__')[1];
           if (!cid) continue;
           const norm = normMsg(parsed, myId, myUsername);
@@ -238,18 +245,13 @@ App.api = (() => {
     if (_inFlight) return _inFlight;
     const run = (async () => {
       try {
-        const fBoth = encodeURIComponent("((k~'user__' || k~'chat__') && k!~'chunk__')");
-        const res = await fetch(COL_URL + '?perPage=500&skipTotal=1&filter=' + fBoth + '&_t=' + Date.now());
-        if (!res.ok) throw new Error('Сервер отвечает кодом: ' + res.status);
-        const json = await res.json();
-        const rawItems = json.items || [];
-
+        const rawItems = await fetchAllPagesByFilter("((k~'user__' || k~'chat__') && k!~'chunk__')", 'id,k,v');
         const map = {};
         rawItems.forEach(item => {
           if (!item.k || !item.v || !item.v.trim().startsWith('{')) return;
           try {
             const parsed = JSON.parse(item.v);
-            parsed._serverTs = item.updated ? Date.parse(item.updated) : (item.created ? Date.parse(item.created) : (parsed.ts || 0));
+            parsed._serverTs = parsed.ts || parsed._serverTs || 0;
             if (parsed && parsed._chunked) {
               if (_chunkCache[item.k]) parsed.avatar = _chunkCache[item.k];
               delete parsed._chunked;
@@ -275,16 +277,16 @@ App.api = (() => {
     _chunkCache[docKey] = fullData;
     const step = 3200;
     const total = Math.ceil(fullData.length / step);
-for (let i = 0; i < total; i++) {
-const partStr = fullData.slice(i * step, (i + 1) * step);
-const cRes = await fetch(COL_URL, {
-method: 'POST',
-headers: { 'Content-Type': 'application/json' },
-body: JSON.stringify({ k: 'chunk__' + docKey + '__' + i, v: partStr })
-});
-if (!cRes.ok) throw new Error('Ошибка загрузки файла: ' + cRes.status);
-}
-copy[fieldName] = '';
+    for (let i = 0; i < total; i++) {
+      const partStr = fullData.slice(i * step, (i + 1) * step);
+      const cRes = await fetch(COL_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ k: 'chunk__' + docKey + '__' + i, v: partStr })
+      });
+      if (!cRes.ok) throw new Error('Ошибка загрузки файла: ' + cRes.status);
+    }
+    copy[fieldName] = '';
 copy._chunked = total;
 copy._chunkField = fieldName;
 }
@@ -335,7 +337,7 @@ body: payload
 });
 if (res.ok) {
 const saved = await res.json();
-obj._serverTs = saved.updated ? Date.parse(saved.updated) : Date.now();
+obj._serverTs = obj.ts || Date.now();
 _cache[docKey] = { recId: saved.id, data: obj };
 return obj;
 }
@@ -355,7 +357,7 @@ body: payload
 });
 if (patchRes.ok) {
 const saved = await patchRes.json();
-obj._serverTs = saved.updated ? Date.parse(saved.updated) : Date.now();
+obj._serverTs = obj.ts || Date.now();
 _cache[docKey] = { recId: saved.id, data: obj };
 return obj;
 }
@@ -364,7 +366,7 @@ const postErr = await res.text().catch(() => '');
 throw new Error('Ошибка сохранения: ' + res.status + ' ' + postErr.slice(0, 80));
 }
 const saved = await res.json();
-obj._serverTs = saved.created ? Date.parse(saved.created) : Date.now();
+obj._serverTs = obj.ts || Date.now();
 _cache[docKey] = { recId: saved.id, data: obj };
 return obj;
 }
