@@ -1,4 +1,4 @@
-/* ================= components/infopanel.js — Reference Add Members Row + Smooth Info Drawer ================= */
+/* ================= components/infopanel.js — Invite Link + Add Members + Smooth Info Drawer ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -11,6 +11,13 @@ App.components.infopanel = (() => {
   let memberFilter = '';
 
   function isEn() { return localStorage.getItem('looma_lang') === 'en'; }
+
+  function buildInviteUrl(code) {
+    const base = window.location.origin && window.location.origin !== 'null'
+      ? (window.location.origin + window.location.pathname)
+      : 'https://looma.app';
+    return base + '?invite=' + encodeURIComponent(code);
+  }
 
   function injectStyles() {
     let st = document.getElementById('tg-ip-styles');
@@ -148,22 +155,19 @@ App.components.infopanel = (() => {
     loader.textContent = en ? 'Loading…' : 'Загрузка…';
     body.append(loader);
 
-    panel.append(head, body);
-    document.body.appendChild(panel);
-
-    void panel.offsetWidth;
-    panel.classList.add('open');
-
-    try {
-      const info = await App.api.chatInfo(targetId);
-      renderBody(chat, info || {});
-    } catch (e) {
-      renderBody(chat, { chat, members: [], media: [], files: [], isAdmin: false });
-    }
-  }
-
-  function renderBody(chat, info) {
-    const body = $('ipBody');
+panel.append(head, body);
+document.body.appendChild(panel);
+void panel.offsetWidth;
+panel.classList.add('open');
+try {
+const info = await App.api.chatInfo(targetId);
+renderBody(chat, info || {});
+} catch (e) {
+renderBody(chat, { chat, members: [], media: [], files: [], isAdmin: false });
+}
+}
+function renderBody(chat, info) {
+const body = $('ipBody');
 const headActs = $('ipHeaderActions');
 if (!body) return;
 body.innerHTML = '';
@@ -255,9 +259,13 @@ const onlineCount = members.filter(m => m.online).length;
 if (!isEditing) {
 const hero = mk('div', 'tg-ip-hero');
 const nEl = mk('div', 'tg-ip-name');
-nEl.textContent = rawChat.name;
+nEl.textContent = (rawChat.isPrivate ? '🔒 ' : '') + rawChat.name;
 const sEl = mk('div', 'tg-ip-sub');
-sEl.textContent = isChan ? (members.length + ' подписч.') : (onlineCount + ' из ' + members.length + ' в сети');
+const typeLabel = rawChat.isPrivate
+? (isChan ? (en ? 'Private channel' : 'Приватный канал') : (en ? 'Private group' : 'Приватная группа'))
+: (isChan ? (en ? 'Public channel' : 'Публичный канал') : (en ? 'Public group' : 'Публичная группа'));
+const cntLabel = isChan ? (members.length + ' подписч.') : (onlineCount + ' из ' + members.length + ' в сети');
+sEl.textContent = typeLabel + ' • ' + cntLabel;
 hero.append(makeAva({ name: rawChat.name, color: chat.color, avatar: curAva }, 'a60'), nEl, sEl);
 body.append(hero);
 } else {
@@ -283,6 +291,16 @@ inName.placeholder = en ? 'Name' : 'Название';
 const inBio = mk('input', 'tg-ip-search');
 inBio.value = rawChat.bio || '';
 inBio.placeholder = en ? 'Description' : 'Описание';
+/* Переключатель приватности в режиме редактирования */
+let editPriv = !!rawChat.isPrivate;
+const privToggleRow = mk('div', '', 'display:flex;align-items:center;justify-content:space-between;padding:6px 4px;font-size:13px;');
+const privLbl = mk('span', '', 'font-weight:600;color:var(--text);');
+privLbl.textContent = en ? 'Private (invite link only)' : 'Приватный (только по ссылке)';
+const privChk = mk('input');
+privChk.type = 'checkbox';
+privChk.checked = editPriv;
+privChk.style.cssText = 'width:18px;height:18px;accent-color:var(--accent,#6c5ce7);cursor:pointer;';
+privToggleRow.append(privLbl, privChk);
 const bRow = mk('div', '', 'display:flex;justify-content:flex-end;gap:8px;');
 const cBtn = mk('button', '', 'padding:8px 12px;border-radius:10px;border:1px solid var(--border);background:transparent;color:var(--grey);cursor:pointer;');
 cBtn.type = 'button';
@@ -292,7 +310,7 @@ const sBtn = mk('button', '', 'padding:8px 16px;border-radius:10px;border:none;b
 sBtn.type = 'button';
 sBtn.textContent = en ? 'Save' : 'Сохранить';
 sBtn.onclick = async () => {
-const patch = { name: inName.value.trim(), bio: inBio.value.trim() };
+const patch = { name: inName.value.trim(), bio: inBio.value.trim(), isPrivate: privChk.checked };
 if (nextAvatar !== undefined) patch.avatar = nextAvatar;
 await App.api.updateChat(chat.id, patch);
 await App.store.loadChats();
@@ -302,7 +320,7 @@ open(chat.id);
 App.utils.toast(en ? 'Saved' : 'Сохранено');
 };
 bRow.append(cBtn, sBtn);
-edCard.append(avaRow, inName, inBio, bRow);
+edCard.append(avaRow, inName, inBio, privToggleRow, bRow);
 body.append(edCard);
 }
 const tiles = mk('div', 'tg-ip-tiles');
@@ -337,6 +355,58 @@ p.innerHTML = '' + icon('logo', 'lg') + '' + (en ? 'Select a chat to start messa
 tiles.append(makeTile('more', en ? 'More' : 'Ещё', false, () => {}));
 }
 body.append(tiles);
+/* Карточка Пригласительной (реферальной) ссылки для групп и каналов */
+if (!chat.id.startsWith('c_saved_') && rawChat.inviteCode) {
+const invCard = mk('div', 'tg-ip-card');
+const invTop = mk('div', '', 'display:flex;align-items:center;justify-content:space-between;');
+const invLbl = mk('div', 'tg-ip-info-lbl');
+invLbl.textContent = rawChat.isPrivate
+? (en ? '🔒 Private Invite Link' : '🔒 Приватная пригласительная ссылка')
+: (en ? '🔗 Invite Link' : '🔗 Пригласительная ссылка');
+invTop.append(invLbl);
+const inviteUrl = buildInviteUrl(rawChat.inviteCode);
+const urlBox = mk('div', '', 'padding:8px 10px;border-radius:10px;background:rgba(128,128,128,0.09);font-size:12.5px;font-weight:600;color:var(--accent,#6c5ce7);word-break:break-all;user-select:all;cursor:pointer;');
+urlBox.textContent = inviteUrl;
+urlBox.onclick = () => {
+try {
+navigator.clipboard.writeText(inviteUrl);
+App.utils.toast(en ? 'Invite link copied!' : 'Ссылка-приглашение скопирована!');
+} catch (e) {}
+};
+const invBtns = mk('div', '', 'display:flex;gap:8px;');
+const copyBtn = mk('button', '', 'flex:1;padding:8px 10px;border-radius:10px;border:none;background:var(--accent,#6c5ce7);color:#fff;font-size:12.5px;font-weight:700;cursor:pointer;');
+copyBtn.type = 'button';
+copyBtn.textContent = en ? 'Copy link' : 'Копировать ссылку';
+copyBtn.onclick = () => {
+try {
+navigator.clipboard.writeText(inviteUrl);
+App.utils.toast(en ? 'Invite link copied!' : 'Ссылка-приглашение скопирована!');
+} catch (e) {}
+};
+invBtns.append(copyBtn);
+if (canManage) {
+const resetBtn = mk('button', '', 'padding:8px 10px;border-radius:10px;border:1px solid var(--border,rgba(255,255,255,0.12));background:transparent;color:var(--grey,#8e95a5);font-size:12px;font-weight:600;cursor:pointer;');
+resetBtn.type = 'button';
+resetBtn.textContent = en ? 'Revoke' : 'Обновить';
+resetBtn.title = en ? 'Generate new link and invalidate old one' : 'Создать новую ссылку (старая перестанет работать)';
+resetBtn.onclick = async () => {
+if (!confirm(en ? 'Revoke current link and generate a new one?' : 'Сбросить текущую ссылку и создать новую? Старая ссылка перестанет работать.')) return;
+try {
+const r = await App.api.resetInviteLink(chat.id);
+if (r && r.inviteCode) {
+rawChat.inviteCode = r.inviteCode;
+renderBody(chat, info);
+App.utils.toast(en ? 'New link generated' : 'Новая ссылка создана');
+}
+} catch (err) {
+App.utils.toast(err.message || 'Ошибка');
+}
+};
+invBtns.append(resetBtn);
+}
+invCard.append(invTop, urlBox, invBtns);
+body.append(invCard);
+}
 if (rawChat.bio) {
 const bioCard = mk('div', 'tg-ip-card');
 const bLbl = mk('div', 'tg-ip-info-lbl');
