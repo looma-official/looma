@@ -1,9 +1,8 @@
-/* ================= components/chatview.js — Pure DOM Header & Chat Pane + Calls Loader ================= */
+/* ================= components/chatview.js — Pure DOM Header & Chat Pane + Protected Recent Messages ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
 
-/* Автоподгрузка свежих модулей calls.js и inputbar.js в обход кэша браузера */
 (() => {
   const ver = Date.now();
   if (!App.components.calls && !document.getElementById('lmCallsLoader')) {
@@ -74,9 +73,7 @@ App.components.chatview = (() => {
     if (diffDays === 1) return en ? 'Yesterday' : 'Вчера';
     const monthsRu = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
     const monthsEn = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    return en
-      ? (monthsEn[d.getMonth()] + ' ' + d.getDate())
-      : (d.getDate() + ' ' + monthsRu[d.getMonth()]);
+    return en ? (monthsEn[d.getMonth()] + ' ' + d.getDate()) : (d.getDate() + ' ' + monthsRu[d.getMonth()]);
   }
 
   function createPopupMenu(items) {
@@ -153,10 +150,7 @@ App.components.chatview = (() => {
 
   function animateRemoveChatRow(chatId, onDone) {
     const row = document.querySelector('#chatlist .chat[data-id="' + chatId + '"], .chat[data-id="' + chatId + '"]');
-    if (!row) {
-      if (onDone) onDone();
-      return;
-    }
+    if (!row) { if (onDone) onDone(); return; }
     const h = row.offsetHeight || 68;
     row.style.height = h + 'px';
     row.style.overflow = 'hidden';
@@ -170,10 +164,7 @@ App.components.chatview = (() => {
       row.style.paddingTop = '0px';
       row.style.paddingBottom = '0px';
     });
-    setTimeout(() => {
-      row.remove();
-      if (onDone) onDone();
-    }, 350);
+    setTimeout(() => { row.remove(); if (onDone) onDone(); }, 350);
   }
 
   function closeChatPaneAnimated() {
@@ -230,7 +221,6 @@ App.components.chatview = (() => {
     if (!p) return;
     p.innerHTML = '';
 
-    /* 1. Шапка чата */
     const header = document.createElement('div');
     header.id = 'cheader';
 
@@ -239,9 +229,10 @@ App.components.chatview = (() => {
     mobBackBtn.className = 'iconbtn';
     mobBackBtn.id = 'mobBackBtn';
     mobBackBtn.title = 'Назад';
-mobBackBtn.innerHTML = icon('back');
-const ava = document.createElement('div');
-ava.className = 'avatar a44';
+    mobBackBtn.innerHTML = icon('back');
+
+    const ava = document.createElement('div');
+    ava.className = 'avatar a44';
 ava.setAttribute('data-info', '1');
 ava.textContent = App.utils.initials(chat.name);
 applyHeaderAva(ava, chat);
@@ -298,7 +289,6 @@ hMore.id = 'hMore';
 hMore.title = en ? 'Menu' : 'Меню';
 hMore.innerHTML = icon('more');
 header.append(hSearch, hMore);
-/* 2. Панель поиска внутри чата */
 const chatsearch = document.createElement('div');
 chatsearch.id = 'chatsearch';
 const csInput = document.createElement('input');
@@ -314,13 +304,11 @@ csClose.id = 'csClose';
 csClose.title = en ? 'Close' : 'Закрыть';
 csClose.innerHTML = icon('close');
 chatsearch.append(csInput, csCount, csClose);
-/* 3. Область сообщений */
 const messagesBox = document.createElement('div');
 messagesBox.id = 'messages';
 const msgsInner = document.createElement('div');
 msgsInner.id = 'msgsInner';
 messagesBox.appendChild(msgsInner);
-/* 4. Панель ответа (цитаты) */
 const replybar = document.createElement('div');
 replybar.id = 'replybar';
 const rInfo = document.createElement('div');
@@ -339,7 +327,6 @@ rsClose.id = 'rsClose';
 rsClose.title = en ? 'Cancel reply' : 'Отменить ответ';
 rsClose.innerHTML = icon('close');
 replybar.append(rInfo, rsClose);
-/* 5. Нижняя панель ввода */
 const inputbar = document.createElement('div');
 inputbar.id = 'inputbar';
 p.append(header, chatsearch, messagesBox, replybar, inputbar);
@@ -358,14 +345,8 @@ hSearch.addEventListener('click', toggleSearch);
 csClose.addEventListener('click', toggleSearch);
 csInput.addEventListener('input', e => runSearch(chat, e.target.value));
 csInput.addEventListener('keydown', e => { if (e.key === 'Enter') nextMatch(1); });
-hMore.addEventListener('click', e => {
-e.preventDefault();
-e.stopPropagation();
-headerMenu(e, chat);
-});
-rsClose.addEventListener('click', () => {
-if (App.components.inputbar) App.components.inputbar.clearReply();
-});
+hMore.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); headerMenu(e, chat); });
+rsClose.addEventListener('click', () => { if (App.components.inputbar) App.components.inputbar.clearReply(); });
 renderMessages(chat);
 if (App.components.inputbar && App.components.inputbar.mount) {
 App.components.inputbar.mount(inputbar, chat);
@@ -400,15 +381,18 @@ const inner = byId('msgsInner');
 if (!inner) return;
 const validIds = new Set(serverMsgs.map(m => m.mid || m.id).filter(Boolean));
 let changed = false;
+/* Удаляем только сообщения старше 10 секунд, чтобы свежеотправленные не пропадали из-за задержки БД */
 inner.querySelectorAll('.msg[data-mid]').forEach(el => {
 const domMid = el.dataset.mid;
-if (domMid && !domMid.startsWith('temp_') && !validIds.has(domMid)) {
+if (!domMid || domMid.startsWith('temp_') || validIds.has(domMid)) return;
+const parts = domMid.split('_');
+const msgTs = Number(parts[1] || 0);
+if (msgTs > 0 && Date.now() - msgTs < 10000) return;
 removeBubbleAnimated(el);
 const list = App.store.getMessages(chat.id);
 const idx = list.findIndex(x => (x.mid || x.id) === domMid);
 if (idx >= 0) list.splice(idx, 1);
 changed = true;
-}
 });
 App.store.mergeMessages(chat.id, serverMsgs);
 for (const m of serverMsgs) {
@@ -429,7 +413,7 @@ const ty = await App.api.getTyping(chat.id);
 renderTyping(chat, (ty && ty.typing) || []);
 } catch (e) {}
 };
-pollTimer = setInterval(tick, 1500);
+pollTimer = setInterval(tick, 1800);
 }
 function renderTyping(chat, typing) {
 const s = byId('cstatus');
@@ -604,8 +588,7 @@ App.components.inputbar.setReply({ mid: m.mid || m.id, sender, text: m.text || k
 }
 if (a === 'forward') openForwardPicker(m);
 if (a === 'copy') {
-try { navigator.clipboard.writeText(m.text); App.utils.toast(en ? 'Copied' : 'Скопировано'); }
-catch (err) {}
+try { navigator.clipboard.writeText(m.text); App.utils.toast(en ? 'Copied' : 'Скопировано'); } catch (err) {}
 }
 if (a === 'del_me' || a === 'del_all') {
 const scope = a === 'del_me' ? 'me' : 'all';
@@ -721,9 +704,7 @@ chk.style.cssText = 'width:20px;height:20px;min-width:20px;border-radius:50%;bor
 if (isSel) chk.innerHTML = icon('check', 'sm');
 const ava = document.createElement('div');
 ava.style.cssText = 'width:42px;height:42px;min-width:42px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:15px;flex-shrink:0;' +
-(c.avatar
-? 'background-image:url(' + c.avatar + ');background-size:cover;background-position:center;color:transparent;'
-: 'background:' + esc(c.color || '#6c5ce7') + ';color:#ffffff;');
+(c.avatar ? 'background-image:url(' + c.avatar + ');background-size:cover;background-position:center;color:transparent;' : 'background:' + esc(c.color || '#6c5ce7') + ';color:#ffffff;');
 ava.textContent = App.utils.initials(c.name);
 const col = document.createElement('div');
 col.style.cssText = 'flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:2px;';
