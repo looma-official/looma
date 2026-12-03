@@ -1,9 +1,21 @@
+/* ================= js/app.js — Boot, Drawer, Sync & Invite Link Handler ================= */
 'use strict';
 window.App = window.App || {};
 
 (() => {
   const { $, icon, initials } = App.utils;
 
+  /* Сохраняем код приглашения из URL (?invite=...), если пользователь перешёл по реферальной ссылке */
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const inv = params.get('invite');
+    if (inv) {
+      localStorage.setItem('looma_pending_invite', inv.trim());
+      window.history.replaceState({}, document.title, window.location.pathname);
+    }
+  } catch (e) {}
+
+  /* Гарантированная загрузка модуля звонков calls.js в обход кэша */
   if (!App.components.calls && !document.getElementById('lmCallsBootLoader')) {
     const s = document.createElement('script');
     s.id = 'lmCallsBootLoader';
@@ -30,6 +42,7 @@ window.App = window.App || {};
     if (savedAcc) App.applyAccent(savedAcc);
   } catch (e) {}
 
+  /* Звук входящих уведомлений */
   let audioCtx = null;
   function unlockAudio() {
     try {
@@ -67,9 +80,9 @@ window.App = window.App || {};
     } catch (e) {}
   };
 
+  /* Учёт прочитанных сообщений по чатам и всплывающее уведомление */
   const READ_MAP_KEY = 'looma_read_map';
   const LAST_MSG_KEY = 'looma_last_msg_map';
-  const PENDING_INVITE_KEY = 'looma_pending_invite';
   let readMap = {};
   let lastKnownMsgMap = {};
   try { readMap = JSON.parse(localStorage.getItem(READ_MAP_KEY) || '{}') || {}; } catch (e) { readMap = {}; }
@@ -77,15 +90,6 @@ window.App = window.App || {};
   const seenMsgIds = new Set();
   const unreadSetByChat = {};
   let firstSyncDone = false;
-
-  /* Сохраняем код приглашения из URL (?invite=...), даже если пользователь ещё не вошёл */
-  try {
-    const urlInvite = new URLSearchParams(window.location.search).get('invite');
-    if (urlInvite) {
-      localStorage.setItem(PENDING_INVITE_KEY, urlInvite.trim());
-      window.history.replaceState({}, document.title, window.location.pathname);
-    }
-  } catch (e) {}
 
   App.markChatReadLocal = function (chatId) {
     if (!chatId) return;
@@ -211,9 +215,8 @@ window.App = window.App || {};
     back.style.cssText = 'position:fixed;inset:0;z-index:99990;background:rgba(0,0,0,0);backdrop-filter:blur(0px);display:flex;transition:background 0.28s ease, backdrop-filter 0.28s ease;';
 
     const panel = document.createElement('div');
-    panel.style.cssText = 'width:285px;max-width:82vw;height:100%;background:' + bg + ';border-right:1px solid rgba(128,128,128,0.14);padding:22px 16px;box-sizing:border-box;display:flex;flex-direction:column;gap:16px;color:' + fg + ';transform:translateX(-100%);transition:transform 0.3s cubic-bezier(0.22,1,0.36,1);box-shadow:16px 0 44px rgba(0,0,0,0.45);';
-
-    const topProfile = document.createElement('div');
+panel.style.cssText = 'width:285px;max-width:82vw;height:100%;background:' + bg + ';border-right:1px solid rgba(128,128,128,0.14);padding:22px 16px;box-sizing:border-box;display:flex;flex-direction:column;gap:16px;color:' + fg + ';transform:translateX(-100%);transition:transform 0.3s cubic-bezier(0.22,1,0.36,1);box-shadow:16px 0 44px rgba(0,0,0,0.45);';
+const topProfile = document.createElement('div');
 topProfile.style.cssText = 'display:flex;flex-direction:row;align-items:center;gap:12px;padding-bottom:14px;border-bottom:1px solid rgba(128,128,128,0.14);';
 const ava = document.createElement('div');
 ava.className = 'avatar a50';
@@ -235,9 +238,10 @@ topProfile.append(ava, pTexts);
 const menuList = document.createElement('div');
 menuList.style.cssText = 'display:flex;flex-direction:column;gap:6px;';
 const btnNewGrp = makeDrawerBtn('edit', 'rgba(124,77,255,0.18)', 'var(--accent,#8b5cf6)', en ? 'New Group / Channel' : 'Создать группу / канал', 0.05, isLight);
-const btnSaved = makeDrawerBtn('pin', 'rgba(59,130,246,0.18)', '#60a5fa', en ? 'Saved Messages' : 'Избранное', 0.1, isLight);
-const btnSettings = makeDrawerBtn('settings', 'rgba(16,185,129,0.18)', '#34d399', en ? 'Settings' : 'Настройки', 0.15, isLight);
-menuList.append(btnNewGrp, btnSaved, btnSettings);
+const btnInvite = makeDrawerBtn('search', 'rgba(236,72,153,0.18)', '#f472b6', en ? 'Join by Invite Link' : 'Войти по ссылке-приглашению', 0.08, isLight);
+const btnSaved = makeDrawerBtn('pin', 'rgba(59,130,246,0.18)', '#60a5fa', en ? 'Saved Messages' : 'Избранное', 0.11, isLight);
+const btnSettings = makeDrawerBtn('settings', 'rgba(16,185,129,0.18)', '#34d399', en ? 'Settings' : 'Настройки', 0.14, isLight);
+menuList.append(btnNewGrp, btnInvite, btnSaved, btnSettings);
 panel.append(topProfile, menuList);
 back.appendChild(panel);
 document.body.appendChild(back);
@@ -245,7 +249,7 @@ requestAnimationFrame(() => {
 back.style.background = 'rgba(0,0,0,0.55)';
 back.style.backdropFilter = 'blur(5px)';
 panel.style.transform = 'translateX(0)';
-[btnNewGrp, btnSaved, btnSettings].forEach(b => {
+[btnNewGrp, btnInvite, btnSaved, btnSettings].forEach(b => {
 b.style.opacity = '1';
 b.style.transform = 'translateX(0)';
 });
@@ -258,6 +262,20 @@ setTimeout(() => back.remove(), 280);
 };
 back.onclick = e => { if (e.target === back) closeDr(); };
 btnNewGrp.onclick = () => { closeDr(); setTimeout(triggerNewChatModal, 120); };
+btnInvite.onclick = async () => {
+closeDr();
+const raw = prompt(en ? 'Paste invite link or code:' : 'Вставьте пригласительную ссылку или код:');
+if (!raw) return;
+try {
+const res = await App.api.joinByInvite(raw);
+await App.store.loadChats();
+if (App.components.chatlist) App.components.chatlist.render(App.store.state.filter);
+if (res && res.chat && App.components.chatview) App.components.chatview.open(res.chat.id);
+App.utils.toast(en ? 'Joined successfully!' : 'Вы успешно вступили по ссылке!');
+} catch (err) {
+App.utils.toast(err.message || 'Неверная ссылка');
+}
+};
 btnSaved.onclick = () => {
 closeDr();
 const savedId = 'c_saved_' + (App.me && App.me.id);
@@ -289,6 +307,23 @@ sBox.oninput = e => App.components.chatlist && App.components.chatlist.render(e.
 }
 App.applyLang();
 }
+async function processPendingInvite() {
+let code = '';
+try { code = localStorage.getItem('looma_pending_invite') || ''; } catch (e) {}
+if (!code) return;
+try { localStorage.removeItem('looma_pending_invite'); } catch (e) {}
+try {
+const res = await App.api.joinByInvite(code);
+await App.store.loadChats();
+if (App.components.chatlist) App.components.chatlist.render(App.store.state.filter);
+if (res && res.chat && App.components.chatview) {
+App.components.chatview.open(res.chat.id);
+App.utils.toast('Вы вступили по пригласительной ссылке!');
+}
+} catch (err) {
+App.utils.toast(err.message || 'Пригласительная ссылка недействительна');
+}
+}
 async function syncChatsNow() {
 if (App.store && typeof App.store.init === 'function') {
 await App.store.init();
@@ -307,108 +342,3 @@ const chats = (App.store && App.store.state && App.store.state.chats) || [];
 const notifOn = !App.store || !App.store.state || !App.store.state.settings || App.store.state.settings.notifications !== false;
 let ringChat = null;
 let ringMsg = null;
-for (const c of chats) {
-const lm = c.lastMessage;
-if (!lm) continue;
-const msgKey = String(lm.mid || lm.id || (c.id + '_' + (lm.ts || lm.serverTs || 0)));
-const msgTs = Number(lm._serverTs || lm.serverTs || lm.ts || 0);
-const isFromOther = Boolean((lm.senderId && lm.senderId !== myId) || (lm.from && lm.from !== myUn));
-if (activeId === c.id) {
-c.unread = 0;
-c.unreadCount = 0;
-App.markChatReadLocal(c.id);
-lastKnownMsgMap[c.id] = msgKey;
-seenMsgIds.add(msgKey);
-continue;
-}
-if (isFromOther) {
-const lastReadLocal = Number(readMap[c.id] || 0);
-const prevKnownId = lastKnownMsgMap[c.id] || '';
-const isBrandNewMsg = prevKnownId !== msgKey && !seenMsgIds.has(msgKey);
-if (isBrandNewMsg) {
-unreadSetByChat[c.id] = unreadSetByChat[c.id] || new Set();
-unreadSetByChat[c.id].add(msgKey);
-}
-const trackedCount = unreadSetByChat[c.id] ? unreadSetByChat[c.id].size : 0;
-if (trackedCount > 0 || msgTs > lastReadLocal || (c.unread && c.unread > 0)) {
-const finalCount = Math.max(trackedCount, c.unread || 0, 1);
-c.unread = notifOn ? finalCount : 0;
-c.unreadCount = c.unread;
-} else {
-c.unread = 0;
-c.unreadCount = 0;
-}
-if (firstSyncDone && isBrandNewMsg && !c.muted && notifOn) {
-ringChat = c;
-ringMsg = lm;
-}
-}
-lastKnownMsgMap[c.id] = msgKey;
-seenMsgIds.add(msgKey);
-}
-try { localStorage.setItem(LAST_MSG_KEY, JSON.stringify(lastKnownMsgMap)); } catch (e) {}
-firstSyncDone = true;
-if (ringChat && ringMsg) {
-App.playNotifSound();
-showIncomingBanner(ringChat, ringMsg);
-}
-if (App.components.chatlist && App.components.chatlist.render) {
-App.components.chatlist.render(App.store && App.store.state && App.store.state.filter);
-}
-}
-async function processPendingInvite() {
-let code = '';
-try { code = localStorage.getItem(PENDING_INVITE_KEY) || ''; } catch (e) {}
-if (!code) return;
-try { localStorage.removeItem(PENDING_INVITE_KEY); } catch (e) {}
-try {
-const res = await App.api.joinByInvite(code);
-if (res && res.chat) {
-await App.store.loadChats();
-App.components.chatlist.render(App.store.state.filter);
-App.components.chatview.open(res.chat.id);
-App.utils.toast('Вы присоединились к «' + res.chat.name + '»');
-}
-} catch (e) {
-App.utils.toast(e.message || 'Не удалось войти по пригласительной ссылке');
-}
-}
-async function bootApp() {
-if (!booted) {
-booted = true;
-try { wireShell(); } catch (e) { console.warn('wireShell:', e); }
-}
-try {
-await syncChatsNow();
-await processPendingInvite();
-} catch (e) {
-App.utils.toast('Ошибка загрузки чатов: ' + (e.message || ''));
-}
-if (globalPoll) clearInterval(globalPoll);
-globalPoll = setInterval(async () => {
-if (!App.api.token) return;
-try {
-await syncChatsNow();
-} catch (e) {}
-}, 2000);
-}
-App.onAuthed = function (user) {
-App.me = user;
-bootApp();
-};
-async function start() {
-if (!App.api.token) {
-if (App.auth) App.auth.show();
-return;
-}
-try {
-const res = await App.api.me();
-App.me = res.user;
-await bootApp();
-} catch (e) {
-App.api.setToken(null);
-if (App.auth) App.auth.show('Войдите в аккаунт Looma');
-}
-}
-start();
-})();
