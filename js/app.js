@@ -4,7 +4,6 @@ window.App = window.App || {};
 (() => {
   const { $, icon, initials } = App.utils;
 
-  /* Гарантированная загрузка модуля звонков calls.js в обход кэша */
   if (!App.components.calls && !document.getElementById('lmCallsBootLoader')) {
     const s = document.createElement('script');
     s.id = 'lmCallsBootLoader';
@@ -31,7 +30,6 @@ window.App = window.App || {};
     if (savedAcc) App.applyAccent(savedAcc);
   } catch (e) {}
 
-  /* Звук входящих уведомлений (мягкий двухтоновый сигнал Looma) */
   let audioCtx = null;
   function unlockAudio() {
     try {
@@ -69,9 +67,9 @@ window.App = window.App || {};
     } catch (e) {}
   };
 
-  /* Учёт прочитанных сообщений по чатам и всплывающее уведомление */
   const READ_MAP_KEY = 'looma_read_map';
   const LAST_MSG_KEY = 'looma_last_msg_map';
+  const PENDING_INVITE_KEY = 'looma_pending_invite';
   let readMap = {};
   let lastKnownMsgMap = {};
   try { readMap = JSON.parse(localStorage.getItem(READ_MAP_KEY) || '{}') || {}; } catch (e) { readMap = {}; }
@@ -79,6 +77,15 @@ window.App = window.App || {};
   const seenMsgIds = new Set();
   const unreadSetByChat = {};
   let firstSyncDone = false;
+
+  /* Сохраняем код приглашения из URL (?invite=...), даже если пользователь ещё не вошёл */
+  try {
+    const urlInvite = new URLSearchParams(window.location.search).get('invite');
+    if (urlInvite) {
+      localStorage.setItem(PENDING_INVITE_KEY, urlInvite.trim());
+      window.history.replaceState({}, document.title, window.location.pathname);
+    }
+  } catch (e) {}
 
   App.markChatReadLocal = function (chatId) {
     if (!chatId) return;
@@ -135,7 +142,6 @@ window.App = window.App || {};
     };
   }
 
-  /* Подстройка высоты под клавиатуру на телефоне */
   function setupMobileViewport() {
     if (!window.visualViewport) return;
     const syncVp = () => {
@@ -208,10 +214,9 @@ window.App = window.App || {};
     panel.style.cssText = 'width:285px;max-width:82vw;height:100%;background:' + bg + ';border-right:1px solid rgba(128,128,128,0.14);padding:22px 16px;box-sizing:border-box;display:flex;flex-direction:column;gap:16px;color:' + fg + ';transform:translateX(-100%);transition:transform 0.3s cubic-bezier(0.22,1,0.36,1);box-shadow:16px 0 44px rgba(0,0,0,0.45);';
 
     const topProfile = document.createElement('div');
-    topProfile.style.cssText = 'display:flex;flex-direction:row;align-items:center;gap:12px;padding-bottom:14px;border-bottom:1px solid rgba(128,128,128,0.14);';
-
-    const ava = document.createElement('div');
-    ava.className = 'avatar a50';
+topProfile.style.cssText = 'display:flex;flex-direction:row;align-items:center;gap:12px;padding-bottom:14px;border-bottom:1px solid rgba(128,128,128,0.14);';
+const ava = document.createElement('div');
+ava.className = 'avatar a50';
 ava.style.cssText = 'width:52px;height:52px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px;flex-shrink:0;' +
 (me.avatar
 ? ('background-image:url(' + me.avatar + ');background-size:cover;background-position:center;color:transparent;')
@@ -284,42 +289,6 @@ sBox.oninput = e => App.components.chatlist && App.components.chatlist.render(e.
 }
 App.applyLang();
 }
-/* Обработка входа по пригласительной (реферальной) ссылке ?invite=... или #invite=... */
-function readPendingInvite() {
-try {
-const params = new URLSearchParams(window.location.search);
-let code = params.get('invite');
-if (!code && window.location.hash.includes('invite=')) {
-code = window.location.hash.split('invite=')[1].split('&')[0];
-}
-if (code) {
-sessionStorage.setItem('looma_pending_invite', code.trim());
-const cleanUrl = window.location.origin + window.location.pathname;
-window.history.replaceState({}, document.title, cleanUrl);
-}
-return sessionStorage.getItem('looma_pending_invite') || '';
-} catch (e) {
-return '';
-}
-}
-readPendingInvite();
-async function processPendingInvite() {
-const code = readPendingInvite();
-if (!code || !App.api || !App.api.joinByInvite) return;
-try {
-sessionStorage.removeItem('looma_pending_invite');
-const d = await App.api.joinByInvite(code);
-if (d && d.chat) {
-if (App.store && App.store.loadChats) await App.store.loadChats();
-else await syncChatsNow();
-if (App.components.chatlist) App.components.chatlist.render(App.store && App.store.state && App.store.state.filter);
-if (App.components.chatview) App.components.chatview.open(d.chat.id);
-App.utils.toast('Вы присоединились по приглашению: ' + d.chat.name);
-}
-} catch (err) {
-App.utils.toast(err.message || 'Недействительная пригласительная ссылка');
-}
-}
 async function syncChatsNow() {
 if (App.store && typeof App.store.init === 'function') {
 await App.store.init();
@@ -385,6 +354,23 @@ showIncomingBanner(ringChat, ringMsg);
 }
 if (App.components.chatlist && App.components.chatlist.render) {
 App.components.chatlist.render(App.store && App.store.state && App.store.state.filter);
+}
+}
+async function processPendingInvite() {
+let code = '';
+try { code = localStorage.getItem(PENDING_INVITE_KEY) || ''; } catch (e) {}
+if (!code) return;
+try { localStorage.removeItem(PENDING_INVITE_KEY); } catch (e) {}
+try {
+const res = await App.api.joinByInvite(code);
+if (res && res.chat) {
+await App.store.loadChats();
+App.components.chatlist.render(App.store.state.filter);
+App.components.chatview.open(res.chat.id);
+App.utils.toast('Вы присоединились к «' + res.chat.name + '»');
+}
+} catch (e) {
+App.utils.toast(e.message || 'Не удалось войти по пригласительной ссылке');
 }
 }
 async function bootApp() {
