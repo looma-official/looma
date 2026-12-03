@@ -1,4 +1,4 @@
-/* ================= js/api.js — 400 Error Auto-Heal + Instant Cache + Private Invite Links ================= */
+/* ================= js/api.js — Chat Payload Guard + 4000-char Limit + Private Invite Links ================= */
 'use strict';
 window.App = window.App || {};
 
@@ -271,9 +271,9 @@ App.api = (() => {
 
   async function saveChunkedField(docKey, copy, fieldName) {
     const fullData = copy[fieldName];
-if (!fullData || typeof fullData !== 'string' || fullData.length <= 3500) return;
+if (!fullData || typeof fullData !== 'string' || fullData.length <= 3200) return;
 chunkCache[docKey] = fullData;
-const step = 3500;
+const step = 3200;
 const total = Math.ceil(fullData.length / step);
 for (let i = 0; i < total; i++) {
 const partStr = fullData.slice(i * step, (i + 1) * step);
@@ -304,13 +304,22 @@ if (!_cache) _cache = {};
 const copy = Object.assign({}, obj);
 await saveChunkedField(docKey, copy, 'data');
 await saveChunkedField(docKey, copy, 'avatar');
+if (copy.lastMsgPreview && typeof copy.lastMsgPreview.text === 'string' && copy.lastMsgPreview.text.length > 180) {
+copy.lastMsgPreview = Object.assign({}, copy.lastMsgPreview, {
+text: copy.lastMsgPreview.text.slice(0, 180) + '…'
+});
+}
 let jsonStr = JSON.stringify(copy);
-if (jsonStr.length > 4800 && copy.replyTo) {
+if (jsonStr.length > 4600 && copy.replyTo) {
 delete copy.replyTo;
 jsonStr = JSON.stringify(copy);
 }
-if (jsonStr.length > 4800 && copy.text) {
-copy.text = copy.text.slice(0, 3800);
+if (jsonStr.length > 4600 && typeof copy.text === 'string') {
+copy.text = copy.text.slice(0, 3600);
+jsonStr = JSON.stringify(copy);
+}
+if (jsonStr.length > 4600 && copy.avatar) {
+delete copy.avatar;
 jsonStr = JSON.stringify(copy);
 }
 const payload = JSON.stringify({ k: docKey, v: jsonStr });
@@ -801,6 +810,7 @@ throw new Error('Только администраторы могут публи
 }
 const ts = Date.now();
 const mid = 'm_' + ts + '_' + Math.floor(Math.random() * 9999);
+const safeText = String(body.text || '').slice(0, 4000);
 const msg = normMsg({
 id: mid,
 mid: mid,
@@ -814,7 +824,7 @@ color: me.color,
 out: true,
 ts,
 kind: body.kind || 'text',
-text: body.text || '',
+text: safeText,
 data: body.data || null,
 fileName: body.fileName || null,
 fileSize: body.fileSize || null,
@@ -829,7 +839,7 @@ chat.lastMsgPreview = {
 id: mid,
 mid: mid,
 kind: msg.kind,
-text: msg.text,
+text: safeText.slice(0, 160),
 from: me.username,
 senderId: me.id,
 sender: msg.sender,
