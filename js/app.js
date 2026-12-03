@@ -1,21 +1,9 @@
-/* ================= js/app.js — Boot, Drawer, Sync & Invite Link Handler ================= */
 'use strict';
 window.App = window.App || {};
 
 (() => {
   const { $, icon, initials } = App.utils;
 
-  /* Сохраняем код приглашения из URL (?invite=...), если пользователь перешёл по реферальной ссылке */
-  try {
-    const params = new URLSearchParams(window.location.search);
-    const inv = params.get('invite');
-    if (inv) {
-      localStorage.setItem('looma_pending_invite', inv.trim());
-      window.history.replaceState({}, document.title, window.location.pathname);
-    }
-  } catch (e) {}
-
-  /* Гарантированная загрузка модуля звонков calls.js в обход кэша */
   if (!App.components.calls && !document.getElementById('lmCallsBootLoader')) {
     const s = document.createElement('script');
     s.id = 'lmCallsBootLoader';
@@ -42,7 +30,6 @@ window.App = window.App || {};
     if (savedAcc) App.applyAccent(savedAcc);
   } catch (e) {}
 
-  /* Звук входящих уведомлений */
   let audioCtx = null;
   function unlockAudio() {
     try {
@@ -63,7 +50,6 @@ window.App = window.App || {};
       if (!AC) return;
       if (!audioCtx) audioCtx = new AC();
       if (audioCtx.state === 'suspended') audioCtx.resume();
-
       const now = audioCtx.currentTime;
       const osc = audioCtx.createOscillator();
       const gain = audioCtx.createGain();
@@ -80,7 +66,6 @@ window.App = window.App || {};
     } catch (e) {}
   };
 
-  /* Учёт прочитанных сообщений по чатам и всплывающее уведомление */
   const READ_MAP_KEY = 'looma_read_map';
   const LAST_MSG_KEY = 'looma_last_msg_map';
   let readMap = {};
@@ -101,49 +86,28 @@ window.App = window.App || {};
   function showIncomingBanner(chat, lm) {
     const old = document.getElementById('lmNotifBanner');
     if (old) old.remove();
-
     const banner = document.createElement('div');
     banner.id = 'lmNotifBanner';
     banner.style.cssText = 'position:fixed;top:14px;right:16px;z-index:999997;max-width:320px;width:calc(100vw - 32px);background:var(--panel,#161926);border:1px solid var(--accent,#6c5ce7);border-radius:16px;padding:10px 14px;box-shadow:0 16px 40px rgba(0,0,0,0.55);display:flex;align-items:center;gap:11px;cursor:pointer;transform:translateY(-20px);opacity:0;transition:transform 0.25s cubic-bezier(0.2,0.8,0.2,1), opacity 0.22s ease;';
-
     const ava = document.createElement('div');
-    ava.style.cssText = 'width:40px;height:40px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;color:#fff;' +
-      (chat.avatar ? ('background-image:url(' + chat.avatar + ');background-size:cover;background-position:center;color:transparent;') : ('background:' + (chat.color || '#6c5ce7') + ';'));
+    ava.style.cssText = 'width:40px;height:40px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;color:#fff;' + (chat.avatar ? ('background-image:url(' + chat.avatar + ');background-size:cover;background-position:center;color:transparent;') : ('background:' + (chat.color || '#6c5ce7') + ';'));
     ava.textContent = initials(chat.name || 'L');
-
     const col = document.createElement('div');
     col.style.cssText = 'flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;';
-
     const top = document.createElement('div');
     top.style.cssText = 'font-size:13.5px;font-weight:700;color:var(--text,#fff);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
     top.textContent = chat.name || 'Новое сообщение';
-
     const sub = document.createElement('div');
     sub.style.cssText = 'font-size:12.5px;color:var(--grey,#9ca3af);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
     const preview = lm.kind === 'text' ? (lm.text || '') : ({ image: '📷 Фото', video: '🎬 Видео', file: '📎 Файл', voice: '🎤 Голосовое', sticker: lm.text || 'Стикер' }[lm.kind] || 'Сообщение');
     sub.textContent = preview;
-
     col.append(top, sub);
     banner.append(ava, col);
     document.body.appendChild(banner);
-
-    requestAnimationFrame(() => {
-      banner.style.transform = 'translateY(0)';
-      banner.style.opacity = '1';
-    });
-
-    const hide = () => {
-      banner.style.transform = 'translateY(-20px)';
-      banner.style.opacity = '0';
-      setTimeout(() => banner.remove(), 240);
-    };
-
+    requestAnimationFrame(() => { banner.style.transform = 'translateY(0)'; banner.style.opacity = '1'; });
+    const hide = () => { banner.style.transform = 'translateY(-20px)'; banner.style.opacity = '0'; setTimeout(() => banner.remove(), 240); };
     const t = setTimeout(hide, 3800);
-    banner.onclick = () => {
-      clearTimeout(t);
-      hide();
-      if (App.components.chatview) App.components.chatview.open(chat.id);
-    };
+    banner.onclick = () => { clearTimeout(t); hide(); if (App.components.chatview) App.components.chatview.open(chat.id); };
   }
 
   function setupMobileViewport() {
@@ -183,15 +147,12 @@ window.App = window.App || {};
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.style.cssText = 'display:flex;flex-direction:row;align-items:center;gap:12px;width:100%;padding:10px 12px;border:none;border-radius:12px;background:transparent;color:inherit;font-size:14px;font-weight:600;cursor:pointer;text-align:left;opacity:0;transform:translateX(-14px);transition:transform 0.28s cubic-bezier(0.22,1,0.36,1) ' + delaySec + 's, opacity 0.25s ease ' + delaySec + 's, background 0.15s ease;';
-
     const badge = document.createElement('span');
     badge.style.cssText = 'width:34px;height:34px;border-radius:10px;background:' + bgCol + ';color:' + fgCol + ';display:flex;align-items:center;justify-content:center;flex-shrink:0;';
     badge.innerHTML = icon(icoName, 'sm');
-
     const lbl = document.createElement('span');
     lbl.style.cssText = 'flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
     lbl.textContent = text;
-
     btn.append(badge, lbl);
     btn.onmouseenter = () => { btn.style.background = isLight ? 'rgba(0,0,0,0.05)' : 'rgba(255,255,255,0.07)'; };
     btn.onmouseleave = () => { btn.style.background = 'transparent'; };
@@ -201,7 +162,6 @@ window.App = window.App || {};
   function openBuiltInDrawer() {
     let back = document.getElementById('lmDrawerBack');
     if (back) back.remove();
-
     const en = localStorage.getItem('looma_lang') === 'en';
     const isLight = document.documentElement.getAttribute('data-theme') === 'light';
     const bg = isLight ? '#ffffff' : '#161926';
@@ -209,23 +169,18 @@ window.App = window.App || {};
     const me = App.me || {};
     const name = me.name || 'Пользователь';
     const uname = me.username ? ('@' + me.username) : '@user';
-
     back = document.createElement('div');
     back.id = 'lmDrawerBack';
     back.style.cssText = 'position:fixed;inset:0;z-index:99990;background:rgba(0,0,0,0);backdrop-filter:blur(0px);display:flex;transition:background 0.28s ease, backdrop-filter 0.28s ease;';
-
     const panel = document.createElement('div');
-panel.style.cssText = 'width:285px;max-width:82vw;height:100%;background:' + bg + ';border-right:1px solid rgba(128,128,128,0.14);padding:22px 16px;box-sizing:border-box;display:flex;flex-direction:column;gap:16px;color:' + fg + ';transform:translateX(-100%);transition:transform 0.3s cubic-bezier(0.22,1,0.36,1);box-shadow:16px 0 44px rgba(0,0,0,0.45);';
-const topProfile = document.createElement('div');
-topProfile.style.cssText = 'display:flex;flex-direction:row;align-items:center;gap:12px;padding-bottom:14px;border-bottom:1px solid rgba(128,128,128,0.14);';
-const ava = document.createElement('div');
-ava.className = 'avatar a50';
-ava.style.cssText = 'width:52px;height:52px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px;flex-shrink:0;' +
-(me.avatar
-? ('background-image:url(' + me.avatar + ');background-size:cover;background-position:center;color:transparent;')
-: 'background:linear-gradient(135deg,#10b981,#6c5ce7);color:#fff;');
-ava.textContent = initials(name);
-const pTexts = document.createElement('div');
+    panel.style.cssText = 'width:285px;max-width:82vw;height:100%;background:' + bg + ';border-right:1px solid rgba(128,128,128,0.14);padding:22px 16px;box-sizing:border-box;display:flex;flex-direction:column;gap:16px;color:' + fg + ';transform:translateX(-100%);transition:transform 0.3s cubic-bezier(0.22,1,0.36,1);box-shadow:16px 0 44px rgba(0,0,0,0.45);';
+    const topProfile = document.createElement('div');
+    topProfile.style.cssText = 'display:flex;flex-direction:row;align-items:center;gap:12px;padding-bottom:14px;border-bottom:1px solid rgba(128,128,128,0.14);';
+    const ava = document.createElement('div');
+    ava.className = 'avatar a50';
+    ava.style.cssText = 'width:52px;height:52px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px;flex-shrink:0;' + (me.avatar ? ('background-image:url(' + me.avatar + ');background-size:cover;background-position:center;color:transparent;') : 'background:linear-gradient(135deg,#10b981,#6c5ce7);color:#fff;');
+    ava.textContent = initials(name);
+    const pTexts = document.createElement('div');
 pTexts.style.cssText = 'min-width:0;flex:1;display:flex;flex-direction:column;gap:2px;';
 const pName = document.createElement('div');
 pName.style.cssText = 'font-weight:700;font-size:15.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
@@ -238,10 +193,9 @@ topProfile.append(ava, pTexts);
 const menuList = document.createElement('div');
 menuList.style.cssText = 'display:flex;flex-direction:column;gap:6px;';
 const btnNewGrp = makeDrawerBtn('edit', 'rgba(124,77,255,0.18)', 'var(--accent,#8b5cf6)', en ? 'New Group / Channel' : 'Создать группу / канал', 0.05, isLight);
-const btnInvite = makeDrawerBtn('search', 'rgba(236,72,153,0.18)', '#f472b6', en ? 'Join by Invite Link' : 'Войти по ссылке-приглашению', 0.08, isLight);
-const btnSaved = makeDrawerBtn('pin', 'rgba(59,130,246,0.18)', '#60a5fa', en ? 'Saved Messages' : 'Избранное', 0.11, isLight);
-const btnSettings = makeDrawerBtn('settings', 'rgba(16,185,129,0.18)', '#34d399', en ? 'Settings' : 'Настройки', 0.14, isLight);
-menuList.append(btnNewGrp, btnInvite, btnSaved, btnSettings);
+const btnSaved = makeDrawerBtn('pin', 'rgba(59,130,246,0.18)', '#60a5fa', en ? 'Saved Messages' : 'Избранное', 0.1, isLight);
+const btnSettings = makeDrawerBtn('settings', 'rgba(16,185,129,0.18)', '#34d399', en ? 'Settings' : 'Настройки', 0.15, isLight);
+menuList.append(btnNewGrp, btnSaved, btnSettings);
 panel.append(topProfile, menuList);
 back.appendChild(panel);
 document.body.appendChild(back);
@@ -249,10 +203,7 @@ requestAnimationFrame(() => {
 back.style.background = 'rgba(0,0,0,0.55)';
 back.style.backdropFilter = 'blur(5px)';
 panel.style.transform = 'translateX(0)';
-[btnNewGrp, btnInvite, btnSaved, btnSettings].forEach(b => {
-b.style.opacity = '1';
-b.style.transform = 'translateX(0)';
-});
+[btnNewGrp, btnSaved, btnSettings].forEach(b => { b.style.opacity = '1'; b.style.transform = 'translateX(0)'; });
 });
 const closeDr = () => {
 back.style.background = 'rgba(0,0,0,0)';
@@ -262,20 +213,6 @@ setTimeout(() => back.remove(), 280);
 };
 back.onclick = e => { if (e.target === back) closeDr(); };
 btnNewGrp.onclick = () => { closeDr(); setTimeout(triggerNewChatModal, 120); };
-btnInvite.onclick = async () => {
-closeDr();
-const raw = prompt(en ? 'Paste invite link or code:' : 'Вставьте пригласительную ссылку или код:');
-if (!raw) return;
-try {
-const res = await App.api.joinByInvite(raw);
-await App.store.loadChats();
-if (App.components.chatlist) App.components.chatlist.render(App.store.state.filter);
-if (res && res.chat && App.components.chatview) App.components.chatview.open(res.chat.id);
-App.utils.toast(en ? 'Joined successfully!' : 'Вы успешно вступили по ссылке!');
-} catch (err) {
-App.utils.toast(err.message || 'Неверная ссылка');
-}
-};
 btnSaved.onclick = () => {
 closeDr();
 const savedId = 'c_saved_' + (App.me && App.me.id);
@@ -288,40 +225,37 @@ if (App.components.settings && App.components.settings.open) App.components.sett
 }
 function wireShell() {
 const menuBtn = $('menuBtn') || $('bMenu');
-if (menuBtn) {
-menuBtn.innerHTML = icon('menu');
-menuBtn.onclick = openBuiltInDrawer;
-}
+if (menuBtn) { menuBtn.innerHTML = icon('menu'); menuBtn.onclick = openBuiltInDrawer; }
 const newBtn = $('newChatBtn') || $('bNew');
-if (newBtn) {
-newBtn.innerHTML = icon('edit');
-newBtn.onclick = triggerNewChatModal;
-}
+if (newBtn) { newBtn.innerHTML = icon('edit'); newBtn.onclick = triggerNewChatModal; }
 const sIco = $('sIcon');
 if (sIco) sIco.innerHTML = icon('search');
 const ball = $('welcome') && $('welcome').querySelector('.ball');
 if (ball) ball.innerHTML = icon('logo', 'lg');
 const sBox = $('search') || $('searchBox') || document.querySelector('#sidebar input');
-if (sBox) {
-sBox.oninput = e => App.components.chatlist && App.components.chatlist.render(e.target.value);
-}
+if (sBox) { sBox.oninput = e => App.components.chatlist && App.components.chatlist.render(e.target.value); }
 App.applyLang();
 }
-async function processPendingInvite() {
-let code = '';
-try { code = localStorage.getItem('looma_pending_invite') || ''; } catch (e) {}
-if (!code) return;
-try { localStorage.removeItem('looma_pending_invite'); } catch (e) {}
+async function handleInviteParam() {
 try {
-const res = await App.api.joinByInvite(code);
-await App.store.loadChats();
-if (App.components.chatlist) App.components.chatlist.render(App.store.state.filter);
-if (res && res.chat && App.components.chatview) {
-App.components.chatview.open(res.chat.id);
-App.utils.toast('Вы вступили по пригласительной ссылке!');
+const params = new URLSearchParams(window.location.search);
+const code = params.get('invite') || localStorage.getItem('looma_pending_invite');
+if (!code) return;
+localStorage.removeItem('looma_pending_invite');
+if (window.history && window.history.replaceState) {
+window.history.replaceState({}, '', window.location.pathname);
 }
-} catch (err) {
-App.utils.toast(err.message || 'Пригласительная ссылка недействительна');
+if (App.api && App.api.joinByInvite) {
+const res = await App.api.joinByInvite(code);
+if (res && res.chat) {
+if (App.store && App.store.loadChats) await App.store.loadChats();
+if (App.components.chatlist) App.components.chatlist.render(App.store.state.filter);
+if (App.components.chatview) App.components.chatview.open(res.chat.id);
+App.utils.toast('Вы присоединились к «' + res.chat.name + '»');
+}
+}
+} catch (e) {
+App.utils.toast(e.message || 'Недействительная пригласительная ссылка');
 }
 }
 async function syncChatsNow() {
@@ -342,3 +276,93 @@ const chats = (App.store && App.store.state && App.store.state.chats) || [];
 const notifOn = !App.store || !App.store.state || !App.store.state.settings || App.store.state.settings.notifications !== false;
 let ringChat = null;
 let ringMsg = null;
+for (const c of chats) {
+const lm = c.lastMessage;
+if (!lm) continue;
+const msgKey = String(lm.mid || lm.id || (c.id + '_' + (lm.ts || lm.serverTs || 0)));
+const msgTs = Number(lm._serverTs || lm.serverTs || lm.ts || 0);
+const isFromOther = Boolean((lm.senderId && lm.senderId !== myId) || (lm.from && lm.from !== myUn));
+if (activeId === c.id) {
+c.unread = 0;
+c.unreadCount = 0;
+App.markChatReadLocal(c.id);
+lastKnownMsgMap[c.id] = msgKey;
+seenMsgIds.add(msgKey);
+continue;
+}
+if (isFromOther) {
+const lastReadLocal = Number(readMap[c.id] || 0);
+const prevKnownId = lastKnownMsgMap[c.id] || '';
+const isBrandNewMsg = prevKnownId !== msgKey && !seenMsgIds.has(msgKey);
+if (isBrandNewMsg) {
+unreadSetByChat[c.id] = unreadSetByChat[c.id] || new Set();
+unreadSetByChat[c.id].add(msgKey);
+}
+const trackedCount = unreadSetByChat[c.id] ? unreadSetByChat[c.id].size : 0;
+if (trackedCount > 0 || msgTs > lastReadLocal || (c.unread && c.unread > 0)) {
+const finalCount = Math.max(trackedCount, c.unread || 0, 1);
+c.unread = notifOn ? finalCount : 0;
+c.unreadCount = c.unread;
+} else {
+c.unread = 0;
+c.unreadCount = 0;
+}
+if (firstSyncDone && isBrandNewMsg && !c.muted && notifOn) {
+ringChat = c;
+ringMsg = lm;
+}
+}
+lastKnownMsgMap[c.id] = msgKey;
+seenMsgIds.add(msgKey);
+}
+try { localStorage.setItem(LAST_MSG_KEY, JSON.stringify(lastKnownMsgMap)); } catch (e) {}
+firstSyncDone = true;
+if (ringChat && ringMsg) {
+App.playNotifSound();
+showIncomingBanner(ringChat, ringMsg);
+}
+if (App.components.chatlist && App.components.chatlist.render) {
+App.components.chatlist.render(App.store && App.store.state && App.store.state.filter);
+}
+}
+async function bootApp() {
+if (!booted) {
+booted = true;
+try { wireShell(); } catch (e) { console.warn('wireShell:', e); }
+}
+try {
+await syncChatsNow();
+await handleInviteParam();
+} catch (e) {
+App.utils.toast('Ошибка загрузки чатов: ' + (e.message || ''));
+}
+if (globalPoll) clearInterval(globalPoll);
+globalPoll = setInterval(async () => {
+if (!App.api.token) return;
+try { await syncChatsNow(); } catch (e) {}
+}, 2000);
+}
+App.onAuthed = function (user) {
+App.me = user;
+bootApp();
+};
+async function start() {
+try {
+const inv = new URLSearchParams(window.location.search).get('invite');
+if (inv) localStorage.setItem('looma_pending_invite', inv);
+} catch (e) {}
+if (!App.api.token) {
+if (App.auth) App.auth.show();
+return;
+}
+try {
+const res = await App.api.me();
+App.me = res.user;
+await bootApp();
+} catch (e) {
+App.api.setToken(null);
+if (App.auth) App.auth.show('Войдите в аккаунт Looma');
+}
+}
+start();
+})();
