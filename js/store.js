@@ -1,4 +1,4 @@
-/* ================= store.js — central state (server-backed) ================= */
+/* ================= store.js — central state (Merge-Protected Messages) ================= */
 'use strict';
 window.App = window.App || {};
 
@@ -30,7 +30,15 @@ App.store = (() => {
   }
 
   const getChat = id => state.chats.find(c => c.id === id);
-  const getMessages = id => state.messages[id] || [];
+
+  function getMessages(id) {
+    if (!state.messages[id] && App.api && App.api.getCachedMessages) {
+      const cached = App.api.getCachedMessages(id);
+      if (cached && cached.length) state.messages[id] = cached;
+    }
+    return state.messages[id] || [];
+  }
+
   const findMessage = (chatId, mid) => getMessages(chatId).find(m => m.mid === mid);
   const lastMessage = chat => chat.lastMessage || null;
 
@@ -56,7 +64,7 @@ App.store = (() => {
         c.lastMessage = old.lastMessage;
       }
       if (c.lastMessage) {
-        const list = state.messages[c.id] || [];
+        const list = getMessages(c.id);
         const lmId = c.lastMessage.mid || c.lastMessage.id;
         if (lmId && !list.some(m => (m.mid || m.id) === lmId)) {
           list.push(c.lastMessage);
@@ -71,23 +79,45 @@ App.store = (() => {
   }
 
   async function loadMessages(chatId) {
+    const existing = getMessages(chatId);
     const d = await App.api.messages(chatId, 0);
-    state.messages[chatId] = d.messages || [];
+    const fromServer = (d && d.messages) || [];
+
+    const byId = new Map();
+    fromServer.forEach(m => {
+      const id = m.mid || m.id;
+      if (id) byId.set(id, m);
+    });
+
+    /* Сохраняем в памяти свежеотправленные сообщения (< 60 сек), если сервер ещё не успел их вернуть */
+    const now = Date.now();
+    existing.forEach(m => {
+      const id = m.mid || m.id;
+      if (!id || byId.has(id)) return;
+      const age = now - (m.ts || m._serverTs || 0);
+      if (age >= 0 && age < 60000) {
+        byId.set(id, m);
+      }
+    });
+
+    const merged = Array.from(byId.values()).sort((a, b) => (a.ts || a._serverTs || 0) - (b.ts || b._serverTs || 0));
+    state.messages[chatId] = merged;
+
     const c = getChat(chatId);
-    if (c && state.messages[chatId].length) {
-      const last = state.messages[chatId].slice(-1)[0];
-      c.lastMessage = last;
+    if (c && merged.length) {
+      c.lastMessage = merged[merged.length - 1];
     }
-    return state.messages[chatId];
+    return merged;
   }
 
   function mergeMessages(chatId, msgs) {
-    const cache = state.messages[chatId] || (state.messages[chatId] = []);
+    const cache = getMessages(chatId);
+    state.messages[chatId] = cache;
     const have = new Set(cache.map(m => m.mid || m.id));
     const fresh = msgs.filter(m => !have.has(m.mid || m.id));
     if (fresh.length) {
       cache.push(...fresh);
-      cache.sort((a, b) => (a._serverTs || a.ts || 0) - (b._serverTs || b.ts || 0));
+      cache.sort((a, b) => (a.ts || a._serverTs || 0) - (b.ts || b._serverTs || 0));
       const c = getChat(chatId);
       if (c) c.lastMessage = cache[cache.length - 1];
     }
@@ -115,10 +145,11 @@ App.store = (() => {
 
   async function sendMessage(chatId, payload) {
     const d = await App.api.send(chatId, payload);
-    const cache = state.messages[chatId] || (state.messages[chatId] = []);
+    const cache = getMessages(chatId);
+    state.messages[chatId] = cache;
     if (!cache.some(m => (m.mid || m.id) === (d.message.mid || d.message.id))) {
       cache.push(d.message);
-      cache.sort((a, b) => (a._serverTs || a.ts || 0) - (b._serverTs || b.ts || 0));
+      cache.sort((a, b) => (a.ts || a._serverTs || 0) - (b.ts || b._serverTs || 0));
     }
     touchLastMessage(chatId, d.message);
     return d.message;
@@ -126,7 +157,7 @@ App.store = (() => {
 
   async function deleteMessage(chatId, mid) {
     await App.api.deleteMessage(mid);
-    const arr = state.messages[chatId] || [];
+    const arr = getMessages(chatId);
     const i = arr.findIndex(m => (m.mid || m.id) === mid);
     if (i >= 0) arr.splice(i, 1);
   }
