@@ -1,4 +1,4 @@
-/* ================= js/api.js — Instant Cache + Private Invite Links + Full Cleanup ================= */
+/* ================= js/api.js — 400 Error Auto-Heal + Instant Cache + Private Invite Links ================= */
 'use strict';
 window.App = window.App || {};
 
@@ -271,9 +271,9 @@ App.api = (() => {
 
   async function saveChunkedField(docKey, copy, fieldName) {
     const fullData = copy[fieldName];
-if (!fullData || typeof fullData !== 'string' || fullData.length <= 4200) return;
+if (!fullData || typeof fullData !== 'string' || fullData.length <= 3500) return;
 chunkCache[docKey] = fullData;
-const step = 4200;
+const step = 3500;
 const total = Math.ceil(fullData.length / step);
 for (let i = 0; i < total; i++) {
 const partStr = fullData.slice(i * step, (i + 1) * step);
@@ -288,34 +288,75 @@ copy[fieldName] = '';
 copy._chunked = total;
 copy._chunkField = fieldName;
 }
+async function findRecordIdByKey(docKey) {
+try {
+const f = encodeURIComponent("(k='" + docKey + "')");
+const r = await fetch(COL_URL + '?perPage=1&skipTotal=1&fields=id&filter=' + f + '&_t=' + Date.now());
+if (!r.ok) return null;
+const j = await r.json();
+return (j.items && j.items[0] && j.items[0].id) || null;
+} catch (e) {
+return null;
+}
+}
 async function putDoc(docKey, obj) {
 if (!_cache) _cache = {};
 const copy = Object.assign({}, obj);
 await saveChunkedField(docKey, copy, 'data');
 await saveChunkedField(docKey, copy, 'avatar');
-const existing = _cache[docKey];
-const payload = JSON.stringify({ k: docKey, v: JSON.stringify(copy) });
-if (existing && existing.recId) {
-const res = await fetch(COL_URL + '/' + existing.recId, {
+let jsonStr = JSON.stringify(copy);
+if (jsonStr.length > 4800 && copy.replyTo) {
+delete copy.replyTo;
+jsonStr = JSON.stringify(copy);
+}
+if (jsonStr.length > 4800 && copy.text) {
+copy.text = copy.text.slice(0, 3800);
+jsonStr = JSON.stringify(copy);
+}
+const payload = JSON.stringify({ k: docKey, v: jsonStr });
+let recId = _cache[docKey] && _cache[docKey].recId;
+if (!recId && !docKey.startsWith('msg__')) {
+recId = await findRecordIdByKey(docKey);
+}
+if (recId) {
+const res = await fetch(COL_URL + '/' + recId, {
 method: 'PATCH',
 headers: { 'Content-Type': 'application/json' },
 body: payload
 });
-if (!res.ok) throw new Error('Ошибка обновления: ' + res.status);
+if (res.ok) {
 const saved = await res.json();
 obj._serverTs = saved.updated ? Date.parse(saved.updated) : Date.now();
 _cache[docKey] = { recId: saved.id, data: obj };
-} else {
+return obj;
+}
+}
 const res = await fetch(COL_URL, {
 method: 'POST',
 headers: { 'Content-Type': 'application/json' },
 body: payload
 });
-if (!res.ok) throw new Error('Ошибка сохранения: ' + res.status);
+if (!res.ok) {
+const existingId = await findRecordIdByKey(docKey);
+if (existingId) {
+const patchRes = await fetch(COL_URL + '/' + existingId, {
+method: 'PATCH',
+headers: { 'Content-Type': 'application/json' },
+body: payload
+});
+if (patchRes.ok) {
+const saved = await patchRes.json();
+obj._serverTs = saved.updated ? Date.parse(saved.updated) : Date.now();
+_cache[docKey] = { recId: saved.id, data: obj };
+return obj;
+}
+}
+const errDetail = await res.text().catch(() => '');
+throw new Error('Ошибка сохранения: ' + res.status + ' ' + errDetail.slice(0, 80));
+}
 const saved = await res.json();
 obj._serverTs = saved.created ? Date.parse(saved.created) : Date.now();
 _cache[docKey] = { recId: saved.id, data: obj };
-}
 return obj;
 }
 async function delDoc(docKey) {
