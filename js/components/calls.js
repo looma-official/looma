@@ -1,4 +1,4 @@
-/* ================= components/calls.js — Instant WebRTC Calls + TURN Relay + Fast SDP + Instant Ring Stop ================= */
+/* ================= components/calls.js — Zero-Latency Ring Stop + Instant WebRTC Calls ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -8,7 +8,6 @@ App.components.calls = (() => {
   const PB_URL = 'https://' + '45.15.126.220.sslip.io';
   const COL_URL = PB_URL + '/api/collections/looma_kv/records';
 
-  /* STUN + TURN ретрансляторы (UDP + TCP 80/443 для прохождения любых NAT и мобильных сетей) */
   function getIceConfig() {
     const gHost = ['google', 'com'].join('.');
     const rHost = ['openrelay', 'metered', 'ca'].join('.');
@@ -50,6 +49,8 @@ App.components.calls = (() => {
   let incomingPoll = null;
   let ringInterval = null;
   let activeRingCtx = null;
+  let activeRingOsc = null;
+  let activeRingGain = null;
   let isMuted = false;
   let isCamOff = false;
   const handledCallIds = new Set();
@@ -62,7 +63,6 @@ App.components.calls = (() => {
     return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
   }
 
-  /* Сжатие SDP до ~1200 байт, чтобы Offer/Answer улетали одним быстрым запросом */
   function compactSdp(sdpStr) {
     if (!sdpStr) return '';
     return sdpStr
@@ -203,7 +203,7 @@ App.components.calls = (() => {
     return '';
   }
 
-  /* ---------- Мгновенный обмен сигналами (< 2.5 КБ на пакет) ---------- */
+  /* ---------- Мгновенный обмен сигналами ---------- */
   async function postSignalEvent(key, dataObj) {
     const rawStr = JSON.stringify(dataObj);
     if (rawStr.length <= 3600) {
@@ -268,36 +268,49 @@ App.components.calls = (() => {
     return singles;
   }
 
-  /* ---------- Гудки с мгновенной полной остановкой при сбросе ---------- */
+  /* ---------- Гудки с мгновенным обрывом (0 мс) ---------- */
   function stopRingtone() {
     if (ringInterval) {
       clearInterval(ringInterval);
       ringInterval = null;
     }
+    if (activeRingGain && activeRingCtx) {
+      try {
+        activeRingGain.gain.cancelScheduledValues(activeRingCtx.currentTime);
+        activeRingGain.gain.setValueAtTime(0, activeRingCtx.currentTime);
+        activeRingGain.disconnect();
+      } catch (e) {}
+    }
+    if (activeRingOsc) {
+      try {
+        activeRingOsc.stop(0);
+        activeRingOsc.disconnect();
+      } catch (e) {}
+    }
     if (activeRingCtx) {
       try { activeRingCtx.close(); } catch (e) {}
-      activeRingCtx = null;
     }
-  }
-
-  function startRingtone(isIncoming) {
-    stopRingtone();
-    const playTone = () => {
-      if (!activeCall) {
-        stopRingtone();
-        return;
-      }
-      try {
-        if (activeRingCtx) {
-try { activeRingCtx.close(); } catch (e) {}
+activeRingGain = null;
+activeRingOsc = null;
 activeRingCtx = null;
 }
+function startRingtone(isIncoming) {
+stopRingtone();
+const playTone = () => {
+if (!activeCall) {
+stopRingtone();
+return;
+}
+try {
+stopRingtone();
 const AC = window.AudioContext || window.webkitAudioContext;
 if (!AC) return;
 const ctx = new AC();
-activeRingCtx = ctx;
 const osc = ctx.createOscillator();
 const gain = ctx.createGain();
+activeRingCtx = ctx;
+activeRingOsc = osc;
+activeRingGain = gain;
 osc.type = 'sine';
 if (isIncoming) {
 osc.frequency.setValueAtTime(523.25, ctx.currentTime);
@@ -311,7 +324,7 @@ gain.gain.exponentialRampToValueAtTime(0.14, ctx.currentTime + 0.04);
 gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + (isIncoming ? 0.65 : 0.9));
 osc.connect(gain);
 gain.connect(ctx.destination);
-osc.start();
+osc.start(0);
 osc.stop(ctx.currentTime + (isIncoming ? 0.68 : 0.95));
 } catch (e) {}
 };
@@ -461,7 +474,7 @@ const el = document.getElementById('lmCallStatus');
 if (el) el.textContent = fmtTimer(callSeconds);
 }, 1000);
 }
-/* ---------- WebRTC соединение с TURN и гарантированным запуском звука ---------- */
+/* ---------- WebRTC соединение ---------- */
 async function createPeerConnection(callId, isCaller, withVideo) {
 try {
 pc = new RTCPeerConnection(getIceConfig());
@@ -573,7 +586,6 @@ peerColor: chat.color,
 withVideo: !!withVideo,
 statusText: en ? 'Calling…' : 'Вызов…'
 });
-/* Разблокируем аудиоэлемент на клике пользователя */
 const rAud = document.getElementById('lmRemoteAudio');
 if (rAud) rAud.play().catch(() => {});
 if (withVideo) {
@@ -588,12 +600,10 @@ await createPeerConnection(callId, true, !!withVideo);
 const offer = await pc.createOffer();
 await pc.setLocalDescription(offer);
 const shortOfferSdp = compactSdp(offer.sdp);
-/* 1. Сначала мгновенно отправляем Offer (1 пакет ~1.2 КБ) */
 await postSignalEvent('call__sig__' + callId + '__offer', {
 type: 'offer',
 sdp: { type: offer.type, sdp: shortOfferSdp }
 });
-/* 2. Сразу отправляем приглашение на звонок */
 await postSignalEvent('call__ring__' + callId, {
 id: callId,
 chatId: chat.id,
@@ -614,6 +624,7 @@ for (const ev of events) {
 const d = ev.data;
 if (!d) continue;
 if (d.type === 'declined' || d.type === 'ended') {
+stopRingtone();
 App.utils.toast(d.type === 'declined' ? (en ? 'Call declined' : 'Вызов отклонён') : (en ? 'Call ended' : 'Звонок завершён'));
 endCall(false);
 return;
@@ -650,7 +661,6 @@ const en = isEn();
 const d = activeCall.incomingDoc;
 const callId = d.id;
 const withVideo = !!d.withVideo;
-/* Разблокируем звук в момент нажатия на кнопку «Ответить» */
 const rAud = document.getElementById('lmRemoteAudio');
 if (rAud) rAud.play().catch(() => {});
 try {
@@ -685,6 +695,7 @@ for (const ev of events) {
 const msg = ev.data;
 if (!msg) continue;
 if (msg.type === 'ended') {
+stopRingtone();
 App.utils.toast(en ? 'Call ended' : 'Звонок завершён');
 endCall(false);
 return;
@@ -713,11 +724,11 @@ if (activeCall && activeCall.id === callId) processEvents().catch(() => {});
 }, 550);
 }
 async function declineIncoming() {
+stopRingtone();
 if (!activeCall) return;
 const callId = activeCall.id;
-stopRingtone();
-await postSignalEvent('call__sig__' + callId + '__declined', { type: 'declined' });
 endCall(false);
+postSignalEvent('call__sig__' + callId + '__declined', { type: 'declined' }).catch(() => {});
 }
 async function endCall(notifyRemote) {
 stopRingtone();
@@ -725,9 +736,8 @@ if (signalPoll) { clearInterval(signalPoll); signalPoll = null; }
 if (callTimer) { clearInterval(callTimer); callTimer = null; }
 const endingCall = activeCall;
 activeCall = null;
-if (notifyRemote && endingCall && endingCall.id) {
-postSignalEvent('call__sig__' + endingCall.id + '__ended', { type: 'ended' }).catch(() => {});
-}
+const ov = document.getElementById('lmCallOverlay');
+if (ov) ov.remove();
 if (localStream) {
 localStream.getTracks().forEach(t => t.stop());
 localStream = null;
@@ -736,8 +746,9 @@ if (pc) {
 try { pc.close(); } catch (e) {}
 pc = null;
 }
-const ov = document.getElementById('lmCallOverlay');
-if (ov) ov.remove();
+if (notifyRemote && endingCall && endingCall.id) {
+postSignalEvent('call__sig__' + endingCall.id + '__ended', { type: 'ended' }).catch(() => {});
+}
 }
 /* ---------- Мгновенное ожидание входящих звонков (каждые 700 мс) ---------- */
 function startIncomingWatcher() {
