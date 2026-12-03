@@ -1,4 +1,4 @@
-/* ================= js/api.js — Instant Cache + Fast Chats + Full Cleanup ================= */
+/* ================= js/api.js — Instant Cache + Private Invite Links + Full Cleanup ================= */
 'use strict';
 window.App = window.App || {};
 
@@ -14,6 +14,13 @@ App.api = (() => {
   async function sha256(str) {
     const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
     return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  function genInviteCode() {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+    let out = 'lm_';
+    for (let i = 0; i < 12; i++) out += chars[Math.floor(Math.random() * chars.length)];
+    return out;
   }
 
   const pad = n => String(n).padStart(2, '0');
@@ -259,15 +266,14 @@ App.api = (() => {
         return map;
       } finally {
         _inFlight = null;
-      }
-    })();
-    _inFlight = run;
-    return run;
-  }
-
-  async function saveChunkedField(docKey, copy, fieldName) {
-    const fullData = copy[fieldName];
-    if (!fullData || typeof fullData !== 'string' || fullData.length <= 4200) return;
+}
+})();
+_inFlight = run;
+return run;
+}
+async function saveChunkedField(docKey, copy, fieldName) {
+const fullData = copy[fieldName];
+if (!fullData || typeof fullData !== 'string' || fullData.length <= 4200) return;
 chunkCache[docKey] = fullData;
 const step = 4200;
 const total = Math.ceil(fullData.length / step);
@@ -392,6 +398,8 @@ type: chat.type,
 name: title,
 title,
 bio: chat.bio || '',
+isPrivate: !!chat.isPrivate,
+inviteCode: chat.inviteCode || '',
 avatar,
 initials,
 color,
@@ -597,8 +605,9 @@ initials: u.initials,
 color: u.color,
 online: Date.now() - (u.lastSeen || 0) < 45000
 }));
+/* Приватные группы и каналы (c.isPrivate === true) НЕ отображаются в общем поиске */
 const publicRooms = !hasTextQuery ? [] : allChats
-.filter(c => !c.id.startsWith('c_saved_') && (c.type === 'channel' || c.type === 'group') && !(c.members || []).includes(me.id) &&
+.filter(c => !c.isPrivate && !c.id.startsWith('c_saved_') && (c.type === 'channel' || c.type === 'group') && !(c.members || []).includes(me.id) &&
 (c.name || '').toLowerCase().includes(qLower))
 .map(c => ({
 id: c.id,
@@ -630,9 +639,23 @@ localStorage.setItem(CHATS_CACHE_KEY + '' + me.id, JSON.stringify(formatted));
 return { chats: formatted };
 }
 if (method === 'POST' && path === '/chats') {
+/* Вход по реферальной / пригласительной ссылке (?invite=...) */
+if (body.type === 'invite' && body.inviteCode) {
+const cleanCode = String(body.inviteCode).trim();
+const room = allChats.find(c => c.inviteCode && c.inviteCode === cleanCode && (c.type === 'group' || c.type === 'channel'));
+if (!room) throw new Error('Пригласительная ссылка недействительна или устарела');
+if (!room.members.includes(me.id)) {
+room.members.push(me.id);
+await putDoc('chat__' + room.id, room);
+}
+return { chat: formatChatForUser(room, me, users, []) };
+}
 if (body.type === 'join' && body.chatId) {
 const room = allChats.find(c => c.id === body.chatId);
 if (!room) throw new Error('Канал или группа не найдены');
+if (room.isPrivate && !room.members.includes(me.id)) {
+throw new Error('Это приватный чат. Вход возможен только по пригласительной ссылке');
+}
 if (!room.members.includes(me.id)) {
 room.members.push(me.id);
 await putDoc('chat__' + room.id, room);
@@ -660,6 +683,7 @@ return { chat: formatChatForUser(dm, me, users, []) };
 }
 if (body.type === 'group' || body.type === 'channel') {
 const isChan = body.type === 'channel';
+const isPrivate = !!body.isPrivate;
 const gName = String(body.name || (isChan ? 'Новый канал' : 'Новая группа')).trim();
 const picked = (body.memberUsernames || [])
 .map(un => users.find(u => u.username === cleanUsername(un)))
@@ -671,6 +695,8 @@ id: (isChan ? 'c_chn_' : 'c_grp_') + Date.now(),
 type: isChan ? 'channel' : 'group',
 name: gName,
 bio: String(body.bio || '').trim(),
+isPrivate: isPrivate,
+inviteCode: genInviteCode(),
 avatar: body.avatar || null,
 ownerId: me.id,
 admins: [me.id],
@@ -688,6 +714,15 @@ const rest = parts.slice(3).join('/');
 const sub = rest ? '/' + rest : '';
 const chat = allChats.find(c => c.id === chatId);
 if (!chat) throw new Error('Чат не найден');
+if (method === 'POST' && sub === '/reset-invite') {
+const admins = chat.admins || (chat.ownerId ? [chat.ownerId] : []);
+if (chat.ownerId !== me.id && !admins.includes(me.id)) {
+throw new Error('Только администраторы могут обновлять ссылку');
+}
+chat.inviteCode = genInviteCode();
+await putDoc('chat__' + chatId, chat);
+return { ok: true, inviteCode: chat.inviteCode };
+}
 if (method === 'POST' && sub === '/delete') {
 const scope = (body && body.scope) || 'all';
 if (chat.type === 'dm' && scope === 'me') {
@@ -704,6 +739,10 @@ if (method === 'POST' && sub === '/update') {
 if (body.name !== undefined) chat.name = String(body.name).trim() || chat.name;
 if (body.bio !== undefined) chat.bio = String(body.bio).trim();
 if (body.avatar !== undefined) chat.avatar = body.avatar;
+if (body.isPrivate !== undefined) {
+chat.isPrivate = !!body.isPrivate;
+if (!chat.inviteCode) chat.inviteCode = genInviteCode();
+}
 await putDoc('chat__' + chatId, chat);
 return { ok: true };
 }
@@ -803,6 +842,10 @@ if (d && d.userId !== me.id && Date.now() - (d.ts || 0) < 3500) activeTypers.pus
 return { typing: activeTypers };
 }
 if (method === 'GET' && sub === '/info') {
+if ((chat.type === 'group' || chat.type === 'channel') && !chat.id.startsWith('c_saved_') && !chat.inviteCode) {
+chat.inviteCode = genInviteCode();
+await putDoc('chat__' + chatId, chat);
+}
 const admins = chat.admins || (chat.ownerId ? [chat.ownerId] : []);
 const members = (chat.members || [])
 .map(id => users.find(u => u.id === id))
@@ -854,6 +897,8 @@ updateProfile: (patch) => req('POST', '/me/update', patch),
 chats: async () => ({ chats: (await req('GET', '/chats')).chats.map(normChat) }),
 createChat: async (payload) => ({ chat: normChat((await req('POST', '/chats', payload)).chat) }),
 joinChat: async (chatId) => ({ chat: normChat((await req('POST', '/chats', { type: 'join', chatId })).chat) }),
+joinByInvite: async (inviteCode) => ({ chat: normChat((await req('POST', '/chats', { type: 'invite', inviteCode })).chat) }),
+resetInviteLink: (chatId) => req('POST', '/chats/' + chatId + '/reset-invite'),
 updateChat: (chatId, patch) => req('POST', '/chats/' + chatId + '/update', patch),
 deleteChat: (chatId, scope) => req('POST', '/chats/' + chatId + '/delete', { scope }),
 addMember: (chatId, username) => req('POST', '/chats/' + chatId + '/members', { username }),
