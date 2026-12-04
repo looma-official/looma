@@ -3,14 +3,15 @@
 window.App = window.App || {};
 
 App.api = (() => {
-  const DEFAULT_PB_URL = 'https://sslip.io';
+  const DEFAULT_PB_URL = 'https://' + '45.15.126.220.sslip.io';
   const COLLECTION = 'looma_kv';
   const TOKEN_KEY = 'tg_token';
   const CACHE_PREFIX = 'looma_msg_cache_';
   const DEL_PREFIX = 'looma_msg_del_';
 
   function getBaseUrl() {
-    const saved = localStorage.getItem('looma_pb_url');
+    let saved = '';
+    try { saved = localStorage.getItem('looma_pb_url') || ''; } catch (e) {}
     return (saved || window.LOOMA_PB_URL || DEFAULT_PB_URL).trim().replace(/\/+$/, '');
   }
 
@@ -79,7 +80,6 @@ App.api = (() => {
     const clean = list.filter(m => m && m.deleted !== true && !deletedSet.has(String(m.mid || m.id)));
     memoryMsgs.set(chatId, clean);
     try {
-      // Keep last 400 messages in localStorage to avoid quota overflow while keeping full list in memory
       const toStore = clean.slice(-400);
       localStorage.setItem(CACHE_PREFIX + chatId, JSON.stringify(toStore));
     } catch (e) {}
@@ -254,7 +254,6 @@ App.api = (() => {
     }
 
     if (!k.startsWith('msg__')) return;
-    // Key format: msg__<chatId>__<mid>
     const segs = k.split('__');
     const chatId = segs[1];
     const midFromKey = segs.slice(2).join('__');
@@ -311,10 +310,10 @@ App.api = (() => {
     }
     if (sseReconnectTimer) {
       clearTimeout(sseReconnectTimer);
-sseReconnectTimer = null;
-}
-try {
-const es = new EventSource(realtimeUrl());
+      sseReconnectTimer = null;
+    }
+    try {
+      const es = new EventSource(realtimeUrl());
 sseSource = es;
 es.addEventListener('PB_CONNECT', ev => {
 const data = safeParse(ev.data, {});
@@ -405,7 +404,6 @@ await kvSet(user__${uid}, user);
 await kvSet(user_by_un__${username}, uid);
 if (phone) await kvSet(user_by_ph__${phone}, uid);
 if (email) await kvSet(user_by_em__${email}, uid);
-// Ensure Saved Messages chat exists
 const savedId = c_saved_${uid};
 await kvSet(chat__${savedId}, {
 id: savedId,
@@ -544,8 +542,7 @@ kvGet(uhidden__${token}, [])
 ]);
 const idSet = new Set(Array.isArray(myChatIds) ? myChatIds : []);
 idSet.add(c_saved_${token});
-// Also discover any DM chats containing token
-const dmRecs = await kvListByPrefix(chat__c_dm_, 200, '-created').catch(() => []);
+const dmRecs = await kvListByPrefix('chat__c_dm_', 200, '-created').catch(() => []);
 for (const rec of dmRecs) {
 const c = safeParse(rec.v, null);
 if (c && c.id && Array.isArray(c.members) && c.members.includes(token)) {
@@ -619,7 +616,6 @@ await kvSet(chat__${cid}, existing);
 }
 await ensureUserChatIndex(token, cid);
 await ensureUserChatIndex(peerId, cid);
-// Unhide if previously hidden
 const hidden = await kvGet(uhidden__${token}, []);
 if (Array.isArray(hidden) && hidden.includes(cid)) {
 await kvSet(uhidden__${token}, hidden.filter(x => x !== cid));
@@ -773,9 +769,7 @@ const cached = getCachedMessages(chatId);
 const prefix = msg__${chatId}__;
 let recs = [];
 try {
-// High limit perPage=500 so recent messages never get cut off
 recs = await kvListByPrefix(prefix, 500, '-created');
-// Fallback without sort if PocketBase index lags or returns empty despite existing cache
 if (recs.length === 0 && cached.length > 0) {
 recs = await kvListByPrefix(prefix, 500, '');
 }
@@ -815,13 +809,10 @@ ts: now,
 _serverTs: now,
 time: new Date(now).toTimeString().slice(0, 5)
 }));
-// Update local cache immediately
 const existing = getCachedMessages(chatId);
 const updated = mergeMessages(existing, [msg]);
 setCachedMessages(chatId, updated);
-// Save individual record in PocketBase looma_kv
 await kvSet(msg__${chatId}__${mid}, msg);
-// Update chat lastMessage metadata & ensure recipient sees the chat
 const chatDoc = await kvGet(chat__${chatId}, null);
 if (chatDoc) {
 chatDoc.lastMessage = {
@@ -854,7 +845,6 @@ if (!mid) return;
 const idStr = String(mid);
 deletedSet.add(idStr);
 saveDeletedRegistry();
-// Remove from all cached chats locally
 for (const [cid, list] of memoryMsgs.entries()) {
 if (list.some(m => (m.mid || m.id) === idStr)) {
 const next = list.filter(m => (m.mid || m.id) !== idStr);
@@ -862,7 +852,7 @@ setCachedMessages(cid, next);
 }
 }
 if (scope === 'all') {
-const recs = await kvListByPrefix(msg__, 50, '-created').catch(() => []);
+const recs = await kvListByPrefix('msg__', 100, '-created').catch(() => []);
 for (const rec of recs) {
 if (rec.k && rec.k.endsWith(__${idStr})) {
 const parsed = safeParse(rec.v, {});
@@ -908,6 +898,7 @@ return { typing: fresh };
 }
 return {
 get token() { return token; },
+getBaseUrl,
 setToken,
 signup,
 login,
