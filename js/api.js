@@ -1,103 +1,101 @@
-/**
- * Looma — API & PocketBase Realtime Sync Layer
- * Collection: looma_kv (key-value store on PocketBase)
- */
+/* ================= js/api.js — Full PocketBase looma_kv Backend + SSE Realtime + Non-Destructive Sync ================= */
+'use strict';
+window.App = window.App || {};
 
-(function () {
-  'use strict';
-
+App.api = (() => {
   const DEFAULT_PB_URL = 'https://sslip.io';
   const COLLECTION = 'looma_kv';
-  const STORAGE_KEY_PB_URL = 'looma_pb_url';
-  const STORAGE_KEY_CACHE_PREFIX = 'looma_cache_';
+  const TOKEN_KEY = 'tg_token';
+  const CACHE_PREFIX = 'looma_msg_cache_';
+  const DEL_PREFIX = 'looma_msg_del_';
 
   function getBaseUrl() {
-    const saved = localStorage.getItem(STORAGE_KEY_PB_URL);
-    const raw = (saved || window.LOOMA_PB_URL || DEFAULT_PB_URL).trim();
-    return raw.replace(/\/+$/, '');
+    const saved = localStorage.getItem('looma_pb_url');
+    return (saved || window.LOOMA_PB_URL || DEFAULT_PB_URL).trim().replace(/\/+$/, '');
   }
 
-  function recordsEndpoint() {
+  function colUrl() {
     return `${getBaseUrl()}/api/collections/${COLLECTION}/records`;
   }
 
-  function realtimeEndpoint() {
+  function realtimeUrl() {
     return `${getBaseUrl()}/api/realtime`;
   }
 
-  // In-memory state & caches
-  const memoryCache = new Map();
-  const chatListeners = new Set();
-  const globalListeners = new Set();
+  let token = '';
+  try { token = localStorage.getItem(TOKEN_KEY) || ''; } catch (e) {}
 
-  let activeChatId = null;
+  const memoryMsgs = new Map();
+  const deletedSet = new Set();
+  const chatListeners = new Set();
+  const typingMap = new Map();
   let sseSource = null;
   let sseClientId = null;
   let sseReconnectTimer = null;
-  let fallbackPollTimer = null;
-  let isFetchingChat = false;
 
-  /**
-   * Safe JSON parse helper
-   */
-  function safeParse(val, fallback = null) {
-    if (val === null || val === undefined) return fallback;
-    if (typeof val === 'object') return val;
+  function loadDeletedRegistry() {
     try {
-      return JSON.parse(val);
-    } catch (_) {
-      return fallback;
-    }
+      const raw = localStorage.getItem(DEL_PREFIX + 'all');
+      if (raw) {
+        const arr = JSON.parse(raw);
+        if (Array.isArray(arr)) arr.forEach(id => deletedSet.add(String(id)));
+      }
+    } catch (e) {}
   }
 
-  /**
-   * Load cached data from localStorage
-   */
-  function readLocalCache(key, fallback = null) {
-    if (memoryCache.has(key)) {
-      return memoryCache.get(key);
-    }
+  function saveDeletedRegistry() {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY_CACHE_PREFIX + key);
-      if (!raw) return fallback;
+      const arr = Array.from(deletedSet).slice(-1000);
+      localStorage.setItem(DEL_PREFIX + 'all', JSON.stringify(arr));
+    } catch (e) {}
+  }
+
+  loadDeletedRegistry();
+
+  function safeParse(v, fallback = null) {
+    if (v === null || v === undefined) return fallback;
+    if (typeof v === 'object') return v;
+    try { return JSON.parse(v); } catch (e) { return fallback; }
+  }
+
+  function getCachedMessages(chatId) {
+    if (!chatId) return [];
+    if (memoryMsgs.has(chatId)) return memoryMsgs.get(chatId);
+    try {
+      const raw = localStorage.getItem(CACHE_PREFIX + chatId);
+      if (!raw) return [];
       const parsed = JSON.parse(raw);
-      memoryCache.set(key, parsed);
-      return parsed;
-    } catch (_) {
-      return fallback;
-    }
+      if (Array.isArray(parsed)) {
+        const filtered = parsed.filter(m => m && m.deleted !== true && !deletedSet.has(String(m.mid || m.id)));
+        memoryMsgs.set(chatId, filtered);
+        return filtered;
+      }
+    } catch (e) {}
+    return [];
   }
 
-  /**
-   * Persist data to memory and localStorage
-   */
-  function writeLocalCache(key, value) {
-    memoryCache.set(key, value);
+  function setCachedMessages(chatId, list) {
+    if (!chatId || !Array.isArray(list)) return;
+    const clean = list.filter(m => m && m.deleted !== true && !deletedSet.has(String(m.mid || m.id)));
+    memoryMsgs.set(chatId, clean);
     try {
-      localStorage.setItem(STORAGE_KEY_CACHE_PREFIX + key, JSON.stringify(value));
-    } catch (err) {
-      console.warn('[LoomaAPI] LocalStorage quota warning:', err);
-    }
+      // Keep last 400 messages in localStorage to avoid quota overflow while keeping full list in memory
+      const toStore = clean.slice(-400);
+      localStorage.setItem(CACHE_PREFIX + chatId, JSON.stringify(toStore));
+    } catch (e) {}
   }
 
-  /**
-   * Low-level fetch wrapper with timeout
-   */
-  async function pbFetch(url, options = {}, timeoutMs = 10000) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
+  async function req(url, opts = {}, timeoutMs = 10000) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
     try {
-      const headers = Object.assign(
-        { 'Content-Type': 'application/json' },
-        options.headers || {}
-      );
-      const res = await fetch(url, Object.assign({}, options, {
-        headers,
-        signal: controller.signal
-      }));
+      const res = await fetch(url, Object.assign({
+        headers: { 'Content-Type': 'application/json' },
+        signal: ctrl.signal
+      }, opts));
       if (!res.ok) {
-        const text = await res.text().catch(() => '');
-        throw new Error(`HTTP ${res.status}: ${text}`);
+        const txt = await res.text().catch(() => '');
+        throw new Error(`HTTP ${res.status}: ${txt}`);
       }
       if (res.status === 204) return null;
       return await res.json();
@@ -106,405 +104,236 @@
     }
   }
 
-  /**
-   * Normalize message object structure
-   */
-  function normalizeMessage(rawMsg, recordMeta = null) {
-    if (!rawMsg || typeof rawMsg !== 'object') return null;
-    const msg = Object.assign({}, rawMsg);
-    if (!msg.id && recordMeta && recordMeta.id) {
-      msg.id = recordMeta.id;
+  async function kvGetRecord(key) {
+    const f = encodeURIComponent(`(k='${key.replace(/'/g, "\\'")}')`);
+    const data = await req(`${colUrl()}?perPage=1&skipTotal=1&filter=${f}&_t=${Date.now()}`);
+    return (data && data.items && data.items[0]) || null;
+  }
+
+  async function kvGet(key, fallback = null) {
+    try {
+      const rec = await kvGetRecord(key);
+      if (!rec || rec.v === undefined || rec.v === null) return fallback;
+      return safeParse(rec.v, rec.v);
+    } catch (e) {
+      return fallback;
     }
-    if (!msg.created && recordMeta && recordMeta.created) {
-      msg.created = recordMeta.created;
+  }
+
+  async function kvSet(key, val) {
+    const strVal = typeof val === 'string' ? val : JSON.stringify(val);
+    const existing = await kvGetRecord(key);
+    if (existing && existing.id) {
+      return await req(`${colUrl()}/${existing.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ k: key, v: strVal })
+      });
     }
-    if (!msg.timestamp) {
-      const parsedTime = msg.created ? Date.parse(msg.created) : NaN;
-      msg.timestamp = Number.isFinite(parsedTime) ? parsedTime : Date.now();
+    return await req(colUrl(), {
+      method: 'POST',
+      body: JSON.stringify({ k: key, v: strVal })
+    });
+  }
+
+  async function kvListByPrefix(prefix, perPage = 500, sort = '-created') {
+    const f = encodeURIComponent(`(k~'${prefix.replace(/'/g, "\\'")}')`);
+    const sortParam = sort ? `&sort=${encodeURIComponent(sort)}` : '';
+    const url = `${colUrl()}?perPage=${perPage}${sortParam}&skipTotal=1&filter=${f}&_t=${Date.now()}`;
+    const data = await req(url, {}, 12000);
+    return (data && Array.isArray(data.items)) ? data.items : [];
+  }
+
+  function normalizeMsg(raw, rec = null) {
+    if (!raw || typeof raw !== 'object') return null;
+    const m = Object.assign({}, raw);
+    const id = String(m.mid || m.id || (rec && rec.id) || '');
+    if (!id) return null;
+    m.id = id;
+    m.mid = id;
+    if (!m._serverTs && rec && rec.created) {
+      const parsed = Date.parse(rec.created);
+      if (Number.isFinite(parsed)) m._serverTs = parsed;
     }
-    if (!msg.id) return null;
-    return msg;
+    if (!m.ts) {
+      m.ts = m._serverTs || Date.now();
+    }
+    if (!m.time) {
+      const d = new Date(m.ts);
+      m.time = isNaN(d.getTime()) ? '' : d.toTimeString().slice(0, 5);
+    }
+    return m;
   }
 
   /**
-   * Extract timestamp for reliable chronological sorting
-   */
-  function getMessageTime(msg) {
-    if (!msg) return 0;
-    if (typeof msg.timestamp === 'number' && Number.isFinite(msg.timestamp)) {
-      return msg.timestamp;
-    }
-    if (msg.created) {
-      const t = Date.parse(msg.created);
-      if (Number.isFinite(t)) return t;
-    }
-    if (msg.time && typeof msg.time === 'number') {
-      return msg.time;
-    }
-    return 0;
-  }
-
-  /**
-   * Non-destructive merge of message arrays.
-   * Never drops existing messages unless explicitly marked with deleted === true.
+   * Non-destructive merge: never removes existing messages unless m.deleted === true.
    */
   function mergeMessages(existingList, incomingList) {
-    const map = new Map();
+    const byId = new Map();
 
     if (Array.isArray(existingList)) {
       for (const item of existingList) {
-        const norm = normalizeMessage(item);
-        if (norm && norm.deleted !== true) {
-          map.set(norm.id, norm);
-        }
+        const m = normalizeMsg(item);
+        if (!m) continue;
+        if (m.deleted === true || deletedSet.has(m.mid)) continue;
+        byId.set(m.mid, m);
       }
     }
 
     if (Array.isArray(incomingList)) {
       for (const item of incomingList) {
-        const norm = normalizeMessage(item);
-        if (!norm) continue;
+        const m = normalizeMsg(item);
+        if (!m) continue;
 
-        if (norm.deleted === true) {
-          map.delete(norm.id);
+        if (m.deleted === true) {
+          deletedSet.add(m.mid);
+          saveDeletedRegistry();
+          byId.delete(m.mid);
           continue;
         }
 
-        const prev = map.get(norm.id);
+        if (deletedSet.has(m.mid)) continue;
+
+        const prev = byId.get(m.mid);
         if (!prev) {
-          map.set(norm.id, norm);
+          byId.set(m.mid, m);
         } else {
-          // Preserve earlier stable timestamp if incoming lacks one, merge updated fields
-          const merged = Object.assign({}, prev, norm);
-          if (prev.timestamp && !norm.timestamp) {
-            merged.timestamp = prev.timestamp;
-          }
-          // Avoid overwriting rich media/text with empty fields on partial updates
-          if (prev.text && !norm.text && norm.text !== '') {
-            merged.text = prev.text;
-          }
-          map.set(norm.id, merged);
+          const merged = Object.assign({}, prev, m);
+          if (prev.data && !m.data) merged.data = prev.data;
+          if (prev.src && !m.src) merged.src = prev.src;
+          if (prev.text && !m.text && m.text !== '') merged.text = prev.text;
+          if (prev.ts && !m.ts) merged.ts = prev.ts;
+          byId.set(m.mid, merged);
         }
       }
     }
 
-    const result = Array.from(map.values());
-    result.sort((a, b) => {
-      const diff = getMessageTime(a) - getMessageTime(b);
-      if (diff !== 0) return diff;
-      return String(a.id).localeCompare(String(b.id));
+    const out = Array.from(byId.values());
+    out.sort((a, b) => {
+      const ta = Number(a.ts || a._serverTs || 0);
+      const tb = Number(b.ts || b._serverTs || 0);
+      if (ta !== tb) return ta - tb;
+      return String(a.mid).localeCompare(String(b.mid));
     });
-
-    return result;
+    return out;
   }
 
-  /**
-   * Get single KV record by key
-   */
-  async function getKV(key, fallback = null) {
-    try {
-      const filter = encodeURIComponent(`key="${key}"`);
-      const url = `${recordsEndpoint()}?filter=${filter}&perPage=1`;
-      const data = await pbFetch(url, { method: 'GET' });
-      const items = (data && Array.isArray(data.items)) ? data.items : [];
-      if (items.length === 0) {
-        return readLocalCache(key, fallback);
-      }
-      const record = items[0];
-      const val = safeParse(record.value, record.value);
-      writeLocalCache(key, val);
-      return val;
-    } catch (err) {
-      console.warn(`[LoomaAPI] getKV(${key}) fallback to cache:`, err.message);
-      return readLocalCache(key, fallback);
+  function notifyChatListeners(chatId, messages, changedMsg = null) {
+    for (const fn of chatListeners) {
+      try { fn({ chatId, messages, changedMsg }); } catch (e) {}
     }
+    try {
+      window.dispatchEvent(new CustomEvent('looma:messages-updated', {
+        detail: { chatId, messages, changedMsg }
+      }));
+    } catch (e) {}
   }
 
-  /**
-   * Upsert single KV record by key
-   */
-  async function setKV(key, value) {
-    writeLocalCache(key, value);
-    const payloadValue = typeof value === 'string' ? value : JSON.stringify(value);
-
-    try {
-      const filter = encodeURIComponent(`key="${key}"`);
-      const findUrl = `${recordsEndpoint()}?filter=${filter}&perPage=1`;
-      const existingData = await pbFetch(findUrl, { method: 'GET' });
-      const existing = (existingData && existingData.items && existingData.items[0]) || null;
-
-      if (existing && existing.id) {
-        const updateUrl = `${recordsEndpoint()}/${existing.id}`;
-        return await pbFetch(updateUrl, {
-          method: 'PATCH',
-          body: JSON.stringify({
-            key,
-            value: payloadValue
-          })
-        });
-      } else {
-        return await pbFetch(recordsEndpoint(), {
-          method: 'POST',
-          body: JSON.stringify({
-            key,
-            value: payloadValue
-          })
-        });
-      }
-    } catch (err) {
-      console.error(`[LoomaAPI] setKV(${key}) failed:`, err);
-      throw err;
-    }
+  function subscribeChat(cb) {
+    if (typeof cb !== 'function') return () => {};
+    chatListeners.add(cb);
+    return () => chatListeners.delete(cb);
   }
 
-  /**
-   * Delete KV record by key
-   */
-  async function deleteKV(key) {
-    memoryCache.delete(key);
-    try {
-      localStorage.removeItem(STORAGE_KEY_CACHE_PREFIX + key);
-    } catch (_) {}
+  /* ---------- PocketBase SSE Realtime (/api/realtime) ---------- */
+  function handleRealtimePayload(payload) {
+    if (!payload || !payload.record) return;
+    const { action, record } = payload;
+    const k = String(record.k || '');
 
-    try {
-      const filter = encodeURIComponent(`key="${key}"`);
-      const findUrl = `${recordsEndpoint()}?filter=${filter}&perPage=10`;
-      const existingData = await pbFetch(findUrl, { method: 'GET' });
-      const items = (existingData && existingData.items) || [];
-      for (const item of items) {
-        await pbFetch(`${recordsEndpoint()}/${item.id}`, { method: 'DELETE' });
+    if (k.startsWith('type__')) {
+      const parts = k.split('__');
+      const chatId = parts[1];
+      const val = safeParse(record.v, null);
+      if (chatId && val && val.userId) {
+        const list = typingMap.get(chatId) || [];
+        const filtered = list.filter(x => x.userId !== val.userId && Date.now() - x.ts < 4500);
+        filtered.push(Object.assign({}, val, { ts: Date.now() }));
+        typingMap.set(chatId, filtered);
       }
-    } catch (err) {
-      console.warn(`[LoomaAPI] deleteKV(${key}) warning:`, err.message);
-    }
-  }
-
-  /**
-   * Fetch all messages for a chat reliably without losing cached history
-   */
-  async function fetchChatMessagesFast(chatId) {
-    if (!chatId) return [];
-
-    const cacheKey = `chat_history_${chatId}`;
-    const cachedMessages = readLocalCache(cacheKey, []);
-    const prefix = `chat_msg_${chatId}_`;
-    const filter = encodeURIComponent(`key ~ "${prefix}"`);
-
-    let items = [];
-    try {
-      // Primary request: high perPage limit with newest-first sort
-      const url = `${recordsEndpoint()}?filter=${filter}&sort=-created&perPage=500`;
-      const data = await pbFetch(url, { method: 'GET' }, 12000);
-      items = (data && Array.isArray(data.items)) ? data.items : [];
-
-      // Fallback if sort=-created returned empty unexpectedly while cache exists
-      if (items.length === 0 && cachedMessages.length > 0) {
-        const fallbackUrl = `${recordsEndpoint()}?filter=${filter}&perPage=500`;
-        const fallbackData = await pbFetch(fallbackUrl, { method: 'GET' }, 12000);
-        items = (fallbackData && Array.isArray(fallbackData.items)) ? fallbackData.items : [];
-      }
-    } catch (err) {
-      console.warn(`[LoomaAPI] fetchChatMessagesFast(${chatId}) network issue, keeping cache:`, err.message);
-      return cachedMessages;
+      return;
     }
 
-    const incoming = [];
-    for (const rec of items) {
-      const parsed = safeParse(rec.value, null);
-      if (parsed && typeof parsed === 'object') {
-        const norm = normalizeMessage(parsed, rec);
-        if (norm) incoming.push(norm);
-      }
-    }
+    if (!k.startsWith('msg__')) return;
+    // Key format: msg__<chatId>__<mid>
+    const segs = k.split('__');
+    const chatId = segs[1];
+    const midFromKey = segs.slice(2).join('__');
+    if (!chatId) return;
 
-    // Also check legacy single-blob message array if present
-    if (incoming.length === 0) {
-      const legacyBlob = await getKV(`messages_${chatId}`, null);
-      if (Array.isArray(legacyBlob)) {
-        for (const m of legacyBlob) {
-          const norm = normalizeMessage(m);
-          if (norm) incoming.push(norm);
+    const existing = getCachedMessages(chatId);
+
+    if (action === 'delete') {
+      if (midFromKey) {
+        const updated = mergeMessages(existing, [{ mid: midFromKey, deleted: true }]);
+        setCachedMessages(chatId, updated);
+        if (App.store && App.store.state && App.store.state.messages) {
+          App.store.state.messages[chatId] = updated;
         }
+        notifyChatListeners(chatId, updated, { mid: midFromKey, deleted: true });
       }
+      return;
     }
 
-    const merged = mergeMessages(cachedMessages, incoming);
-writeLocalCache(cacheKey, merged);
-return merged;
-}
-/**
-• Save or update a single message in PocketBase and local cache
-*/
-async function sendChatMessage(chatId, messageObj) {
-if (!chatId || !messageObj) return null;
-const msg = normalizeMessage(Object.assign({
-id: msg_${Date.now()}_${Math.random().toString(36).slice(2, 8)},
-chatId,
-timestamp: Date.now(),
-created: new Date().toISOString()
-}, messageObj));
-const cacheKey = chat_history_${chatId};
-const existing = readLocalCache(cacheKey, []);
-const updatedList = mergeMessages(existing, [msg]);
-writeLocalCache(cacheKey, updatedList);
-notifyChatUpdated(chatId, updatedList, msg);
-const recordKey = chat_msg_${chatId}_${msg.id};
-await setKV(recordKey, msg);
-return msg;
-}
-/**
-• Edit an existing message without removing it
-*/
-async function updateChatMessage(chatId, messageId, patch) {
-if (!chatId || !messageId) return null;
-const cacheKey = chat_history_${chatId};
-const existing = readLocalCache(cacheKey, []);
-const target = existing.find((m) => m.id === messageId) || { id: messageId, chatId };
-const updatedMsg = normalizeMessage(Object.assign({}, target, patch, {
-edited: true,
-updatedAt: Date.now()
-}));
-const updatedList = mergeMessages(existing, [updatedMsg]);
-writeLocalCache(cacheKey, updatedList);
-notifyChatUpdated(chatId, updatedList, updatedMsg);
-const recordKey = chat_msg_${chatId}_${messageId};
-await setKV(recordKey, updatedMsg);
-return updatedMsg;
-}
-/**
-• Explicitly mark a message as deleted (the ONLY way a message is removed)
-*/
-async function deleteChatMessage(chatId, messageId) {
-if (!chatId || !messageId) return;
-const cacheKey = chat_history_${chatId};
-const existing = readLocalCache(cacheKey, []);
-const tombStone = {
-id: messageId,
-chatId,
-deleted: true,
-deletedAt: Date.now()
-};
-const updatedList = mergeMessages(existing, [tombStone]);
-writeLocalCache(cacheKey, updatedList);
-notifyChatUpdated(chatId, updatedList, tombStone);
-const recordKey = chat_msg_${chatId}_${messageId};
-await setKV(recordKey, tombStone);
-}
-/**
-• Notify UI subscribers when chat messages change
-*/
-function notifyChatUpdated(chatId, messages, changedMessage = null) {
-for (const cb of chatListeners) {
-try {
-cb({ chatId, messages, changedMessage });
-} catch (err) {
-console.error('[LoomaAPI] chatListener error:', err);
-}
-}
-try {
-window.dispatchEvent(new CustomEvent('looma:messages-updated', {
-detail: { chatId, messages, changedMessage }
-}));
-} catch (_) {}
-}
-/**
-• Handle incoming PocketBase Realtime SSE record event
-*/
-function handleRealtimeRecordEvent(payload) {
-if (!payload || !payload.record) return;
-const { action, record } = payload;
-for (const cb of globalListeners) {
-try {
-cb(payload);
-} catch (_) {}
-}
-const key = record.key || '';
-if (!key.startsWith('chat_msg_')) return;
-// Key format: chat_msg_
-const withoutPrefix = key.slice('chat_msg'.length);
-const parsedVal = safeParse(record.value, null);
-const chatId = (parsedVal && parsedVal.chatId) || withoutPrefix.split('_')[0];
-if (!chatId) return;
-const cacheKey = chat_history_${chatId};
-const existing = readLocalCache(cacheKey, []);
-if (action === 'delete') {
-// Only remove if server record explicitly had deleted === true or was hard-deleted via deleteKV
-const msgId = withoutPrefix.slice(chatId.length + 1);
-if (msgId) {
-const updatedList = mergeMessages(existing, [{ id: msgId, deleted: true }]);
-writeLocalCache(cacheKey, updatedList);
-notifyChatUpdated(chatId, updatedList, { id: msgId, deleted: true });
-}
-return;
-}
-if (parsedVal && typeof parsedVal === 'object') {
-const norm = normalizeMessage(parsedVal, record);
-if (!norm) return;
-const updatedList = mergeMessages(existing, [norm]);
-writeLocalCache(cacheKey, updatedList);
-notifyChatUpdated(chatId, updatedList, norm);
-}
-}
-/**
-• Register SSE clientId with PocketBase subscriptions API
-*/
-async function submitSSESubscriptions(clientId) {
-if (!clientId) return;
-try {
-await pbFetch(realtimeEndpoint(), {
-method: 'POST',
-body: JSON.stringify({
-clientId,
-subscriptions: [COLLECTION, ${COLLECTION}/*]
-})
-}, 8000);
-} catch (err) {
-console.warn('[LoomaAPI] SSE subscription registration failed:', err.message);
-}
-}
-/**
-• Establish persistent EventSource connection to PocketBase /api/realtime
-*/
-function connectRealtimeSSE() {
-if (sseSource) {
-try {
-sseSource.close();
-} catch (_) {}
-sseSource = null;
-}
-if (sseReconnectTimer) {
-clearTimeout(sseReconnectTimer);
+    const parsed = safeParse(record.v, null);
+    if (!parsed || typeof parsed !== 'object') return;
+    const norm = normalizeMsg(parsed, record);
+    if (!norm) return;
+
+    const updated = mergeMessages(existing, [norm]);
+    setCachedMessages(chatId, updated);
+    if (App.store && App.store.state && App.store.state.messages) {
+      App.store.state.messages[chatId] = updated;
+      const chatObj = App.store.getChat ? App.store.getChat(chatId) : null;
+      if (chatObj && updated.length) {
+        chatObj.lastMessage = updated[updated.length - 1];
+      }
+    }
+    notifyChatListeners(chatId, updated, norm);
+  }
+
+  async function registerSSESubscription(clientId) {
+    if (!clientId) return;
+    try {
+      await req(realtimeUrl(), {
+        method: 'POST',
+        body: JSON.stringify({
+          clientId,
+          subscriptions: [COLLECTION, `${COLLECTION}/*`]
+        })
+      }, 8000);
+    } catch (e) {}
+  }
+
+  function connectRealtimeSSE() {
+    if (sseSource) {
+      try { sseSource.close(); } catch (e) {}
+      sseSource = null;
+    }
+    if (sseReconnectTimer) {
+      clearTimeout(sseReconnectTimer);
 sseReconnectTimer = null;
 }
 try {
-const es = new EventSource(realtimeEndpoint());
+const es = new EventSource(realtimeUrl());
 sseSource = es;
-es.addEventListener('PB_CONNECT', (event) => {
-const data = safeParse(event.data, {});
-sseClientId = data.clientId || event.lastEventId || null;
-if (sseClientId) {
-submitSSESubscriptions(sseClientId);
-}
+es.addEventListener('PB_CONNECT', ev => {
+const data = safeParse(ev.data, {});
+sseClientId = data.clientId || ev.lastEventId || null;
+if (sseClientId) registerSSESubscription(sseClientId);
 });
-const onCollectionEvent = (event) => {
-const data = safeParse(event.data, null);
-if (data) {
-handleRealtimeRecordEvent(data);
-}
+const onRec = ev => {
+const data = safeParse(ev.data, null);
+if (data) handleRealtimePayload(data);
 };
-es.addEventListener(COLLECTION, onCollectionEvent);
-es.addEventListener(${COLLECTION}/*, onCollectionEvent);
-es.onmessage = (event) => {
-const data = safeParse(event.data, null);
-if (data && data.record) {
-handleRealtimeRecordEvent(data);
-}
+es.addEventListener(COLLECTION, onRec);
+es.addEventListener(${COLLECTION}/*, onRec);
+es.onmessage = ev => {
+const data = safeParse(ev.data, null);
+if (data && data.record) handleRealtimePayload(data);
 };
 es.onerror = () => {
 if (sseSource) {
-try {
-sseSource.close();
-} catch (_) {}
+try { sseSource.close(); } catch (e) {}
 sseSource = null;
 }
 sseClientId = null;
@@ -512,106 +341,602 @@ if (!sseReconnectTimer) {
 sseReconnectTimer = setTimeout(() => {
 sseReconnectTimer = null;
 connectRealtimeSSE();
-}, 3000);
-}
-};
-} catch (err) {
-console.warn('[LoomaAPI] EventSource init error:', err.message);
-}
-}
-/**
-• Start lightweight safety polling for the currently open chat
-*/
-function startActiveChatSync(chatId) {
-activeChatId = chatId || null;
-if (!sseSource) {
-connectRealtimeSSE();
-}
-if (fallbackPollTimer) {
-clearInterval(fallbackPollTimer);
-fallbackPollTimer = null;
-}
-if (!activeChatId) return;
-fallbackPollTimer = setInterval(async () => {
-if (!activeChatId || isFetchingChat) return;
-if (document.hidden) return;
-isFetchingChat = true;
-try {
-const targetChatId = activeChatId;
-const cacheKey = chat_history_${targetChatId};
-const prevList = readLocalCache(cacheKey, []);
-const updatedList = await fetchChatMessagesFast(targetChatId);
-if (updatedList.length !== prevList.length) {
-notifyChatUpdated(targetChatId, updatedList, null);
-} else if (updatedList.length > 0 && prevList.length > 0) {
-const lastNew = updatedList[updatedList.length - 1];
-const lastOld = prevList[prevList.length - 1];
-if (lastNew.id !== lastOld.id || lastNew.updatedAt !== lastOld.updatedAt) {
-notifyChatUpdated(targetChatId, updatedList, lastNew);
-}
-}
-} catch (_) {
-// Silent retry on next tick
-} finally {
-isFetchingChat = false;
-}
 }, 2500);
 }
-function stopActiveChatSync() {
-activeChatId = null;
-if (fallbackPollTimer) {
-clearInterval(fallbackPollTimer);
-fallbackPollTimer = null;
+};
+} catch (e) {}
 }
-}
-function subscribeChat(callback) {
-if (typeof callback === 'function') {
-chatListeners.add(callback);
-return () => chatListeners.delete(callback);
-}
-return () => {};
-}
-function subscribeRealtime(callback) {
-if (typeof callback === 'function') {
-globalListeners.add(callback);
-return () => globalListeners.delete(callback);
-}
-return () => {};
-}
-// Auto-start SSE connection when page loads
 if (typeof window !== 'undefined') {
 connectRealtimeSSE();
 document.addEventListener('visibilitychange', () => {
-if (!document.hidden) {
-if (!sseSource || sseSource.readyState === EventSource.CLOSED) {
+if (!document.hidden && (!sseSource || sseSource.readyState === EventSource.CLOSED)) {
 connectRealtimeSSE();
 }
-if (activeChatId) {
-fetchChatMessagesFast(activeChatId).then((msgs) => {
-notifyChatUpdated(activeChatId, msgs, null);
 });
 }
+/* ---------- Auth & Users ---------- */
+function setToken(t) {
+token = t || '';
+try {
+if (token) localStorage.setItem(TOKEN_KEY, token);
+else localStorage.removeItem(TOKEN_KEY);
+} catch (e) {}
 }
-});
+function cleanUsername(u) {
+return String(u || '').trim().replace(/^@+/, '').toLowerCase();
 }
-// Public API export (compatible with both window.LoomaAPI and window.API)
-const LoomaAPI = {
-getBaseUrl,
-getKV,
-setKV,
-deleteKV,
-mergeMessages,
-fetchChatMessagesFast,
-sendChatMessage,
-updateChatMessage,
-deleteChatMessage,
-startActiveChatSync,
-stopActiveChatSync,
-subscribeChat,
-subscribeRealtime,
-connectRealtimeSSE,
-getCachedMessages: (chatId) => readLocalCache(chat_history_${chatId}, [])
+function cleanPhone(p) {
+const d = String(p || '').replace(/\D/g, '');
+if (!d) return '';
+if (d.startsWith('8') && d.length === 11) return '+7' + d.slice(1);
+if (d.startsWith('7')) return '+' + d;
+if (d.startsWith('9') && d.length === 10) return '+7' + d;
+return '+' + d;
+}
+async function signup(payload) {
+const name = String(payload.name || '').trim() || 'Пользователь';
+const username = cleanUsername(payload.username);
+const phone = cleanPhone(payload.phone);
+const email = String(payload.email || '').trim().toLowerCase();
+const password = String(payload.password || '');
+if (!username || username.length < 3) throw new Error('Введите корректный @username (от 3 символов)');
+if (password.length < 4) throw new Error('Пароль должен быть не короче 4 символов');
+const existingUser = await kvGet(user_by_un__${username}, null);
+if (existingUser) throw new Error('Этот @username уже занят');
+if (phone) {
+const existingPhone = await kvGet(user_by_ph__${phone}, null);
+if (existingPhone) throw new Error('Этот номер телефона уже зарегистрирован');
+}
+const colors = ['#6c5ce7', '#3b82f6', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6'];
+const uid = 'u_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+const user = {
+id: uid,
+name,
+username,
+phone,
+email,
+password,
+bio: '',
+avatar: '',
+color: colors[Math.floor(Math.random() * colors.length)],
+createdAt: Date.now()
 };
-window.LoomaAPI = LoomaAPI;
-window.API = Object.assign(window.API || {}, LoomaAPI);
+await kvSet(user__${uid}, user);
+await kvSet(user_by_un__${username}, uid);
+if (phone) await kvSet(user_by_ph__${phone}, uid);
+if (email) await kvSet(user_by_em__${email}, uid);
+// Ensure Saved Messages chat exists
+const savedId = c_saved_${uid};
+await kvSet(chat__${savedId}, {
+id: savedId,
+name: 'Избранное',
+type: 'saved',
+color: '#6c5ce7',
+members: [uid],
+ownerId: uid,
+createdAt: Date.now()
+});
+await kvSet(uchats__${uid}, [savedId]);
+setToken(uid);
+const safeUser = Object.assign({}, user);
+delete safeUser.password;
+return { token: uid, user: safeUser };
+}
+async function login(loginRaw, passwordRaw) {
+const raw = String(loginRaw || '').trim();
+const pass = String(passwordRaw || '');
+if (!raw || !pass) throw new Error('Введите логин и пароль');
+let uid = null;
+if (raw.includes('@') && !raw.startsWith('@')) {
+uid = await kvGet(user_by_em__${raw.toLowerCase()}, null);
+} else if (raw.startsWith('@') || /[a-zA-Z]/.test(raw)) {
+uid = await kvGet(user_by_un__${cleanUsername(raw)}, null);
+} else {
+uid = await kvGet(user_by_ph__${cleanPhone(raw)}, null);
+}
+if (!uid) throw new Error('Пользователь не найден');
+const user = await kvGet(user__${uid}, null);
+if (!user || user.password !== pass) throw new Error('Неверный пароль');
+setToken(uid);
+const safeUser = Object.assign({}, user);
+delete safeUser.password;
+return { token: uid, user: safeUser };
+}
+async function me() {
+if (!token) throw new Error('Not authenticated');
+const user = await kvGet(user__${token}, null);
+if (!user) throw new Error('Session expired');
+await kvSet(presence__${token}, Date.now()).catch(() => {});
+const safeUser = Object.assign({}, user);
+delete safeUser.password;
+return { user: safeUser };
+}
+async function updateProfile(patch) {
+if (!token) throw new Error('Not authenticated');
+const user = await kvGet(user__${token}, null);
+if (!user) throw new Error('User not found');
+if (patch.username) {
+const nextUn = cleanUsername(patch.username);
+if (nextUn && nextUn !== user.username) {
+const taken = await kvGet(user_by_un__${nextUn}, null);
+if (taken && taken !== token) throw new Error('Этот @username уже занят');
+await kvSet(user_by_un__${nextUn}, token);
+user.username = nextUn;
+}
+}
+if (patch.name !== undefined) user.name = patch.name;
+if (patch.email !== undefined) user.email = patch.email;
+if (patch.bio !== undefined) user.bio = patch.bio;
+if (patch.avatar !== undefined) user.avatar = patch.avatar;
+await kvSet(user__${token}, user);
+const safeUser = Object.assign({}, user);
+delete safeUser.password;
+return { user: safeUser };
+}
+async function deleteAccount() {
+if (!token) return;
+const user = await kvGet(user__${token}, null);
+if (user) {
+if (user.username) await kvSet(user_by_un__${user.username}, null).catch(() => {});
+if (user.phone) await kvSet(user_by_ph__${user.phone}, null).catch(() => {});
+if (user.email) await kvSet(user_by_em__${user.email}, null).catch(() => {});
+await kvSet(user__${token}, null).catch(() => {});
+}
+setToken(null);
+}
+/* ---------- Search ---------- */
+async function userSearch(query) {
+const q = String(query || '').trim().toLowerCase().replace(/^@+/, '');
+if (!q) return { users: [], rooms: [] };
+const [userItems, chatItems] = await Promise.all([
+kvListByPrefix('user__u_', 200, '-created').catch(() => []),
+kvListByPrefix('chat__c_', 200, '-created').catch(() => [])
+]);
+const users = [];
+for (const rec of userItems) {
+const u = safeParse(rec.v, null);
+if (!u || !u.id || u.id === token) continue;
+const match =
+(u.username && u.username.toLowerCase().includes(q)) ||
+(u.name && u.name.toLowerCase().includes(q)) ||
+(u.phone && u.phone.includes(q));
+if (match) {
+users.push({
+id: u.id,
+name: u.name,
+username: u.username,
+avatar: u.avatar || '',
+color: u.color || '#6c5ce7'
+});
+}
+}
+const rooms = [];
+for (const rec of chatItems) {
+const c = safeParse(rec.v, null);
+if (!c || !c.id || c.isPrivate) continue;
+if (c.type !== 'group' && c.type !== 'channel') continue;
+if (c.name && c.name.toLowerCase().includes(q)) {
+rooms.push(c);
+}
+}
+return { users, rooms };
+}
+/* ---------- Chats ---------- */
+function dmChatId(uid1, uid2) {
+const sorted = [String(uid1), String(uid2)].sort();
+return c_dm_${sorted[0]}_${sorted[1]};
+}
+async function ensureUserChatIndex(uid, chatId) {
+const list = await kvGet(uchats__${uid}, []);
+const arr = Array.isArray(list) ? list : [];
+if (!arr.includes(chatId)) {
+arr.push(chatId);
+await kvSet(uchats__${uid}, arr);
+}
+}
+async function chats() {
+if (!token) return { chats: [] };
+const [myChatIds, pinnedIds, mutedIds, hiddenIds] = await Promise.all([
+kvGet(uchats__${token}, []),
+kvGet(upins__${token}, []),
+kvGet(umutes__${token}, []),
+kvGet(uhidden__${token}, [])
+]);
+const idSet = new Set(Array.isArray(myChatIds) ? myChatIds : []);
+idSet.add(c_saved_${token});
+// Also discover any DM chats containing token
+const dmRecs = await kvListByPrefix(chat__c_dm_, 200, '-created').catch(() => []);
+for (const rec of dmRecs) {
+const c = safeParse(rec.v, null);
+if (c && c.id && Array.isArray(c.members) && c.members.includes(token)) {
+idSet.add(c.id);
+}
+}
+const hiddenSet = new Set(Array.isArray(hiddenIds) ? hiddenIds : []);
+const pinSet = new Set(Array.isArray(pinnedIds) ? pinnedIds : []);
+const muteSet = new Set(Array.isArray(mutedIds) ? mutedIds : []);
+const result = [];
+for (const cid of idSet) {
+if (hiddenSet.has(cid)) continue;
+const c = await kvGet(chat__${cid}, null);
+if (!c) continue;
+const enriched = Object.assign({}, c, {
+pinned: pinSet.has(cid),
+muted: muteSet.has(cid)
+});
+if (c.type === 'dm' && Array.isArray(c.members)) {
+const peerId = c.members.find(id => id && id !== token);
+if (peerId) {
+enriched.otherId = peerId;
+const peer = await kvGet(user__${peerId}, null);
+const pres = await kvGet(presence__${peerId}, 0);
+const isOnline = typeof pres === 'number' && (Date.now() - pres < 35000);
+if (peer) {
+enriched.name = peer.name;
+enriched.avatar = peer.avatar || '';
+enriched.color = peer.color || '#6c5ce7';
+enriched.online = isOnline;
+enriched.status = isOnline ? 'в сети' : 'был(а) недавно';
+enriched.subtitle = '@' + peer.username;
+}
+}
+} else if (c.type === 'saved' || cid.startsWith('c_saved_')) {
+enriched.name = 'Избранное';
+enriched.type = 'saved';
+} else if (c.type === 'channel') {
+const admins = Array.isArray(c.admins) ? c.admins : [c.ownerId];
+enriched.canPost = admins.includes(token) || c.ownerId === token;
+enriched.status = ${(c.members || []).length} подписчиков;
+} else if (c.type === 'group') {
+enriched.status = ${(c.members || []).length} участников;
+}
+const cachedMsgs = getCachedMessages(cid);
+if (cachedMsgs.length) {
+enriched.lastMessage = cachedMsgs[cachedMsgs.length - 1];
+} else if (c.lastMessage && !deletedSet.has(String(c.lastMessage.mid || c.lastMessage.id))) {
+enriched.lastMessage = c.lastMessage;
+}
+result.push(enriched);
+}
+return { chats: result };
+}
+async function createChat(opts) {
+if (!token) throw new Error('Not authenticated');
+if (opts.type === 'dm') {
+const un = cleanUsername(opts.username);
+const peerId = await kvGet(user_by_un__${un}, null);
+if (!peerId) throw new Error('Пользователь не найден');
+const cid = dmChatId(token, peerId);
+let existing = await kvGet(chat__${cid}, null);
+if (!existing) {
+existing = {
+id: cid,
+type: 'dm',
+members: [token, peerId],
+createdAt: Date.now()
+};
+await kvSet(chat__${cid}, existing);
+}
+await ensureUserChatIndex(token, cid);
+await ensureUserChatIndex(peerId, cid);
+// Unhide if previously hidden
+const hidden = await kvGet(uhidden__${token}, []);
+if (Array.isArray(hidden) && hidden.includes(cid)) {
+await kvSet(uhidden__${token}, hidden.filter(x => x !== cid));
+}
+return { chat: existing };
+}
+const cid = c_${opts.type === 'channel' ? 'ch' : 'gr'}_${Date.now()}_${Math.random().toString(36).slice(2, 6)};
+const memberIds = [token];
+if (Array.isArray(opts.memberUsernames)) {
+for (const rawUn of opts.memberUsernames) {
+const uid = await kvGet(user_by_un__${cleanUsername(rawUn)}, null);
+if (uid && !memberIds.includes(uid)) memberIds.push(uid);
+}
+}
+const inviteCode = Math.random().toString(36).slice(2, 10);
+const chat = {
+id: cid,
+type: opts.type || 'group',
+isPrivate: !!opts.isPrivate,
+name: String(opts.name || 'Новый чат').trim(),
+bio: String(opts.bio || '').trim(),
+avatar: opts.avatar || '',
+color: '#6c5ce7',
+ownerId: token,
+admins: [token],
+members: memberIds,
+inviteCode,
+createdAt: Date.now()
+};
+await kvSet(chat__${cid}, chat);
+await kvSet(invite__${inviteCode}, cid);
+for (const uid of memberIds) {
+await ensureUserChatIndex(uid, cid);
+}
+return { chat };
+}
+async function updateChat(chatId, patch) {
+const c = await kvGet(chat__${chatId}, null);
+if (!c) throw new Error('Чат не найден');
+if (patch.name !== undefined && patch.name) c.name = patch.name;
+if (patch.bio !== undefined) c.bio = patch.bio;
+if (patch.avatar !== undefined) c.avatar = patch.avatar;
+await kvSet(chat__${chatId}, c);
+return { chat: c };
+}
+async function deleteChat(chatId, scope = 'me') {
+if (scope === 'me') {
+const hidden = await kvGet(uhidden__${token}, []);
+const arr = Array.isArray(hidden) ? hidden : [];
+if (!arr.includes(chatId)) arr.push(chatId);
+await kvSet(uhidden__${token}, arr);
+return;
+}
+const c = await kvGet(chat__${chatId}, null);
+if (c && Array.isArray(c.members)) {
+for (const uid of c.members) {
+const list = await kvGet(uchats__${uid}, []);
+if (Array.isArray(list)) {
+await kvSet(uchats__${uid}, list.filter(x => x !== chatId));
+}
+}
+}
+await kvSet(chat__${chatId}, null);
+}
+async function joinChat(chatId) {
+const c = await kvGet(chat__${chatId}, null);
+if (!c) throw new Error('Чат не найден');
+c.members = Array.isArray(c.members) ? c.members : [];
+if (!c.members.includes(token)) {
+c.members.push(token);
+await kvSet(chat__${chatId}, c);
+}
+await ensureUserChatIndex(token, chatId);
+return { chat: c };
+}
+async function joinByInvite(code) {
+const cid = await kvGet(invite__${String(code || '').trim()}, null);
+if (!cid) throw new Error('Недействительная пригласительная ссылка');
+return await joinChat(cid);
+}
+async function resetInvite(chatId) {
+const c = await kvGet(chat__${chatId}, null);
+if (!c) throw new Error('Чат не найден');
+if (c.inviteCode) await kvSet(invite__${c.inviteCode}, null).catch(() => {});
+const nextCode = Math.random().toString(36).slice(2, 10);
+c.inviteCode = nextCode;
+await kvSet(chat__${chatId}, c);
+await kvSet(invite__${nextCode}, chatId);
+return { inviteCode: nextCode };
+}
+async function addMember(chatId, username) {
+const c = await kvGet(chat__${chatId}, null);
+if (!c) throw new Error('Чат не найден');
+const uid = await kvGet(user_by_un__${cleanUsername(username)}, null);
+if (!uid) throw new Error('Пользователь не найден');
+c.members = Array.isArray(c.members) ? c.members : [];
+if (!c.members.includes(uid)) {
+c.members.push(uid);
+await kvSet(chat__${chatId}, c);
+}
+await ensureUserChatIndex(uid, chatId);
+}
+async function setMemberRole(chatId, userId, action) {
+const c = await kvGet(chat__${chatId}, null);
+if (!c) throw new Error('Чат не найден');
+c.admins = Array.isArray(c.admins) ? c.admins : [c.ownerId];
+c.members = Array.isArray(c.members) ? c.members : [];
+if (action === 'admin' && !c.admins.includes(userId)) c.admins.push(userId);
+if (action === 'unadmin') c.admins = c.admins.filter(x => x !== userId);
+if (action === 'kick') {
+c.members = c.members.filter(x => x !== userId);
+c.admins = c.admins.filter(x => x !== userId);
+}
+await kvSet(chat__${chatId}, c);
+}
+async function chatInfo(chatId) {
+const c = await kvGet(chat__${chatId}, null) || { id: chatId, members: [] };
+const memberIds = Array.isArray(c.members) ? c.members : [];
+const admins = Array.isArray(c.admins) ? c.admins : [c.ownerId];
+const members = [];
+for (const uid of memberIds) {
+const u = await kvGet(user__${uid}, null);
+if (!u) continue;
+const pres = await kvGet(presence__${uid}, 0);
+members.push({
+id: u.id,
+name: u.name,
+username: u.username,
+avatar: u.avatar || '',
+color: u.color || '#6c5ce7',
+online: typeof pres === 'number' && (Date.now() - pres < 35000),
+isOwner: c.ownerId === u.id,
+isAdmin: admins.includes(u.id) || c.ownerId === u.id
+});
+}
+const msgs = getCachedMessages(chatId);
+const media = msgs.filter(m => m.kind === 'image' || m.kind === 'video');
+const files = msgs.filter(m => m.kind === 'file');
+return {
+chat: c,
+members,
+media,
+files,
+isAdmin: admins.includes(token) || c.ownerId === token
+};
+}
+/* ---------- Messages (Reliable Fetch + Non-Destructive Merge) ---------- */
+async function fetchChatMessagesFast(chatId) {
+if (!chatId) return [];
+const cached = getCachedMessages(chatId);
+const prefix = msg__${chatId}__;
+let recs = [];
+try {
+// High limit perPage=500 so recent messages never get cut off
+recs = await kvListByPrefix(prefix, 500, '-created');
+// Fallback without sort if PocketBase index lags or returns empty despite existing cache
+if (recs.length === 0 && cached.length > 0) {
+recs = await kvListByPrefix(prefix, 500, '');
+}
+} catch (e) {
+return cached;
+}
+const incoming = [];
+for (const rec of recs) {
+if (!rec || !rec.v) continue;
+const parsed = safeParse(rec.v, null);
+if (!parsed || typeof parsed !== 'object') continue;
+const norm = normalizeMsg(parsed, rec);
+if (norm) incoming.push(norm);
+}
+const merged = mergeMessages(cached, incoming);
+setCachedMessages(chatId, merged);
+return merged;
+}
+async function messages(chatId) {
+const list = await fetchChatMessagesFast(chatId);
+return { messages: list };
+}
+async function send(chatId, payload) {
+if (!chatId || !payload) throw new Error('Invalid message payload');
+const meUser = (App.me && App.me.id === token) ? App.me : (await kvGet(user__${token}, {}));
+const mid = m_${Date.now()}_${Math.random().toString(36).slice(2, 7)};
+const now = Date.now();
+const msg = normalizeMsg(Object.assign({}, payload, {
+id: mid,
+mid,
+chatId,
+senderId: token,
+from: meUser.username || 'user',
+sender: meUser.name || 'Пользователь',
+color: meUser.color || '#6c5ce7',
+ts: now,
+_serverTs: now,
+time: new Date(now).toTimeString().slice(0, 5)
+}));
+// Update local cache immediately
+const existing = getCachedMessages(chatId);
+const updated = mergeMessages(existing, [msg]);
+setCachedMessages(chatId, updated);
+// Save individual record in PocketBase looma_kv
+await kvSet(msg__${chatId}__${mid}, msg);
+// Update chat lastMessage metadata & ensure recipient sees the chat
+const chatDoc = await kvGet(chat__${chatId}, null);
+if (chatDoc) {
+chatDoc.lastMessage = {
+mid: msg.mid,
+id: msg.mid,
+from: msg.from,
+senderId: msg.senderId,
+kind: msg.kind,
+text: msg.text || '',
+sender: msg.sender,
+fileName: msg.fileName || '',
+ts: msg.ts,
+_serverTs: msg._serverTs,
+time: msg.time
+};
+await kvSet(chat__${chatId}, chatDoc).catch(() => {});
+if (Array.isArray(chatDoc.members)) {
+for (const uid of chatDoc.members) {
+if (uid && uid !== token) {
+await ensureUserChatIndex(uid, chatId).catch(() => {});
+}
+}
+}
+}
+notifyChatListeners(chatId, updated, msg);
+return { message: msg };
+}
+async function deleteMessage(mid, scope = 'all') {
+if (!mid) return;
+const idStr = String(mid);
+deletedSet.add(idStr);
+saveDeletedRegistry();
+// Remove from all cached chats locally
+for (const [cid, list] of memoryMsgs.entries()) {
+if (list.some(m => (m.mid || m.id) === idStr)) {
+const next = list.filter(m => (m.mid || m.id) !== idStr);
+setCachedMessages(cid, next);
+}
+}
+if (scope === 'all') {
+const recs = await kvListByPrefix(msg__, 50, '-created').catch(() => []);
+for (const rec of recs) {
+if (rec.k && rec.k.endsWith(__${idStr})) {
+const parsed = safeParse(rec.v, {});
+await kvSet(rec.k, Object.assign({}, parsed, { mid: idStr, deleted: true, deletedAt: Date.now() })).catch(() => {});
+break;
+}
+}
+}
+}
+async function markRead(chatId) {
+if (!token || !chatId) return;
+await kvSet(read__${token}__${chatId}, Date.now()).catch(() => {});
+}
+async function pin(chatId) {
+const list = await kvGet(upins__${token}, []);
+const arr = Array.isArray(list) ? list : [];
+const idx = arr.indexOf(chatId);
+let pinned;
+if (idx >= 0) { arr.splice(idx, 1); pinned = false; }
+else { arr.push(chatId); pinned = true; }
+await kvSet(upins__${token}, arr);
+return { pinned };
+}
+async function mute(chatId) {
+const list = await kvGet(umutes__${token}, []);
+const arr = Array.isArray(list) ? list : [];
+const idx = arr.indexOf(chatId);
+let muted;
+if (idx >= 0) { arr.splice(idx, 1); muted = false; }
+else { arr.push(chatId); muted = true; }
+await kvSet(umutes__${token}, arr);
+return { muted };
+}
+async function typing(chatId) {
+if (!token || !chatId) return;
+const name = (App.me && App.me.name) || 'Пользователь';
+await kvSet(type__${chatId}__${token}, { userId: token, name, ts: Date.now() }).catch(() => {});
+}
+async function getTyping(chatId) {
+const list = typingMap.get(chatId) || [];
+const fresh = list.filter(x => x.userId !== token && Date.now() - x.ts < 4000);
+return { typing: fresh };
+}
+return {
+get token() { return token; },
+setToken,
+signup,
+login,
+me,
+updateProfile,
+deleteAccount,
+userSearch,
+chats,
+createChat,
+updateChat,
+deleteChat,
+joinChat,
+joinByInvite,
+resetInvite,
+addMember,
+setMemberRole,
+chatInfo,
+messages,
+fetchChatMessagesFast,
+mergeMessages,
+getCachedMessages,
+send,
+deleteMessage,
+markRead,
+pin,
+mute,
+typing,
+getTyping,
+subscribeChat,
+connectRealtimeSSE
+};
 })();
