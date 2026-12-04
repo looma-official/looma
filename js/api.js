@@ -1,4 +1,4 @@
-/* ================= js/api.js — v6 Safe Pagination (No sort, perPage=100 until empty) + Invite Links ================= */
+/* ================= js/api.js — v7 sort=-created (Latest Messages First) + Invite Links ================= */
 'use strict';
 window.App = window.App || {};
 
@@ -6,8 +6,8 @@ App.api = (() => {
   const PB_URL = 'https://' + '45.15.126.220.sslip.io';
   const COL_URL = PB_URL + '/api/collections/looma_kv/records';
   const KEY = 'tg_token';
-  const CHATS_CACHE_KEY = 'looma_chats_cache_v3';
-  const MSGS_CACHE_KEY = 'looma_msgs_cache_v3';
+  const CHATS_CACHE_KEY = 'looma_chats_cache_v4';
+  const MSGS_CACHE_KEY = 'looma_msgs_cache_v4';
   let token = null;
   try { token = localStorage.getItem(KEY); } catch (e) {}
 
@@ -120,41 +120,14 @@ App.api = (() => {
     return [];
   }
 
-  async function fetchAllSafe(filterExpr, fieldsParam) {
-    const filterStr = encodeURIComponent(filterExpr);
-    const allItems = [];
-    const seenRecIds = new Set();
-    let page = 1;
-    while (page <= 30) {
-      const url = COL_URL + '?page=' + page + '&perPage=100&skipTotal=1' + (fieldsParam ? '&fields=' + fieldsParam : '') + '&filter=' + filterStr + '&_t=' + Date.now();
-      const res = await fetch(url);
-      if (!res.ok) {
-        console.warn('[Looma API v6] status:', res.status, 'page:', page);
-        break;
-      }
-      const json = await res.json();
-      const batch = json.items || [];
-      if (!batch.length) break;
-      let addedNew = 0;
-      for (const it of batch) {
-        const key = it.id || it.k;
-        if (key && !seenRecIds.has(key)) {
-          seenRecIds.add(key);
-          allItems.push(it);
-          addedNew++;
-        }
-      }
-      if (addedNew === 0 || batch.length < 100) break;
-      page++;
-    }
-    return allItems;
-  }
-
   async function hydrateChunksForPrefix(prefix) {
     try {
-      const items = await fetchAllSafe("(k~'chunk__" + prefix + "')", 'id,k,v');
+      const filterStr = encodeURIComponent("(k~'chunk__" + prefix + "')");
+      const res = await fetch(COL_URL + '?perPage=300&sort=-created&skipTotal=1&fields=k,v&filter=' + filterStr + '&_t=' + Date.now());
+      if (!res.ok) return;
+      const json = await res.json();
       const rawMap = {};
-      items.forEach(item => {
+      (json.items || []).forEach(item => {
         const parts = item.k.split('__');
         const idx = parseInt(parts.slice(-1).join(''), 10);
         const baseKey = parts.slice(1, -1).join('__');
@@ -172,7 +145,11 @@ App.api = (() => {
 
   async function deleteRecordsByFilter(filterExpr) {
     try {
-      const items = await fetchAllSafe(filterExpr, 'id');
+      const filterStr = encodeURIComponent(filterExpr);
+      const res = await fetch(COL_URL + '?perPage=300&skipTotal=1&fields=id&filter=' + filterStr + '&_t=' + Date.now());
+      if (!res.ok) return;
+      const json = await res.json();
+      const items = json.items || [];
       for (const item of items) {
         if (item.id) {
           await fetch(COL_URL + '/' + item.id, { method: 'DELETE' }).catch(() => {});
@@ -183,11 +160,14 @@ App.api = (() => {
 
   async function fetchChatMessagesFast(chatId, myId, myUsername) {
     if (!chatId) return [];
-    const items = await fetchAllSafe("(k~'msg__" + chatId + "__' && k!~'chunk__')", 'id,k,v');
-    if (!items.length) {
-      const cached = getCachedMsgs(chatId);
-      if (cached.length) return cached;
+    const filterStr = encodeURIComponent("(k~'msg__" + chatId + "__' && k!~'chunk__')");
+    const res = await fetch(COL_URL + '?perPage=200&sort=-created&skipTotal=1&fields=k,v,created&filter=' + filterStr + '&_t=' + Date.now());
+    if (!res.ok) {
+      console.warn('[Looma API v7] status:', res.status);
+      return getCachedMsgs(chatId);
     }
+    const json = await res.json();
+    const items = json.items || [];
     const msgs = [];
     let needChunks = false;
 
@@ -195,7 +175,7 @@ App.api = (() => {
       if (!item.k || !item.v || !item.v.trim().startsWith('{')) continue;
       try {
         const parsed = JSON.parse(item.v);
-        parsed._serverTs = parsed.ts || parsed._serverTs || 0;
+        parsed._serverTs = item.created ? Date.parse(item.created) : (parsed.ts || 0);
         if (parsed._chunked && !parsed.deleted) {
           if (_chunkCache[item.k]) {
             parsed.data = _chunkCache[item.k];
@@ -221,7 +201,7 @@ App.api = (() => {
     const result = msgs
       .map(entry => normMsg(entry.data, myId, myUsername))
       .filter(m => !m.deleted && !(m.hiddenFor && m.hiddenFor.includes(myId)))
-      .sort((a, b) => (a.ts || a._serverTs || 0) - (b.ts || b._serverTs || 0));
+      .sort((a, b) => (a._serverTs || a.ts || 0) - (b._serverTs || b.ts || 0));
 
     saveMsgsCache(chatId, result);
     return result;
@@ -229,14 +209,17 @@ App.api = (() => {
 
   async function fetchRecentMessagesSummary(myId, myUsername) {
     try {
-      const items = await fetchAllSafe("(k~'msg__' && k!~'chunk__')", 'id,k,v');
+      const filterStr = encodeURIComponent("(k~'msg__' && k!~'chunk__')");
+      const res = await fetch(COL_URL + '?perPage=100&sort=-created&skipTotal=1&fields=k,v,created&filter=' + filterStr + '&_t=' + Date.now());
+      if (!res.ok) return {};
+      const json = await res.json();
       const byChat = {};
-      for (const item of items) {
+      for (const item of (json.items || [])) {
         if (!item.k || !item.v || !item.v.trim().startsWith('{')) continue;
         try {
           const parsed = JSON.parse(item.v);
           if (parsed.deleted || (parsed.hiddenFor && parsed.hiddenFor.includes(myId))) continue;
-          parsed._serverTs = parsed.ts || parsed._serverTs || 0;
+          parsed._serverTs = item.created ? Date.parse(item.created) : (parsed.ts || 0);
           const cid = parsed.chatId || item.k.split('__')[1];
           if (!cid) continue;
           const norm = normMsg(parsed, myId, myUsername);
@@ -245,7 +228,7 @@ App.api = (() => {
         } catch (e) {}
       }
       Object.keys(byChat).forEach(cid => {
-        byChat[cid].sort((a, b) => (a.ts || a._serverTs || 0) - (b.ts || b._serverTs || 0));
+        byChat[cid].sort((a, b) => (a._serverTs || a.ts || 0) - (b._serverTs || b.ts || 0));
       });
       return byChat;
     } catch (e) {
@@ -258,13 +241,18 @@ App.api = (() => {
     if (_inFlight) return _inFlight;
     const run = (async () => {
       try {
-        const rawItems = await fetchAllSafe("((k~'user__' || k~'chat__') && k!~'chunk__')", 'id,k,v');
+        const fBoth = encodeURIComponent("((k~'user__' || k~'chat__') && k!~'chunk__')");
+        const res = await fetch(COL_URL + '?perPage=400&sort=-updated&skipTotal=1&fields=id,k,v,created,updated&filter=' + fBoth + '&_t=' + Date.now());
+        if (!res.ok) throw new Error('Сервер отвечает кодом: ' + res.status);
+        const json = await res.json();
+        const rawItems = json.items || [];
+
         const map = {};
         rawItems.forEach(item => {
           if (!item.k || !item.v || !item.v.trim().startsWith('{')) return;
           try {
             const parsed = JSON.parse(item.v);
-            parsed._serverTs = parsed.ts || parsed._serverTs || 0;
+            parsed._serverTs = item.updated ? Date.parse(item.updated) : (item.created ? Date.parse(item.created) : (parsed.ts || 0));
             if (parsed && parsed._chunked) {
               if (_chunkCache[item.k]) parsed.avatar = _chunkCache[item.k];
               delete parsed._chunked;
@@ -285,16 +273,17 @@ App.api = (() => {
   }
 
   async function saveChunkedField(docKey, copy, fieldName) {
-    const fullData = copy[fieldName];
-    if (!fullData || typeof fullData !== 'string' || fullData.length <= 3200) return;
-    _chunkCache[docKey] = fullData;
-    const step = 3200;
-    const total = Math.ceil(fullData.length / step);
-    for (let i = 0; i < total; i++) {const partStr = fullData.slice(i * step, (i + 1) * step);
+const fullData = copy[fieldName];
+if (!fullData || typeof fullData !== 'string' || fullData.length <= 3200) return;
+chunkCache[docKey] = fullData;
+const step = 3200;
+const total = Math.ceil(fullData.length / step);
+for (let i = 0; i < total; i++) {
+const partStr = fullData.slice(i * step, (i + 1) * step);
 const cRes = await fetch(COL_URL, {
 method: 'POST',
 headers: { 'Content-Type': 'application/json' },
-body: JSON.stringify({ k: 'chunk__' + docKey + '__' + i, v: partStr })
+body: JSON.stringify({ k: 'chunk_' + docKey + '__' + i, v: partStr })
 });
 if (!cRes.ok) throw new Error('Ошибка загрузки файла: ' + cRes.status);
 }
@@ -349,7 +338,7 @@ body: payload
 });
 if (res.ok) {
 const saved = await res.json();
-obj._serverTs = obj.ts || Date.now();
+obj._serverTs = saved.updated ? Date.parse(saved.updated) : Date.now();
 _cache[docKey] = { recId: saved.id, data: obj };
 return obj;
 }
@@ -369,7 +358,7 @@ body: payload
 });
 if (patchRes.ok) {
 const saved = await patchRes.json();
-obj._serverTs = obj.ts || Date.now();
+obj._serverTs = saved.updated ? Date.parse(saved.updated) : Date.now();
 _cache[docKey] = { recId: saved.id, data: obj };
 return obj;
 }
@@ -378,7 +367,7 @@ const postErr = await res.text().catch(() => '');
 throw new Error('Ошибка сохранения: ' + res.status + ' ' + postErr.slice(0, 80));
 }
 const saved = await res.json();
-obj._serverTs = obj.ts || Date.now();
+obj._serverTs = saved.created ? Date.parse(saved.created) : Date.now();
 _cache[docKey] = { recId: saved.id, data: obj };
 return obj;
 }
@@ -490,7 +479,7 @@ const mid = path.split('/').slice(2, 3).join('');
 const scope = (body && body.scope) || 'all';
 if (!mid || mid.startsWith('temp_')) return { ok: true };
 const filterStr = encodeURIComponent("(k~'msg__' && k!~'chunk__' && k~'" + mid + "')");
-const res = await fetch(COL_URL + '?perPage=10&skipTotal=1&filter=' + filterStr + '&t=' + Date.now());
+const res = await fetch(COL_URL + '?perPage=10&sort=-created&skipTotal=1&filter=' + filterStr + '&t=' + Date.now());
 if (res.ok) {
 const json = await res.json();
 const items = json.items || [];
@@ -879,7 +868,7 @@ return { ok: true };
 }
 if (method === 'GET' && sub === '/typing') {
 const filterStr = encodeURIComponent("(k~'typing__" + chatId + "__')");
-const res = await fetch(COL_URL + '?perPage=20&skipTotal=1&filter=' + filterStr + '&_t=' + Date.now());
+const res = await fetch(COL_URL + '?perPage=20&sort=-updated&skipTotal=1&filter=' + filterStr + '&_t=' + Date.now());
 if (!res.ok) return { typing: [] };
 const json = await res.json();
 const activeTypers = [];
@@ -928,7 +917,7 @@ return { [field]: cur[field] };
 }
 return {};
 }
-console.log('[Looma API v6] загружен');
+console.log('[Looma API v7] загружен');
 return {
 get token() { return token; },
 setToken,
