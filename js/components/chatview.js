@@ -78,7 +78,7 @@ App.components.chatview = (() => {
     if (diffDays === 1) return en ? 'Yesterday' : 'Вчера';
     const monthsRu = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
     const monthsEn = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    return en ? (monthsEn[d.getMonth()] + ' ' + d.getDate()) : (d.getDate() + ' ' + monthsRu[d.getMonth()]);
+    return en ? (monthsEn.at(d.getMonth()) + ' ' + d.getDate()) : (d.getDate() + ' ' + monthsRu.at(d.getMonth()));
   }
 
   function createPopupMenu(items) {
@@ -213,9 +213,6 @@ App.components.chatview = (() => {
     }
   }
 
-  /**
-   * Apply incoming realtime / polled message list non-destructively to open chat DOM
-   */
   function syncIncomingListToDom(chat, incomingList) {
     if (!chat || App.store.state.activeId !== chat.id) return false;
     const inner = byId('msgsInner');
@@ -228,10 +225,11 @@ App.components.chatview = (() => {
 
     if (App.store.state && App.store.state.messages) {
       App.store.state.messages[chat.id] = merged;
-}
-let added = false;
-for (const m of merged) {
-if (!m) continue;
+    }
+
+    let added = false;
+    for (const m of merged) {
+      if (!m) continue;
 const mid = m.mid || m.id;
 if (!mid) continue;
 if (m.deleted === true) {
@@ -268,7 +266,7 @@ if (!payload || payload.chatId !== chat.id) return;
 if (App.store.state.activeId !== chat.id) return;
 const list = Array.isArray(payload.messages)
 ? payload.messages
-: (payload.changedMsg ? [payload.changedMsg] : []);
+: (payload.changedMsg ? [payload.changedMsg] : new Array());
 if (list.length) {
 syncIncomingListToDom(chat, list);
 }
@@ -459,11 +457,11 @@ chat.subtitle = freshChat.subtitle;
 }
 const serverMsgs = (App.api && App.api.fetchChatMessagesFast)
 ? await App.api.fetchChatMessagesFast(chat.id)
-: (((await App.api.messages(chat.id, 0)) || {}).messages || []);
+: (((await App.api.messages(chat.id, 0)) || {}).messages || new Array());
 syncIncomingListToDom(chat, serverMsgs);
 if (App.api && App.api.getTyping) {
 const ty = await App.api.getTyping(chat.id);
-renderTyping(chat, (ty && ty.typing) || []);
+renderTyping(chat, (ty && ty.typing) || new Array());
 }
 } catch (e) {
 } finally {
@@ -553,13 +551,10 @@ App.utils.toast(err.message || 'Ошибка удаления');
 }
 });
 }
-/**
-• Non-destructive render: never wipes out already rendered bubbles unless m.deleted === true
-*/
 function renderMessages(chat) {
 const inner = byId('msgsInner');
 if (!inner) return;
-const cached = (App.api && App.api.getCachedMessages) ? App.api.getCachedMessages(chat.id) : [];
+const cached = (App.api && App.api.getCachedMessages) ? App.api.getCachedMessages(chat.id) : new Array();
 const storeList = App.store.getMessages(chat.id);
 const msgs = (App.api && App.api.mergeMessages)
 ? App.api.mergeMessages(cached, storeList)
@@ -567,7 +562,6 @@ const msgs = (App.api && App.api.mergeMessages)
 if (App.store.state && App.store.state.messages) {
 App.store.state.messages[chat.id] = msgs;
 }
-// If DOM already has messages for this chat, append missing ones without wiping existing nodes
 if (inner.children.length > 0) {
 for (const m of msgs) {
 if (!m) continue;
@@ -609,7 +603,7 @@ const mid = m.mid || m.id;
 if (mid && inner.querySelector('.msg[data-mid="' + mid + '"]')) return;
 const label = formatDateLabel(m._serverTs || m.ts || Date.now());
 const existingBubbles = inner.querySelectorAll('.datebubble');
-const lastDb = existingBubbles.length ? existingBubbles[existingBubbles.length - 1].textContent : '';
+const lastDb = existingBubbles.length ? existingBubbles.item(existingBubbles.length - 1).textContent : '';
 if (label && label !== lastDb) {
 const db = document.createElement('div');
 db.className = 'datebubble';
@@ -865,7 +859,7 @@ function runSearch(chat, q) {
 clearHighlights();
 q = q.trim().toLowerCase();
 if (!q) { searchState = null; return; }
-const matches = [];
+const matches = new Array();
 document.querySelectorAll('#msgsInner .msg').forEach(el => {
 const m = App.store.findMessage(chat.id, el.dataset.mid);
 if (m && (m.text || '').toLowerCase().includes(q)) matches.push(el.dataset.mid);
@@ -878,7 +872,7 @@ function nextMatch(dir) {
 if (!searchState || !searchState.matches.length) return;
 searchState.idx = (searchState.idx + dir + searchState.matches.length) % searchState.matches.length;
 document.querySelectorAll('.msg.hl').forEach(x => x.classList.remove('hl'));
-const mid = searchState.matches[searchState.idx];
+const mid = searchState.matches.at(searchState.idx);
 const el = document.querySelector('#msgsInner .msg[data-mid="' + mid + '"]');
 if (el) {
 el.classList.add('hl');
