@@ -1,4 +1,4 @@
-/* ================= components/chatview.js — No Auto-Delete Glitch + Pure DOM Chat Pane ================= */
+/* ================= components/chatview.js — Instant SSE Realtime Delivery + Non-Destructive Message Render ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -31,6 +31,7 @@ App.components.chatview = (() => {
   const { esc, icon } = App.utils;
   let searchState = null;
   let pollTimer = null;
+  let sseUnsub = null;
   let menuOpenedAt = 0;
 
   function byId(id) { return document.getElementById(id); }
@@ -39,6 +40,10 @@ App.components.chatview = (() => {
 
   function stopPoll() {
     if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+    if (typeof sseUnsub === 'function') {
+      try { sseUnsub(); } catch (e) {}
+      sseUnsub = null;
+    }
   }
 
   function makeSvg(size, children) {
@@ -208,32 +213,101 @@ App.components.chatview = (() => {
     }
   }
 
-  function open(id) {
-    const chat = App.store.getChat(id);
-    if (!chat) return;
-    const en = isEn();
-    stopPoll();
-    App.store.setActive(id);
-    if (App.components.infopanel && App.components.infopanel.close) App.components.infopanel.close();
-    searchState = null;
+  /**
+   * Apply incoming realtime / polled message list non-destructively to open chat DOM
+   */
+  function syncIncomingListToDom(chat, incomingList) {
+    if (!chat || App.store.state.activeId !== chat.id) return false;
+    const inner = byId('msgsInner');
+    if (!inner || !Array.isArray(incomingList)) return false;
 
-    const p = pane();
-    if (!p) return;
-    p.innerHTML = '';
+    const currentStoreList = App.store.getMessages(chat.id);
+    const merged = (App.api && App.api.mergeMessages)
+      ? App.api.mergeMessages(currentStoreList, incomingList)
+      : currentStoreList;
 
-    const header = document.createElement('div');
-    header.id = 'cheader';
-
-    const mobBackBtn = document.createElement('button');
-    mobBackBtn.type = 'button';
-    mobBackBtn.className = 'iconbtn';
-    mobBackBtn.id = 'mobBackBtn';
-    mobBackBtn.title = 'Назад';
-    mobBackBtn.innerHTML = icon('back');
-
-    const ava = document.createElement('div');
-    ava.className = 'avatar a44';
-    ava.setAttribute('data-info', '1');
+    if (App.store.state && App.store.state.messages) {
+      App.store.state.messages[chat.id] = merged;
+}
+let added = false;
+for (const m of merged) {
+if (!m) continue;
+const mid = m.mid || m.id;
+if (!mid) continue;
+if (m.deleted === true) {
+const delEl = inner.querySelector('.msg[data-mid="' + mid + '"]');
+if (delEl) removeBubbleAnimated(delEl);
+continue;
+}
+if (!inner.querySelector('.msg[data-mid="' + mid + '"]')) {
+appendMessage(chat, m);
+added = true;
+}
+}
+if (added) {
+App.store.clearUnread(chat.id);
+chat.unread = 0;
+chat.unreadCount = 0;
+if (App.markChatReadLocal) App.markChatReadLocal(chat.id);
+if (App.components.chatlist && App.components.chatlist.render) {
+App.components.chatlist.render(App.store.state.filter);
+}
+}
+return added;
+}
+function bindRealtimeForChat(chat) {
+if (typeof sseUnsub === 'function') {
+try { sseUnsub(); } catch (e) {}
+sseUnsub = null;
+}
+if (App.api && App.api.connectRealtimeSSE) {
+App.api.connectRealtimeSSE();
+}
+const onRealtimeUpdate = (payload) => {
+if (!payload || payload.chatId !== chat.id) return;
+if (App.store.state.activeId !== chat.id) return;
+const list = Array.isArray(payload.messages)
+? payload.messages
+: (payload.changedMsg ? [payload.changedMsg] : []);
+if (list.length) {
+syncIncomingListToDom(chat, list);
+}
+};
+let unsubApi = null;
+if (App.api && typeof App.api.subscribeChat === 'function') {
+unsubApi = App.api.subscribeChat(onRealtimeUpdate);
+}
+const onWinEvent = (ev) => {
+if (ev && ev.detail) onRealtimeUpdate(ev.detail);
+};
+window.addEventListener('looma:messages-updated', onWinEvent);
+sseUnsub = () => {
+if (typeof unsubApi === 'function') unsubApi();
+window.removeEventListener('looma:messages-updated', onWinEvent);
+};
+}
+function open(id) {
+const chat = App.store.getChat(id);
+if (!chat) return;
+const en = isEn();
+stopPoll();
+App.store.setActive(id);
+if (App.components.infopanel && App.components.infopanel.close) App.components.infopanel.close();
+searchState = null;
+const p = pane();
+if (!p) return;
+p.innerHTML = '';
+const header = document.createElement('div');
+header.id = 'cheader';
+const mobBackBtn = document.createElement('button');
+mobBackBtn.type = 'button';
+mobBackBtn.className = 'iconbtn';
+mobBackBtn.id = 'mobBackBtn';
+mobBackBtn.title = 'Назад';
+mobBackBtn.innerHTML = icon('back');
+const ava = document.createElement('div');
+ava.className = 'avatar a44';
+ava.setAttribute('data-info', '1');
 ava.textContent = App.utils.initials(chat.name);
 applyHeaderAva(ava, chat);
 const ctitle = document.createElement('div');
@@ -356,15 +430,23 @@ chat.unread = 0;
 chat.unreadCount = 0;
 if (App.markChatReadLocal) App.markChatReadLocal(chat.id);
 App.components.chatlist.render(App.store.state.filter);
+bindRealtimeForChat(chat);
 startPoll(chat);
-App.store.loadMessages(chat.id).then(() => {
-if (App.store.state.activeId === chat.id) renderMessages(chat);
+if (App.api && App.api.fetchChatMessagesFast) {
+App.api.fetchChatMessagesFast(chat.id).then(fresh => {
+if (App.store.state.activeId === chat.id) {
+syncIncomingListToDom(chat, fresh);
+}
 }).catch(() => {});
 }
+}
 function startPoll(chat) {
-stopPoll();
+if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+let busy = false;
 const tick = async () => {
 if (App.store.state.activeId !== chat.id) { stopPoll(); return; }
+if (busy) return;
+busy = true;
 try {
 const freshChat = App.store.getChat(chat.id);
 if (freshChat) {
@@ -375,31 +457,20 @@ if (hName && hName.textContent !== freshChat.name) hName.textContent = freshChat
 chat.status = freshChat.status;
 chat.subtitle = freshChat.subtitle;
 }
-const d = await App.api.messages(chat.id, 0);
-const serverMsgs = (d && d.messages) || [];
-const inner = byId('msgsInner');
-if (!inner) return;
-let changed = false;
-App.store.mergeMessages(chat.id, serverMsgs);
-for (const m of serverMsgs) {
-const mid = m.mid || m.id;
-if (mid && !inner.querySelector('.msg[data-mid="' + mid + '"]')) {
-appendMessage(chat, m);
-changed = true;
-}
-}
-if (changed) {
-App.store.clearUnread(chat.id);
-chat.unread = 0;
-chat.unreadCount = 0;
-if (App.markChatReadLocal) App.markChatReadLocal(chat.id);
-App.components.chatlist.render(App.store.state.filter);
-}
+const serverMsgs = (App.api && App.api.fetchChatMessagesFast)
+? await App.api.fetchChatMessagesFast(chat.id)
+: (((await App.api.messages(chat.id, 0)) || {}).messages || []);
+syncIncomingListToDom(chat, serverMsgs);
+if (App.api && App.api.getTyping) {
 const ty = await App.api.getTyping(chat.id);
 renderTyping(chat, (ty && ty.typing) || []);
-} catch (e) {}
+}
+} catch (e) {
+} finally {
+busy = false;
+}
 };
-pollTimer = setInterval(tick, 2000);
+pollTimer = setInterval(tick, 1500);
 }
 function renderTyping(chat, typing) {
 const s = byId('cstatus');
@@ -482,12 +553,40 @@ App.utils.toast(err.message || 'Ошибка удаления');
 }
 });
 }
+/**
+• Non-destructive render: never wipes out already rendered bubbles unless m.deleted === true
+*/
 function renderMessages(chat) {
 const inner = byId('msgsInner');
 if (!inner) return;
-inner.innerHTML = '';
+const cached = (App.api && App.api.getCachedMessages) ? App.api.getCachedMessages(chat.id) : [];
+const storeList = App.store.getMessages(chat.id);
+const msgs = (App.api && App.api.mergeMessages)
+? App.api.mergeMessages(cached, storeList)
+: storeList;
+if (App.store.state && App.store.state.messages) {
+App.store.state.messages[chat.id] = msgs;
+}
+// If DOM already has messages for this chat, append missing ones without wiping existing nodes
+if (inner.children.length > 0) {
+for (const m of msgs) {
+if (!m) continue;
+const mid = m.mid || m.id;
+if (!mid) continue;
+if (m.deleted === true) {
+const delEl = inner.querySelector('.msg[data-mid="' + mid + '"]');
+if (delEl) removeBubbleAnimated(delEl);
+continue;
+}
+if (!inner.querySelector('.msg[data-mid="' + mid + '"]')) {
+appendMessage(chat, m);
+}
+}
+return;
+}
 let lastLabel = '';
-for (const m of App.store.getMessages(chat.id)) {
+for (const m of msgs) {
+if (!m || m.deleted === true) continue;
 const label = formatDateLabel(m._serverTs || m.ts);
 if (label && label !== lastLabel) {
 const db = document.createElement('div');
@@ -503,6 +602,7 @@ inner.appendChild(b);
 scrollBottom();
 }
 function appendMessage(chat, m) {
+if (!m || m.deleted === true) return;
 const inner = byId('msgsInner');
 if (!inner || App.store.state.activeId !== chat.id) return;
 const mid = m.mid || m.id;
@@ -579,6 +679,7 @@ try { navigator.clipboard.writeText(m.text); App.utils.toast(en ? 'Copied' : 'С
 if (a === 'del_me' || a === 'del_all') {
 const scope = a === 'del_me' ? 'me' : 'all';
 const targetMid = m.mid || m.id;
+m.deleted = true;
 const bubbleEl = document.querySelector('#msgsInner .msg[data-mid="' + targetMid + '"]');
 if (bubbleEl) removeBubbleAnimated(bubbleEl);
 try {
