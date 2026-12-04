@@ -1,4 +1,4 @@
-/* ================= components/chatview.js — Pure DOM Header & Chat Pane + Protected Recent Messages ================= */
+/* ================= components/chatview.js — No Auto-Delete Glitch + Pure DOM Chat Pane ================= */
 'use strict';
 window.App = window.App || {};
 App.components = App.components || {};
@@ -233,7 +233,7 @@ App.components.chatview = (() => {
 
     const ava = document.createElement('div');
     ava.className = 'avatar a44';
-ava.setAttribute('data-info', '1');
+    ava.setAttribute('data-info', '1');
 ava.textContent = App.utils.initials(chat.name);
 applyHeaderAva(ava, chat);
 const ctitle = document.createElement('div');
@@ -379,21 +379,7 @@ const d = await App.api.messages(chat.id, 0);
 const serverMsgs = (d && d.messages) || [];
 const inner = byId('msgsInner');
 if (!inner) return;
-const validIds = new Set(serverMsgs.map(m => m.mid || m.id).filter(Boolean));
 let changed = false;
-/* Удаляем только сообщения старше 10 секунд, чтобы свежеотправленные не пропадали из-за задержки БД */
-inner.querySelectorAll('.msg[data-mid]').forEach(el => {
-const domMid = el.dataset.mid;
-if (!domMid || domMid.startsWith('temp_') || validIds.has(domMid)) return;
-const parts = domMid.split('_');
-const msgTs = Number(parts[1] || 0);
-if (msgTs > 0 && Date.now() - msgTs < 10000) return;
-removeBubbleAnimated(el);
-const list = App.store.getMessages(chat.id);
-const idx = list.findIndex(x => (x.mid || x.id) === domMid);
-if (idx >= 0) list.splice(idx, 1);
-changed = true;
-});
 App.store.mergeMessages(chat.id, serverMsgs);
 for (const m of serverMsgs) {
 const mid = m.mid || m.id;
@@ -413,7 +399,7 @@ const ty = await App.api.getTyping(chat.id);
 renderTyping(chat, (ty && ty.typing) || []);
 } catch (e) {}
 };
-pollTimer = setInterval(tick, 1800);
+pollTimer = setInterval(tick, 2000);
 }
 function renderTyping(chat, typing) {
 const s = byId('cstatus');
