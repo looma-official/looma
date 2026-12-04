@@ -60,11 +60,11 @@ App.api = (() => {
   }
 
   function getCachedMessages(chatId) {
-    if (!chatId) return [];
+    if (!chatId) return new Array();
     if (memoryMsgs.has(chatId)) return memoryMsgs.get(chatId);
     try {
       const raw = localStorage.getItem(CACHE_PREFIX + chatId);
-      if (!raw) return [];
+      if (!raw) return new Array();
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) {
         const filtered = parsed.filter(m => m && m.deleted !== true && !deletedSet.has(String(m.mid || m.id)));
@@ -72,7 +72,7 @@ App.api = (() => {
         return filtered;
       }
     } catch (e) {}
-    return [];
+    return new Array();
   }
 
   function setCachedMessages(chatId, list) {
@@ -107,7 +107,7 @@ App.api = (() => {
   async function kvGetRecord(key) {
     const f = encodeURIComponent(`(k='${key.replace(/'/g, "\\'")}')`);
     const data = await req(`${colUrl()}?perPage=1&skipTotal=1&filter=${f}&_t=${Date.now()}`);
-    return (data && data.items && data.items[0]) || null;
+    return (data && data.items && data.items.at(0)) || null;
   }
 
   async function kvGet(key, fallback = null) {
@@ -140,7 +140,7 @@ App.api = (() => {
     const sortParam = sort ? `&sort=${encodeURIComponent(sort)}` : '';
     const url = `${colUrl()}?perPage=${perPage}${sortParam}&skipTotal=1&filter=${f}&_t=${Date.now()}`;
     const data = await req(url, {}, 12000);
-    return (data && Array.isArray(data.items)) ? data.items : [];
+    return (data && Array.isArray(data.items)) ? data.items : new Array();
   }
 
   function normalizeMsg(raw, rec = null) {
@@ -164,9 +164,6 @@ App.api = (() => {
     return m;
   }
 
-  /**
-   * Non-destructive merge: never removes existing messages unless m.deleted === true.
-   */
   function mergeMessages(existingList, incomingList) {
     const byId = new Map();
 
@@ -242,10 +239,10 @@ App.api = (() => {
 
     if (k.startsWith('type__')) {
       const parts = k.split('__');
-      const chatId = parts[1];
+      const chatId = parts.at(1);
       const val = safeParse(record.v, null);
       if (chatId && val && val.userId) {
-        const list = typingMap.get(chatId) || [];
+        const list = typingMap.get(chatId) || new Array();
         const filtered = list.filter(x => x.userId !== val.userId && Date.now() - x.ts < 4500);
         filtered.push(Object.assign({}, val, { ts: Date.now() }));
         typingMap.set(chatId, filtered);
@@ -255,7 +252,7 @@ App.api = (() => {
 
     if (!k.startsWith('msg__')) return;
     const segs = k.split('__');
-    const chatId = segs[1];
+    const chatId = segs.at(1);
     const midFromKey = segs.slice(2).join('__');
     if (!chatId) return;
 
@@ -284,7 +281,7 @@ App.api = (() => {
       App.store.state.messages[chatId] = updated;
       const chatObj = App.store.getChat ? App.store.getChat(chatId) : null;
       if (chatObj && updated.length) {
-        chatObj.lastMessage = updated[updated.length - 1];
+        chatObj.lastMessage = updated.at(updated.length - 1);
       }
     }
     notifyChatListeners(chatId, updated, norm);
@@ -314,7 +311,8 @@ App.api = (() => {
     }
     try {
       const es = new EventSource(realtimeUrl());
-sseSource = es;
+      sseSource = es;
+
 es.addEventListener('PB_CONNECT', ev => {
 const data = safeParse(ev.data, {});
 sseClientId = data.clientId || ev.lastEventId || null;
@@ -397,7 +395,7 @@ email,
 password,
 bio: '',
 avatar: '',
-color: colors[Math.floor(Math.random() * colors.length)],
+color: colors.at(Math.floor(Math.random() * colors.length)),
 createdAt: Date.now()
 };
 await kvSet(user__${uid}, user);
@@ -485,12 +483,12 @@ setToken(null);
 /* ---------- Search ---------- */
 async function userSearch(query) {
 const q = String(query || '').trim().toLowerCase().replace(/^@+/, '');
-if (!q) return { users: [], rooms: [] };
+if (!q) return { users: new Array(), rooms: new Array() };
 const [userItems, chatItems] = await Promise.all([
-kvListByPrefix('user__u_', 200, '-created').catch(() => []),
-kvListByPrefix('chat__c_', 200, '-created').catch(() => [])
+kvListByPrefix('user__u_', 200, '-created').catch(() => new Array()),
+kvListByPrefix('chat__c_', 200, '-created').catch(() => new Array())
 ]);
-const users = [];
+const users = new Array();
 for (const rec of userItems) {
 const u = safeParse(rec.v, null);
 if (!u || !u.id || u.id === token) continue;
@@ -508,7 +506,7 @@ color: u.color || '#6c5ce7'
 });
 }
 }
-const rooms = [];
+const rooms = new Array();
 for (const rec of chatItems) {
 const c = safeParse(rec.v, null);
 if (!c || !c.id || c.isPrivate) continue;
@@ -522,37 +520,37 @@ return { users, rooms };
 /* ---------- Chats ---------- */
 function dmChatId(uid1, uid2) {
 const sorted = [String(uid1), String(uid2)].sort();
-return c_dm_${sorted[0]}_${sorted[1]};
+return c_dm_${sorted.at(0)}_${sorted.at(1)};
 }
 async function ensureUserChatIndex(uid, chatId) {
-const list = await kvGet(uchats__${uid}, []);
-const arr = Array.isArray(list) ? list : [];
+const list = await kvGet(uchats__${uid}, new Array());
+const arr = Array.isArray(list) ? list : new Array();
 if (!arr.includes(chatId)) {
 arr.push(chatId);
 await kvSet(uchats__${uid}, arr);
 }
 }
 async function chats() {
-if (!token) return { chats: [] };
+if (!token) return { chats: new Array() };
 const [myChatIds, pinnedIds, mutedIds, hiddenIds] = await Promise.all([
-kvGet(uchats__${token}, []),
-kvGet(upins__${token}, []),
-kvGet(umutes__${token}, []),
-kvGet(uhidden__${token}, [])
+kvGet(uchats__${token}, new Array()),
+kvGet(upins__${token}, new Array()),
+kvGet(umutes__${token}, new Array()),
+kvGet(uhidden__${token}, new Array())
 ]);
-const idSet = new Set(Array.isArray(myChatIds) ? myChatIds : []);
+const idSet = new Set(Array.isArray(myChatIds) ? myChatIds : new Array());
 idSet.add(c_saved_${token});
-const dmRecs = await kvListByPrefix('chat__c_dm_', 200, '-created').catch(() => []);
+const dmRecs = await kvListByPrefix('chat__c_dm_', 200, '-created').catch(() => new Array());
 for (const rec of dmRecs) {
 const c = safeParse(rec.v, null);
 if (c && c.id && Array.isArray(c.members) && c.members.includes(token)) {
 idSet.add(c.id);
 }
 }
-const hiddenSet = new Set(Array.isArray(hiddenIds) ? hiddenIds : []);
-const pinSet = new Set(Array.isArray(pinnedIds) ? pinnedIds : []);
-const muteSet = new Set(Array.isArray(mutedIds) ? mutedIds : []);
-const result = [];
+const hiddenSet = new Set(Array.isArray(hiddenIds) ? hiddenIds : new Array());
+const pinSet = new Set(Array.isArray(pinnedIds) ? pinnedIds : new Array());
+const muteSet = new Set(Array.isArray(mutedIds) ? mutedIds : new Array());
+const result = new Array();
 for (const cid of idSet) {
 if (hiddenSet.has(cid)) continue;
 const c = await kvGet(chat__${cid}, null);
@@ -583,13 +581,13 @@ enriched.type = 'saved';
 } else if (c.type === 'channel') {
 const admins = Array.isArray(c.admins) ? c.admins : [c.ownerId];
 enriched.canPost = admins.includes(token) || c.ownerId === token;
-enriched.status = ${(c.members || []).length} подписчиков;
+enriched.status = ${(c.members || new Array()).length} подписчиков;
 } else if (c.type === 'group') {
-enriched.status = ${(c.members || []).length} участников;
+enriched.status = ${(c.members || new Array()).length} участников;
 }
 const cachedMsgs = getCachedMessages(cid);
 if (cachedMsgs.length) {
-enriched.lastMessage = cachedMsgs[cachedMsgs.length - 1];
+enriched.lastMessage = cachedMsgs.at(cachedMsgs.length - 1);
 } else if (c.lastMessage && !deletedSet.has(String(c.lastMessage.mid || c.lastMessage.id))) {
 enriched.lastMessage = c.lastMessage;
 }
@@ -616,7 +614,7 @@ await kvSet(chat__${cid}, existing);
 }
 await ensureUserChatIndex(token, cid);
 await ensureUserChatIndex(peerId, cid);
-const hidden = await kvGet(uhidden__${token}, []);
+const hidden = await kvGet(uhidden__${token}, new Array());
 if (Array.isArray(hidden) && hidden.includes(cid)) {
 await kvSet(uhidden__${token}, hidden.filter(x => x !== cid));
 }
@@ -663,8 +661,8 @@ return { chat: c };
 }
 async function deleteChat(chatId, scope = 'me') {
 if (scope === 'me') {
-const hidden = await kvGet(uhidden__${token}, []);
-const arr = Array.isArray(hidden) ? hidden : [];
+const hidden = await kvGet(uhidden__${token}, new Array());
+const arr = Array.isArray(hidden) ? hidden : new Array();
 if (!arr.includes(chatId)) arr.push(chatId);
 await kvSet(uhidden__${token}, arr);
 return;
@@ -672,7 +670,7 @@ return;
 const c = await kvGet(chat__${chatId}, null);
 if (c && Array.isArray(c.members)) {
 for (const uid of c.members) {
-const list = await kvGet(uchats__${uid}, []);
+const list = await kvGet(uchats__${uid}, new Array());
 if (Array.isArray(list)) {
 await kvSet(uchats__${uid}, list.filter(x => x !== chatId));
 }
@@ -683,7 +681,7 @@ await kvSet(chat__${chatId}, null);
 async function joinChat(chatId) {
 const c = await kvGet(chat__${chatId}, null);
 if (!c) throw new Error('Чат не найден');
-c.members = Array.isArray(c.members) ? c.members : [];
+c.members = Array.isArray(c.members) ? c.members : new Array();
 if (!c.members.includes(token)) {
 c.members.push(token);
 await kvSet(chat__${chatId}, c);
@@ -711,7 +709,7 @@ const c = await kvGet(chat__${chatId}, null);
 if (!c) throw new Error('Чат не найден');
 const uid = await kvGet(user_by_un__${cleanUsername(username)}, null);
 if (!uid) throw new Error('Пользователь не найден');
-c.members = Array.isArray(c.members) ? c.members : [];
+c.members = Array.isArray(c.members) ? c.members : new Array();
 if (!c.members.includes(uid)) {
 c.members.push(uid);
 await kvSet(chat__${chatId}, c);
@@ -722,7 +720,7 @@ async function setMemberRole(chatId, userId, action) {
 const c = await kvGet(chat__${chatId}, null);
 if (!c) throw new Error('Чат не найден');
 c.admins = Array.isArray(c.admins) ? c.admins : [c.ownerId];
-c.members = Array.isArray(c.members) ? c.members : [];
+c.members = Array.isArray(c.members) ? c.members : new Array();
 if (action === 'admin' && !c.admins.includes(userId)) c.admins.push(userId);
 if (action === 'unadmin') c.admins = c.admins.filter(x => x !== userId);
 if (action === 'kick') {
@@ -732,10 +730,10 @@ c.admins = c.admins.filter(x => x !== userId);
 await kvSet(chat__${chatId}, c);
 }
 async function chatInfo(chatId) {
-const c = await kvGet(chat__${chatId}, null) || { id: chatId, members: [] };
-const memberIds = Array.isArray(c.members) ? c.members : [];
+const c = await kvGet(chat__${chatId}, null) || { id: chatId, members: new Array() };
+const memberIds = Array.isArray(c.members) ? c.members : new Array();
 const admins = Array.isArray(c.admins) ? c.admins : [c.ownerId];
-const members = [];
+const members = new Array();
 for (const uid of memberIds) {
 const u = await kvGet(user__${uid}, null);
 if (!u) continue;
@@ -764,10 +762,10 @@ isAdmin: admins.includes(token) || c.ownerId === token
 }
 /* ---------- Messages (Reliable Fetch + Non-Destructive Merge) ---------- */
 async function fetchChatMessagesFast(chatId) {
-if (!chatId) return [];
+if (!chatId) return new Array();
 const cached = getCachedMessages(chatId);
 const prefix = msg__${chatId}__;
-let recs = [];
+let recs = new Array();
 try {
 recs = await kvListByPrefix(prefix, 500, '-created');
 if (recs.length === 0 && cached.length > 0) {
@@ -776,7 +774,7 @@ recs = await kvListByPrefix(prefix, 500, '');
 } catch (e) {
 return cached;
 }
-const incoming = [];
+const incoming = new Array();
 for (const rec of recs) {
 if (!rec || !rec.v) continue;
 const parsed = safeParse(rec.v, null);
@@ -852,7 +850,7 @@ setCachedMessages(cid, next);
 }
 }
 if (scope === 'all') {
-const recs = await kvListByPrefix('msg__', 100, '-created').catch(() => []);
+const recs = await kvListByPrefix('msg__', 100, '-created').catch(() => new Array());
 for (const rec of recs) {
 if (rec.k && rec.k.endsWith(__${idStr})) {
 const parsed = safeParse(rec.v, {});
@@ -867,8 +865,8 @@ if (!token || !chatId) return;
 await kvSet(read__${token}__${chatId}, Date.now()).catch(() => {});
 }
 async function pin(chatId) {
-const list = await kvGet(upins__${token}, []);
-const arr = Array.isArray(list) ? list : [];
+const list = await kvGet(upins__${token}, new Array());
+const arr = Array.isArray(list) ? list : new Array();
 const idx = arr.indexOf(chatId);
 let pinned;
 if (idx >= 0) { arr.splice(idx, 1); pinned = false; }
@@ -877,8 +875,8 @@ await kvSet(upins__${token}, arr);
 return { pinned };
 }
 async function mute(chatId) {
-const list = await kvGet(umutes__${token}, []);
-const arr = Array.isArray(list) ? list : [];
+const list = await kvGet(umutes__${token}, new Array());
+const arr = Array.isArray(list) ? list : new Array();
 const idx = arr.indexOf(chatId);
 let muted;
 if (idx >= 0) { arr.splice(idx, 1); muted = false; }
@@ -892,7 +890,7 @@ const name = (App.me && App.me.name) || 'Пользователь';
 await kvSet(type__${chatId}__${token}, { userId: token, name, ts: Date.now() }).catch(() => {});
 }
 async function getTyping(chatId) {
-const list = typingMap.get(chatId) || [];
+const list = typingMap.get(chatId) || new Array();
 const fresh = list.filter(x => x.userId !== token && Date.now() - x.ts < 4000);
 return { typing: fresh };
 }
